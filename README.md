@@ -11,8 +11,7 @@
 <!-- ═══════════════════════════════════════════════════════════════════════ -->
 
 <a href="https://github.com/AIMRAN-ai/AIMRAN-DATA-SCIENCE-LAB">
-  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=24&duration=3000&pause=1000&color=58A6FF&center=true&vCenter=true&multiline=true&repeat=true&width=900&height=80&lines=%F0%9F%94%AC+The+Ultimate+Data+Science+Workbench;%F0%9F%9A%80+Desktop+%E2%80%A2+Web+%E2%80%A2+Mobile+%E2%80%A2+Cloud;
-%F0%9F%A7%A0+Powered+by+.NET+10+%2B+Python+%2B+Rust" alt="Typing Animation" />
+  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=24&duration=3000&pause=1000&color=58A6FF&center=true&vCenter=true&multiline=true&repeat=true&width=900&height=80&lines=%F0%9F%94%AC+The+Ultimate+Data+Science+Workbench;%F0%9F%9A%80+Desktop+%E2%80%A2+Web+%E2%80%A2+Mobile+%E2%80%A2+Cloud;%F0%9F%A7%A0+Powered+by+.NET+10+%2B+Python+%2B+Rust" alt="Typing Animation" />
 </a>
 
 <br/>
