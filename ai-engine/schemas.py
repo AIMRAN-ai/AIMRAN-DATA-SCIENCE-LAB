@@ -1,7 +1,7 @@
 """Pydantic schemas mirroring the C# domain models."""
 
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Literal, Optional
 from datetime import datetime
 
 
@@ -34,23 +34,35 @@ class MetricUpdate(BaseModel):
     timestamp: datetime = Field(default_factory=datetime.utcnow)
 
 
-class TrainRequest(BaseModel):
-    dataset_path: str
-    algorithm: str
-    framework: str
+class ModelRequest(BaseModel):
+    model_config = {"extra": "forbid", "allow_inf_nan": False}
+
+
+class TrainRequest(ModelRequest):
+    dataset_path: str = Field(min_length=1)
+    algorithm: str = Field(min_length=1, max_length=80)
+    framework: str = "scikit-learn"
     hyperparameters: Optional[dict] = None
-    train_test_split: float = 0.8
+    train_test_split: float = Field(default=0.8, gt=0, lt=1, strict=True)
+    target_column: Optional[str] = Field(default=None, min_length=1)
+    task: Optional[Literal["classification", "regression"]] = None
+    random_state: int = Field(default=42, ge=0, le=2**32 - 1, strict=True)
 
 
 class TrainResult(BaseModel):
     model_path: str
     metrics: dict[str, float]
     training_duration_seconds: float
+    task: str
+    target_column: str
+    feature_columns: list[str]
+    train_sample_count: int
+    test_sample_count: int
 
 
-class EvalRequest(BaseModel):
+class EvalRequest(ModelRequest):
     model_path: str
-    test_dataset_path: str
+    test_dataset_path: str = Field(min_length=1)
 
 
 class EvalResult(BaseModel):
@@ -58,14 +70,18 @@ class EvalResult(BaseModel):
     test_sample_count: int
 
 
-class PredictRequest(BaseModel):
+class PredictRequest(ModelRequest):
     model_path: str
-    input_data: list[dict]
+    input_data: list[dict[str, str | int | float | bool | None]] = Field(
+        min_length=1, max_length=10000
+    )
 
 
 class PredictResult(BaseModel):
     predictions: list
     probabilities: Optional[list[float]] = None
+    classes: Optional[list] = None
+    class_probabilities: Optional[list[list[float]]] = None
 
 
 class ProfileRequest(BaseModel):

@@ -199,6 +199,9 @@ public sealed record TrainModelRequest
     public required string Algorithm { get; init; }
     public required string Framework { get; init; }
     public IReadOnlyDictionary<string, object>? Hyperparameters { get; init; }
+    public string? TargetColumn { get; init; }
+    public string? Task { get; init; }
+    public uint RandomState { get; init; } = 42;
     public double TrainTestSplit { get; init; } = 0.8;
 }
 
@@ -207,6 +210,16 @@ public sealed record PythonTrainResult
     public required string ModelPath { get; init; }
     public required IReadOnlyDictionary<string, double> Metrics { get; init; }
     public TimeSpan TrainingDuration { get; init; }
+    public double TrainingDurationSeconds
+    {
+        get => TrainingDuration.TotalSeconds;
+        init => TrainingDuration = TimeSpan.FromSeconds(value);
+    }
+    public string? Task { get; init; }
+    public string? TargetColumn { get; init; }
+    public IReadOnlyList<string>? FeatureColumns { get; init; }
+    public int TrainSampleCount { get; init; }
+    public int TestSampleCount { get; init; }
 }
 
 public sealed record PythonEvalResult
@@ -219,6 +232,8 @@ public sealed record PythonPredictionResult
 {
     public required IReadOnlyList<object> Predictions { get; init; }
     public IReadOnlyList<double>? Probabilities { get; init; }
+    public IReadOnlyList<object>? Classes { get; init; }
+    public IReadOnlyList<IReadOnlyList<double>>? ClassProbabilities { get; init; }
 }
 
 public sealed record PythonProfileResult

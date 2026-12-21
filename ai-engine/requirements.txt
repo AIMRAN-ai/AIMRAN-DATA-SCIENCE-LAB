@@ -1,6 +1,6 @@
 # AIMRAN Data Science Lab — Python AI Engine
 # FastAPI server providing ML model training, data profiling, and cleaning intelligence.
-# All versions pinned to latest stable as of June 2025.
+# For just the API and model tests, see requirements-models.txt.
 
 # ── Core Framework ────────────────────────────────────────────────────
 fastapi==0.115.12
@@ -14,6 +14,7 @@ httpx==0.28.1
 pandas==2.3.0
 numpy==2.2.6
 scikit-learn==1.7.0
+skops==0.13.0
 scipy==1.15.3
 polars==1.30.0
 
