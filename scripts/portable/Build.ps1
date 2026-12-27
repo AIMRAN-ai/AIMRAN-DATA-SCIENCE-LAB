@@ -22,9 +22,9 @@ Copy-Item "$src/r-engine/R" $r -Recurse
 $base = python -I -c "import sys; assert sys.version_info[:2]==(3,12); print(sys.base_prefix)"
 Copy-Item "$base/python.exe","$base/*.dll","$base/LICENSE.txt" $py
 Copy-Item "$base/DLLs" "$py/DLLs" -Recurse
-New-Item -ItemType Directory "$py/Lib" | Out-Null
-Get-ChildItem "$base/Lib/*" -Exclude site-packages,test,ensurepip,idlelib,tkinter,turtledemo,__pycache__ |
-    Copy-Item -Destination "$py/Lib" -Recurse -Exclude __pycache__,*.pyc
+# Preserve the directory names of stdlib packages (especially Lib/encodings).
+python -I -c "import shutil,sys; shutil.copytree(sys.argv[1],sys.argv[2],ignore=shutil.ignore_patterns('site-packages','__pycache__','*.pyc','ensurepip','idlelib','turtledemo','test','tkinter'))" "$base/Lib" "$py/Lib"
+& "$py/python.exe" -I -B -c "import encodings, ssl, json, sqlite3; print(ssl.OPENSSL_VERSION)"
 $site = "$py/Lib/site-packages"
 python -I -m pip install --disable-pip-version-check --only-binary=:all: --no-compile --target "$site" -r "$src/ai-engine/requirements-models.txt"
 python -I -m pip freeze --path "$site" | Set-Content "$root/Versions/python.txt"
