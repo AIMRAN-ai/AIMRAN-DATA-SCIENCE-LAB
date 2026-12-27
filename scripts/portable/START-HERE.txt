@@ -1,0 +1,21 @@
+AIMRAN DATA SCIENCE LAB 2.0.1   |   Windows 11 x64
+
+1. Extract the whole ZIP into a short writable path such as C:\Lab.
+2. Open the extracted AIMRAN folder and double-click AIMRAN.exe.
+3. Open Runtimes. Allow up to three minutes for Python, Rust and R to start.
+4. Open Data\orders.csv to try the sample dataset.
+
+No Python, R, Rust, .NET SDK or package manager is needed. Windows must have
+Microsoft Edge WebView2. The unsigned application runs local services on
+127.0.0.1 ports 8100, 8200 and 8300. Use a trusted local computer.
+
+Keep the folder together. Do not launch the EXE from inside the ZIP. If an
+existing isolated AIMRAN installation is present its runtime policy wins.
+Managed engines disable arbitrary script execution and live package changes.
+This is the desktop environment. It does not deploy the separate web platform,
+external cloud services or optional GPU training stacks.
+
+Account data remains under your Windows profile. Keep Data and work backed up
+before replacing the folder. Do not share a used installation with your data.
+The Versions folder lists bundled libraries. Upstream notices are included
+with the interpreter distributions and installed packages.

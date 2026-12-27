@@ -59,7 +59,13 @@ async fn main() -> anyhow::Result<()> {
         .route("/health", get(handlers::health))
         // Resource monitoring
         .route("/api/resources/snapshot", get(handlers::resource_snapshot))
-        .route("/api/resources/gpu", get(handlers::detect_gpu))
+        .route("/api/resources/gpu", get(handlers::detect_gpu));
+    // Portable clients only need resource monitoring. Keep arbitrary file operations
+    // and browser cross-origin access off the bundled loopback listener.
+    let app = if std::env::var("AIMRAN_PORTABLE").as_deref() == Ok("1") {
+        app
+    } else {
+        app
         // Delta computation
         .route("/api/delta/compute", post(handlers::compute_delta))
         .route("/api/delta/apply", post(handlers::apply_delta))
@@ -68,7 +74,8 @@ async fn main() -> anyhow::Result<()> {
         // File I/O
         .route("/api/io/parse-csv", post(handlers::parse_csv))
         .route("/api/io/convert", post(handlers::convert_file))
-        .layer(CorsLayer::permissive());
+        .layer(CorsLayer::permissive())
+    };
 
     if std::env::var("AIMRAN_PIPE").as_deref() == Ok("1") {
         return pipe_transport::serve(app).await;
@@ -84,3 +91,4 @@ async fn main() -> anyhow::Result<()> {
         .context("axum server terminated unexpectedly")?;
     Ok(())
 }
+

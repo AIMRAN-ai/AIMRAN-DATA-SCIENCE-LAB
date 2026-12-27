@@ -44,9 +44,11 @@
         <AssemblyTitle>AIMRAN Data Science Lab</AssemblyTitle>
         <Description>AIMRAN Data Science Lab</Description>
         <Copyright>Copyright © 2026 ABDULLAH IMRAN</Copyright>
-        <Version>2.0.0</Version>
-        <AssemblyVersion>2.0.0.0</AssemblyVersion>
-        <FileVersion>2.0.0.0</FileVersion>
+        <Version>2.0.1</Version>
+        <AssemblyVersion>2.0.1.0</AssemblyVersion>
+        <FileVersion>2.0.1.0</FileVersion>
+
+        <DefineConstants Condition="'$(PortableEngines)' == 'true'">$(DefineConstants);PORTABLE_ENGINES</DefineConstants>
 
         <!-- Display name -->
         <ApplicationTitle>AIMRAN Data Science Lab</ApplicationTitle>
@@ -57,7 +59,7 @@
         <ApplicationId>com.companyname.aimrandatasciencelab</ApplicationId>
 
         <!-- Versions -->
-        <ApplicationDisplayVersion>2.0</ApplicationDisplayVersion>
+        <ApplicationDisplayVersion>2.0.1</ApplicationDisplayVersion>
         <ApplicationVersion>2</ApplicationVersion>
 
         <!-- To develop, package, and publish an app to the Microsoft Store, see: https://aka.ms/MauiTemplateUnpackaged -->

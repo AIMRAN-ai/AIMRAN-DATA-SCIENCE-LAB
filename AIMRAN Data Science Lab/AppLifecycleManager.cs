@@ -27,7 +27,9 @@ public static class AppLifecycleManager
             _engineManager = engineManager;
 
             // Initialize engine resources (creates folders, detects engines)
+#if !PORTABLE_ENGINES
             await EngineResourceInitializer.InitializeEnginesAsync();
+#endif
 
             // Auto-start configured engines
             await AutoStartEnginesAsync();

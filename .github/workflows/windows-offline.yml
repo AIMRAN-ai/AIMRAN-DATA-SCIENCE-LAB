@@ -1,0 +1,46 @@
+name: Windows with bundled engines
+on:
+  workflow_dispatch:
+  push:
+    branches: [working/portable-2.0.1]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.100'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+          install-rtools: false
+      - name: Build Rust resource monitor
+        working-directory: AIMRAN Data Science Lab/rust-engine
+        run: |
+          rustup update stable --no-self-update
+          cargo +stable build --locked --release
+      - name: Build self-contained desktop
+        run: |
+          '{"sdk":{"version":"11.0.100"}}' | Set-Content global.json
+          dotnet workload install maui-windows
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet publish "AIMRAN Data Science Lab/AIMRAN Data Science Lab.csproj" -c Release -r win-x64 -p:PortableEngines=true -p:PublishReadyToRun=false -o publish/client
+      - name: Assemble private interpreters and libraries
+        run: ./scripts/portable/Build.ps1
+      - name: Launch extracted ZIP with no development tools on PATH
+        run: ./scripts/portable/Test.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-offline
+          path: publish/downloads/
+          compression-level: 0
+          retention-days: 5

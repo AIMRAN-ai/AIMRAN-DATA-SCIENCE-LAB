@@ -38,6 +38,19 @@ namespace AIMRAN_Data_Science_Lab
             builder.Services.AddSingleton<IEngineManager>(provider =>
             {
                 var httpClient = new HttpClient();
+#if PORTABLE_ENGINES
+                // Single-file extraction changes AppContext.BaseDirectory. The engines
+                // travel alongside the original executable, not inside the extraction cache.
+                var isolated = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "Aimran Lab", "Runtimes", "engines", ".isolated");
+                if (!File.Exists(isolated))
+                {
+                    var root = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath!)!, "engines");
+                    if (!File.Exists(Path.Combine(root, ".managed")) || !File.Exists(Path.Combine(root, "engines.json")))
+                        throw new InvalidOperationException("Extract the complete AIMRAN ZIP before launching the desktop.");
+                    return new EngineManager(httpClient, engineRoot: root);
+                }
+#endif
                 return new EngineManager(httpClient);
             });
 

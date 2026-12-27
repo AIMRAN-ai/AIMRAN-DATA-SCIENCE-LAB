@@ -532,6 +532,12 @@ public class EngineManager : IEngineManager, IDisposable
             foreach (var key in new[] { "TEMP", "TMP", "HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA" })
                 psi.Environment[key] = scratch;
             psi.Environment["AIMRAN_MANAGED"] = "1";
+            if (File.Exists(Path.Combine(_engineRoot, ".portable")))
+            {
+                psi.Environment["AIMRAN_PORTABLE"] = "1";
+                psi.Environment["AIMRAN_DATA_DIR"] = Path.Combine(runtime, "Data");
+                psi.Environment["MPLBACKEND"] = "Agg";
+            }
             psi.Environment["PYTHONNOUSERSITE"] = "1";
             psi.Environment["PYTHONUTF8"] = "1";
             psi.Environment["PYTHONDONTWRITEBYTECODE"] = "1";

@@ -1,0 +1,7 @@
+options(timeout = 300, repos = c(CRAN = "https://cloud.r-project.org"))
+packages <- c("plumber", "jsonlite", "ggplot2", "base64enc")
+install.packages(packages, lib = .Library, type = "binary", dependencies = NA)
+.libPaths(.Library, include.site = FALSE)
+for (pkg in packages) stopifnot(requireNamespace(pkg, quietly = TRUE))
+installed <- installed.packages(lib.loc = .Library)
+write.csv(installed[, c("Package", "Version", "License")], commandArgs(TRUE)[1], row.names = FALSE)
