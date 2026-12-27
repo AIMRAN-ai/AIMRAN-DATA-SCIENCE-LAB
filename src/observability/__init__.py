@@ -38,6 +38,7 @@ if not _OTEL_DISABLED:
             from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import (
                 OTLPSpanExporter as _OTLPSpanExporter,
             )
+
             _tracer_provider.add_span_processor(
                 _BatchSpanProcessor(_OTLPSpanExporter(endpoint=_otlp_endpoint, insecure=True))
             )
@@ -53,6 +54,7 @@ if not _OTEL_DISABLED:
 # ---------------------------------------------------------------------------
 # Middleware
 # ---------------------------------------------------------------------------
+
 
 class OpenTelemetryMiddleware(BaseHTTPMiddleware):
     """

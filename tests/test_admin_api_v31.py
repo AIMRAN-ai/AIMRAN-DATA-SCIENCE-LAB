@@ -4,7 +4,6 @@ from fastapi.testclient import TestClient
 
 from src.api.main import app
 
-
 client = TestClient(app)
 
 
@@ -145,9 +144,7 @@ def test_admin_package_plan_reports_missing_exact_artifact() -> None:
     response = client.post(
         "/api/admin/packages/plan",
         json={
-            "packages": [
-                {"manager": "python", "name": "not-cached", "version": "1.0.0"}
-            ],
+            "packages": [{"manager": "python", "name": "not-cached", "version": "1.0.0"}],
             "offline": True,
         },
     )

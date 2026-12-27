@@ -1,6 +1,7 @@
 """
 Central registry and data structures for MCP tools.
 """
+
 from __future__ import annotations
 
 import json
@@ -90,9 +91,7 @@ class ToolRegistry:
         """
         tool = self._tools.get(name)
         if tool is None:
-            return ToolResult.error(
-                f"Unknown tool: '{name}'. Available: {list(self._tools)}"
-            )
+            return ToolResult.error(f"Unknown tool: '{name}'. Available: {list(self._tools)}")
         try:
             return tool.handler(**arguments)
         except TypeError as exc:

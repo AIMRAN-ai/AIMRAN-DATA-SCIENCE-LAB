@@ -8,9 +8,9 @@ and querying the best run for a given metric.
 
 from __future__ import annotations
 
+import logging
 import time
 import uuid
-import logging
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 # Data classes
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class ExperimentRun:
     """A single training run inside an experiment."""
@@ -28,7 +29,7 @@ class ExperimentRun:
     run_id: str
     experiment_id: str
     name: str
-    status: str = "running"       # running | finished | failed
+    status: str = "running"  # running | finished | failed
     params: Dict[str, Any] = field(default_factory=dict)
     metrics: Dict[str, float] = field(default_factory=dict)
     tags: Dict[str, str] = field(default_factory=dict)
@@ -46,9 +47,7 @@ class ExperimentRun:
             "tags": self.tags,
             "started_at": self.started_at,
             "finished_at": self.finished_at,
-            "duration_s": (
-                round((self.finished_at or time.time()) - self.started_at, 3)
-            ),
+            "duration_s": (round((self.finished_at or time.time()) - self.started_at, 3)),
         }
 
     def finish(self) -> "ExperimentRun":
@@ -94,6 +93,7 @@ class Experiment:
 # ---------------------------------------------------------------------------
 # Manager
 # ---------------------------------------------------------------------------
+
 
 class ExperimentManager:
     """
@@ -180,7 +180,9 @@ class ExperimentManager:
         finished = [r for r in exp.runs.values() if r.status == "finished" and metric in r.metrics]
         if not finished:
             return None
-        best = max(finished, key=lambda r: r.metrics[metric]) if higher_is_better else min(
-            finished, key=lambda r: r.metrics[metric]
+        best = (
+            max(finished, key=lambda r: r.metrics[metric])
+            if higher_is_better
+            else min(finished, key=lambda r: r.metrics[metric])
         )
         return {**best.to_dict(), "best_metric": {metric: best.metrics[metric]}}

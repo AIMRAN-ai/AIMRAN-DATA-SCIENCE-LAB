@@ -4,99 +4,269 @@
 # source: services.proto
 # Protobuf Python Version: 7.35.1
 """Generated protocol buffer code."""
+
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import descriptor_pool as _descriptor_pool
 from google.protobuf import runtime_version as _runtime_version
 from google.protobuf import symbol_database as _symbol_database
 from google.protobuf.internal import builder as _builder
+
 _runtime_version.ValidateProtobufRuntimeVersion(
-    _runtime_version.Domain.PUBLIC,
-    7,
-    35,
-    1,
-    '',
-    'services.proto'
+    _runtime_version.Domain.PUBLIC, 7, 35, 1, "", "services.proto"
 )
 # @@protoc_insertion_point(imports)
 
 _sym_db = _symbol_database.Default()
 
 
-
-
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0eservices.proto\x12\x0f\x61imran.services\"\x07\n\x05\x45mpty\"\x1f\n\tServiceId\x12\x12\n\nservice_id\x18\x01 \x01(\t\"\xb4\x02\n\x0bServiceInfo\x12\x12\n\nservice_id\x18\x01 \x01(\t\x12\x14\n\x0cservice_name\x18\x02 \x01(\t\x12\x10\n\x08language\x18\x03 \x01(\t\x12\x0f\n\x07version\x18\x04 \x01(\t\x12\x0c\n\x04host\x18\x05 \x01(\t\x12\x0c\n\x04port\x18\x06 \x01(\x05\x12\x0e\n\x06status\x18\x07 \x01(\t\x12\x13\n\x0b\x64\x65scription\x18\x08 \x01(\t\x12<\n\x08metadata\x18\t \x03(\x0b\x32*.aimran.services.ServiceInfo.MetadataEntry\x12\x14\n\x0c\x63\x61pabilities\x18\n \x03(\t\x12\x12\n\nstart_time\x18\x0b \x01(\x03\x1a/\n\rMetadataEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"G\n\x0fServiceResponse\x12\x0f\n\x07success\x18\x01 \x01(\x08\x12\x0f\n\x07message\x18\x02 \x01(\t\x12\x12\n\nerror_code\x18\x03 \x01(\t\"R\n\x0bServiceList\x12.\n\x08services\x18\x01 \x03(\x0b\x32\x1c.aimran.services.ServiceInfo\x12\x13\n\x0btotal_count\x18\x02 \x01(\x05\"\xc9\x01\n\rServiceStatus\x12\x12\n\nservice_id\x18\x01 \x01(\t\x12\x0e\n\x06status\x18\x02 \x01(\t\x12\x14\n\x0c\x63urrent_task\x18\x03 \x01(\t\x12\x11\n\tcpu_usage\x18\x04 \x01(\x01\x12\x14\n\x0cmemory_usage\x18\x05 \x01(\x01\x12\x16\n\x0euptime_seconds\x18\x06 \x01(\x03\x12\x15\n\rrequest_count\x18\x07 \x01(\x05\x12\x12\n\nerror_rate\x18\x08 \x01(\x01\x12\x12\n\nlast_error\x18\t \x01(\t\"\xac\x01\n\x0eServiceControl\x12\x12\n\nservice_id\x18\x01 \x01(\t\x12\x0e\n\x06\x61\x63tion\x18\x02 \x01(\t\x12\x43\n\nparameters\x18\x03 \x03(\x0b\x32/.aimran.services.ServiceControl.ParametersEntry\x1a\x31\n\x0fParametersEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"\xc2\x02\n\x0eServiceMetrics\x12\x12\n\nservice_id\x18\x01 \x01(\t\x12\x11\n\ttimestamp\x18\x02 \x01(\x03\x12\x13\n\x0b\x63pu_percent\x18\x03 \x01(\x01\x12\x11\n\tmemory_mb\x18\x04 \x01(\x01\x12\x1a\n\x12\x61\x63tive_connections\x18\x05 \x01(\x05\x12\x1b\n\x13requests_per_second\x18\x06 \x01(\x05\x12\x12\n\nlatency_ms\x18\x07 \x01(\x01\x12\x12\n\nerror_rate\x18\x08 \x01(\x01\x12J\n\x0e\x63ustom_metrics\x18\t \x03(\x0b\x32\x32.aimran.services.ServiceMetrics.CustomMetricsEntry\x1a\x34\n\x12\x43ustomMetricsEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\x01:\x02\x38\x01\"W\n\nLogRequest\x12\x12\n\nservice_id\x18\x01 \x01(\t\x12\r\n\x05limit\x18\x02 \x01(\x05\x12\r\n\x05level\x18\x03 \x01(\t\x12\x17\n\x0fsince_timestamp\x18\x04 \x01(\x03\"9\n\x0bLogResponse\x12*\n\x07\x65ntries\x18\x01 \x03(\x0b\x32\x19.aimran.services.LogEntry\"\xa6\x01\n\x08LogEntry\x12\x11\n\ttimestamp\x18\x01 \x01(\x03\x12\r\n\x05level\x18\x02 \x01(\t\x12\x0f\n\x07message\x18\x03 \x01(\t\x12\x37\n\x07\x63ontext\x18\x04 \x03(\x0b\x32&.aimran.services.LogEntry.ContextEntry\x1a.\n\x0c\x43ontextEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"\xfa\x01\n\x07Message\x12\x12\n\nmessage_id\x18\x01 \x01(\t\x12\x16\n\x0esource_service\x18\x02 \x01(\t\x12\x16\n\x0etarget_service\x18\x03 \x01(\t\x12\r\n\x05topic\x18\x04 \x01(\t\x12\x0f\n\x07payload\x18\x05 \x01(\t\x12\x11\n\ttimestamp\x18\x06 \x01(\x03\x12\x10\n\x08priority\x18\x07 \x01(\x05\x12\x36\n\x07headers\x18\x08 \x03(\x0b\x32%.aimran.services.Message.HeadersEntry\x1a.\n\x0cHeadersEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"d\n\x0fMessageResponse\x12\x12\n\nmessage_id\x18\x01 \x01(\t\x12\x11\n\tdelivered\x18\x02 \x01(\x08\x12\x0e\n\x06status\x18\x03 \x01(\t\x12\x1a\n\x12processing_time_ms\x18\x04 \x01(\x03\"U\n\x13SubscriptionRequest\x12\x13\n\x0b\x63onsumer_id\x18\x01 \x01(\t\x12\x0e\n\x06topics\x18\x02 \x03(\t\x12\x19\n\x11\x66ilter_expression\x18\x03 \x01(\t\"o\n\x0ePublishRequest\x12\x16\n\x0esource_service\x18\x01 \x01(\t\x12\r\n\x05topic\x18\x02 \x01(\t\x12\x0f\n\x07payload\x18\x03 \x01(\t\x12\x10\n\x08priority\x18\x04 \x01(\x05\x12\x13\n\x0bttl_seconds\x18\x05 \x01(\x05\"\x94\x01\n\x0c\x46unctionCall\x12\x16\n\x0esource_service\x18\x01 \x01(\t\x12\x16\n\x0etarget_service\x18\x02 \x01(\t\x12\x15\n\rfunction_name\x18\x03 \x01(\t\x12\x11\n\targuments\x18\x04 \x01(\t\x12\x12\n\ntimeout_ms\x18\x05 \x01(\x03\x12\x16\n\x0e\x63\x61llback_topic\x18\x06 \x01(\t\"t\n\x0e\x46unctionResult\x12\x0f\n\x07\x63\x61ll_id\x18\x01 \x01(\t\x12\x0f\n\x07success\x18\x02 \x01(\x08\x12\x0e\n\x06result\x18\x03 \x01(\t\x12\x15\n\rerror_message\x18\x04 \x01(\t\x12\x19\n\x11\x65xecution_time_ms\x18\x05 \x01(\x03\"4\n\x0bPingRequest\x12\x12\n\nservice_id\x18\x01 \x01(\t\x12\x11\n\ttimestamp\x18\x02 \x01(\x03\"Y\n\x0cPingResponse\x12\x12\n\nservice_id\x18\x01 \x01(\t\x12\x11\n\ttimestamp\x18\x02 \x01(\x03\x12\x12\n\nlatency_ms\x18\x03 \x01(\x03\x12\x0e\n\x06status\x18\x04 \x01(\t\"(\n\x12HealthCheckRequest\x12\x12\n\nservice_id\x18\x01 \x01(\t\"W\n\x13HealthCheckResponse\x12\x0f\n\x07healthy\x18\x01 \x01(\x08\x12\x0e\n\x06status\x18\x02 \x01(\t\x12\x0f\n\x07\x64\x65tails\x18\x03 \x01(\t\x12\x0e\n\x06issues\x18\x04 \x03(\t2\x80\x05\n\x0fServiceRegistry\x12Q\n\x0fRegisterService\x12\x1c.aimran.services.ServiceInfo\x1a .aimran.services.ServiceResponse\x12Q\n\x11\x44\x65registerService\x12\x1a.aimran.services.ServiceId\x1a .aimran.services.ServiceResponse\x12\x46\n\nGetService\x12\x1a.aimran.services.ServiceId\x1a\x1c.aimran.services.ServiceInfo\x12\x44\n\x0cListServices\x12\x16.aimran.services.Empty\x1a\x1c.aimran.services.ServiceList\x12N\n\x10GetServiceStatus\x12\x1a.aimran.services.ServiceId\x1a\x1e.aimran.services.ServiceStatus\x12S\n\x0e\x43ontrolService\x12\x1f.aimran.services.ServiceControl\x1a .aimran.services.ServiceResponse\x12N\n\rStreamMetrics\x12\x1a.aimran.services.ServiceId\x1a\x1f.aimran.services.ServiceMetrics0\x01\x12\x44\n\x07GetLogs\x12\x1b.aimran.services.LogRequest\x1a\x1c.aimran.services.LogResponse2\xca\x02\n\rServiceBroker\x12I\n\x0bSendMessage\x12\x18.aimran.services.Message\x1a .aimran.services.MessageResponse\x12M\n\tSubscribe\x12$.aimran.services.SubscriptionRequest\x1a\x18.aimran.services.Message0\x01\x12L\n\x07Publish\x12\x1f.aimran.services.PublishRequest\x1a .aimran.services.MessageResponse\x12Q\n\x0f\x45xecuteFunction\x12\x1d.aimran.services.FunctionCall\x1a\x1f.aimran.services.FunctionResult2\xb1\x01\n\x10ServiceHeartbeat\x12\x43\n\x04Ping\x12\x1c.aimran.services.PingRequest\x1a\x1d.aimran.services.PingResponse\x12X\n\x0bHealthCheck\x12#.aimran.services.HealthCheckRequest\x1a$.aimran.services.HealthCheckResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(
+    b"\n\x0eservices.proto\x12\x0faimr"
+    b'an.services"\x07\n\x05Empty"\x1f'
+    b"\n\tServiceId\x12\x12\n\nservice"
+    b'_id\x18\x01 \x01(\t"\xb4\x02\n\x0bServiceI'
+    b"nfo\x12\x12\n\nservice_id\x18\x01 \x01("
+    b"\t\x12\x14\n\x0cservice_name\x18\x02 \x01("
+    b"\t\x12\x10\n\x08language\x18\x03 \x01(\t\x12\x0f\n"
+    b"\x07version\x18\x04 \x01(\t\x12\x0c\n\x04host"
+    b"\x18\x05 \x01(\t\x12\x0c\n\x04port\x18\x06 \x01(\x05\x12\x0e"
+    b"\n\x06status\x18\x07 \x01(\t\x12\x13\n\x0bdesc"
+    b"ription\x18\x08 \x01(\t\x12<\n\x08metad"
+    b"ata\x18\t \x03(\x0b2*.aimran.ser"
+    b"vices.ServiceInfo.Meta"
+    b"dataEntry\x12\x14\n\x0ccapabilit"
+    b"ies\x18\n \x03(\t\x12\x12\n\nstart_tim"
+    b"e\x18\x0b \x01(\x03\x1a/\n\rMetadataEnt"
+    b"ry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05val"
+    b'ue\x18\x02 \x01(\t:\x028\x01"G\n\x0fServic'
+    b"eResponse\x12\x0f\n\x07success\x18\x01"
+    b" \x01(\x08\x12\x0f\n\x07message\x18\x02 \x01(\t\x12"
+    b'\x12\n\nerror_code\x18\x03 \x01(\t"R\n'
+    b"\x0bServiceList\x12.\n\x08servic"
+    b"es\x18\x01 \x03(\x0b2\x1c.aimran.serv"
+    b"ices.ServiceInfo\x12\x13\n\x0bto"
+    b'tal_count\x18\x02 \x01(\x05"\xc9\x01\n\rSe'
+    b"rviceStatus\x12\x12\n\nservice"
+    b"_id\x18\x01 \x01(\t\x12\x0e\n\x06status\x18\x02 "
+    b"\x01(\t\x12\x14\n\x0ccurrent_task\x18\x03 "
+    b"\x01(\t\x12\x11\n\tcpu_usage\x18\x04 \x01(\x01"
+    b"\x12\x14\n\x0cmemory_usage\x18\x05 \x01(\x01"
+    b"\x12\x16\n\x0euptime_seconds\x18\x06 \x01"
+    b"(\x03\x12\x15\n\rrequest_count\x18\x07 "
+    b"\x01(\x05\x12\x12\n\nerror_rate\x18\x08 \x01("
+    b'\x01\x12\x12\n\nlast_error\x18\t \x01(\t"'
+    b"\xac\x01\n\x0eServiceControl\x12\x12\n\n"
+    b"service_id\x18\x01 \x01(\t\x12\x0e\n\x06ac"
+    b"tion\x18\x02 \x01(\t\x12C\n\nparamete"
+    b"rs\x18\x03 \x03(\x0b2/.aimran.serv"
+    b"ices.ServiceControl.Pa"
+    b"rametersEntry\x1a1\n\x0fParam"
+    b"etersEntry\x12\x0b\n\x03key\x18\x01 \x01("
+    b'\t\x12\r\n\x05value\x18\x02 \x01(\t:\x028\x01"\xc2'
+    b"\x02\n\x0eServiceMetrics\x12\x12\n\ns"
+    b"ervice_id\x18\x01 \x01(\t\x12\x11\n\ttim"
+    b"estamp\x18\x02 \x01(\x03\x12\x13\n\x0bcpu_pe"
+    b"rcent\x18\x03 \x01(\x01\x12\x11\n\tmemory_"
+    b"mb\x18\x04 \x01(\x01\x12\x1a\n\x12active_con"
+    b"nections\x18\x05 \x01(\x05\x12\x1b\n\x13requ"
+    b"ests_per_second\x18\x06 \x01(\x05\x12"
+    b"\x12\n\nlatency_ms\x18\x07 \x01(\x01\x12\x12\n"
+    b"\nerror_rate\x18\x08 \x01(\x01\x12J\n\x0ec"
+    b"ustom_metrics\x18\t \x03(\x0b22."
+    b"aimran.services.Servic"
+    b"eMetrics.CustomMetrics"
+    b"Entry\x1a4\n\x12CustomMetrics"
+    b"Entry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05"
+    b'value\x18\x02 \x01(\x01:\x028\x01"W\n\nLog'
+    b"Request\x12\x12\n\nservice_id\x18"
+    b"\x01 \x01(\t\x12\r\n\x05limit\x18\x02 \x01(\x05\x12\r"
+    b"\n\x05level\x18\x03 \x01(\t\x12\x17\n\x0fsince"
+    b'_timestamp\x18\x04 \x01(\x03"9\n\x0bLo'
+    b"gResponse\x12*\n\x07entries\x18\x01"
+    b" \x03(\x0b2\x19.aimran.services"
+    b'.LogEntry"\xa6\x01\n\x08LogEntry'
+    b"\x12\x11\n\ttimestamp\x18\x01 \x01(\x03\x12\r\n"
+    b"\x05level\x18\x02 \x01(\t\x12\x0f\n\x07messag"
+    b"e\x18\x03 \x01(\t\x127\n\x07context\x18\x04 \x03"
+    b"(\x0b2&.aimran.services.L"
+    b"ogEntry.ContextEntry\x1a."
+    b"\n\x0cContextEntry\x12\x0b\n\x03key\x18"
+    b"\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02"
+    b'8\x01"\xfa\x01\n\x07Message\x12\x12\n\nmess'
+    b"age_id\x18\x01 \x01(\t\x12\x16\n\x0esource"
+    b"_service\x18\x02 \x01(\t\x12\x16\n\x0etarg"
+    b"et_service\x18\x03 \x01(\t\x12\r\n\x05to"
+    b"pic\x18\x04 \x01(\t\x12\x0f\n\x07payload\x18\x05"
+    b" \x01(\t\x12\x11\n\ttimestamp\x18\x06 \x01("
+    b"\x03\x12\x10\n\x08priority\x18\x07 \x01(\x05\x126\n"
+    b"\x07headers\x18\x08 \x03(\x0b2%.aimra"
+    b"n.services.Message.Hea"
+    b"dersEntry\x1a.\n\x0cHeadersEn"
+    b"try\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05va"
+    b'lue\x18\x02 \x01(\t:\x028\x01"d\n\x0fMessa'
+    b"geResponse\x12\x12\n\nmessage_"
+    b"id\x18\x01 \x01(\t\x12\x11\n\tdelivered\x18"
+    b"\x02 \x01(\x08\x12\x0e\n\x06status\x18\x03 \x01(\t\x12"
+    b"\x1a\n\x12processing_time_ms\x18"
+    b'\x04 \x01(\x03"U\n\x13SubscriptionR'
+    b"equest\x12\x13\n\x0bconsumer_id\x18"
+    b"\x01 \x01(\t\x12\x0e\n\x06topics\x18\x02 \x03(\t\x12"
+    b"\x19\n\x11filter_expression\x18\x03"
+    b' \x01(\t"o\n\x0ePublishRequest'
+    b"\x12\x16\n\x0esource_service\x18\x01 \x01"
+    b"(\t\x12\r\n\x05topic\x18\x02 \x01(\t\x12\x0f\n\x07p"
+    b"ayload\x18\x03 \x01(\t\x12\x10\n\x08priori"
+    b"ty\x18\x04 \x01(\x05\x12\x13\n\x0bttl_second"
+    b's\x18\x05 \x01(\x05"\x94\x01\n\x0cFunctionCa'
+    b"ll\x12\x16\n\x0esource_service\x18\x01"
+    b" \x01(\t\x12\x16\n\x0etarget_service"
+    b"\x18\x02 \x01(\t\x12\x15\n\rfunction_nam"
+    b"e\x18\x03 \x01(\t\x12\x11\n\targuments\x18\x04"
+    b" \x01(\t\x12\x12\n\ntimeout_ms\x18\x05 \x01"
+    b"(\x03\x12\x16\n\x0ecallback_topic\x18\x06"
+    b' \x01(\t"t\n\x0eFunctionResult'
+    b"\x12\x0f\n\x07call_id\x18\x01 \x01(\t\x12\x0f\n\x07s"
+    b"uccess\x18\x02 \x01(\x08\x12\x0e\n\x06result"
+    b"\x18\x03 \x01(\t\x12\x15\n\rerror_messag"
+    b"e\x18\x04 \x01(\t\x12\x19\n\x11execution_t"
+    b'ime_ms\x18\x05 \x01(\x03"4\n\x0bPingRe'
+    b"quest\x12\x12\n\nservice_id\x18\x01 "
+    b"\x01(\t\x12\x11\n\ttimestamp\x18\x02 \x01(\x03"
+    b'"Y\n\x0cPingResponse\x12\x12\n\nse'
+    b"rvice_id\x18\x01 \x01(\t\x12\x11\n\ttime"
+    b"stamp\x18\x02 \x01(\x03\x12\x12\n\nlatency"
+    b"_ms\x18\x03 \x01(\x03\x12\x0e\n\x06status\x18\x04 "
+    b'\x01(\t"(\n\x12HealthCheckRequ'
+    b"est\x12\x12\n\nservice_id\x18\x01 \x01("
+    b'\t"W\n\x13HealthCheckRespon'
+    b"se\x12\x0f\n\x07healthy\x18\x01 \x01(\x08\x12\x0e\n"
+    b"\x06status\x18\x02 \x01(\t\x12\x0f\n\x07detai"
+    b"ls\x18\x03 \x01(\t\x12\x0e\n\x06issues\x18\x04 \x03"
+    b"(\t2\x80\x05\n\x0fServiceRegistry"
+    b"\x12Q\n\x0fRegisterService\x12\x1c."
+    b"aimran.services.Servic"
+    b"eInfo\x1a .aimran.service"
+    b"s.ServiceResponse\x12Q\n\x11D"
+    b"eregisterService\x12\x1a.aim"
+    b"ran.services.ServiceId"
+    b"\x1a .aimran.services.Ser"
+    b"viceResponse\x12F\n\nGetSer"
+    b"vice\x12\x1a.aimran.services"
+    b".ServiceId\x1a\x1c.aimran.se"
+    b"rvices.ServiceInfo\x12D\n\x0c"
+    b"ListServices\x12\x16.aimran."
+    b"services.Empty\x1a\x1c.aimra"
+    b"n.services.ServiceList"
+    b"\x12N\n\x10GetServiceStatus\x12\x1a"
+    b".aimran.services.Servi"
+    b"ceId\x1a\x1e.aimran.services"
+    b".ServiceStatus\x12S\n\x0eCont"
+    b"rolService\x12\x1f.aimran.se"
+    b"rvices.ServiceControl\x1a"
+    b" .aimran.services.Serv"
+    b"iceResponse\x12N\n\rStreamM"
+    b"etrics\x12\x1a.aimran.servic"
+    b"es.ServiceId\x1a\x1f.aimran."
+    b"services.ServiceMetric"
+    b"s0\x01\x12D\n\x07GetLogs\x12\x1b.aimra"
+    b"n.services.LogRequest\x1a"
+    b"\x1c.aimran.services.LogR"
+    b"esponse2\xca\x02\n\rServiceBro"
+    b"ker\x12I\n\x0bSendMessage\x12\x18.a"
+    b"imran.services.Message"
+    b"\x1a .aimran.services.Mes"
+    b"sageResponse\x12M\n\tSubscr"
+    b"ibe\x12$.aimran.services."
+    b"SubscriptionRequest\x1a\x18."
+    b"aimran.services.Messag"
+    b"e0\x01\x12L\n\x07Publish\x12\x1f.aimra"
+    b"n.services.PublishRequ"
+    b"est\x1a .aimran.services."
+    b"MessageResponse\x12Q\n\x0fExe"
+    b"cuteFunction\x12\x1d.aimran."
+    b"services.FunctionCall\x1a"
+    b"\x1f.aimran.services.Func"
+    b"tionResult2\xb1\x01\n\x10Service"
+    b"Heartbeat\x12C\n\x04Ping\x12\x1c.ai"
+    b"mran.services.PingRequ"
+    b"est\x1a\x1d.aimran.services."
+    b"PingResponse\x12X\n\x0bHealth"
+    b"Check\x12#.aimran.service"
+    b"s.HealthCheckRequest\x1a$"
+    b".aimran.services.Healt"
+    b"hCheckResponseb\x06proto3"
+)
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
-_builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'services_pb2', _globals)
+_builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, "services_pb2", _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
-  DESCRIPTOR._loaded_options = None
-  _globals['_SERVICEINFO_METADATAENTRY']._loaded_options = None
-  _globals['_SERVICEINFO_METADATAENTRY']._serialized_options = b'8\001'
-  _globals['_SERVICECONTROL_PARAMETERSENTRY']._loaded_options = None
-  _globals['_SERVICECONTROL_PARAMETERSENTRY']._serialized_options = b'8\001'
-  _globals['_SERVICEMETRICS_CUSTOMMETRICSENTRY']._loaded_options = None
-  _globals['_SERVICEMETRICS_CUSTOMMETRICSENTRY']._serialized_options = b'8\001'
-  _globals['_LOGENTRY_CONTEXTENTRY']._loaded_options = None
-  _globals['_LOGENTRY_CONTEXTENTRY']._serialized_options = b'8\001'
-  _globals['_MESSAGE_HEADERSENTRY']._loaded_options = None
-  _globals['_MESSAGE_HEADERSENTRY']._serialized_options = b'8\001'
-  _globals['_EMPTY']._serialized_start=35
-  _globals['_EMPTY']._serialized_end=42
-  _globals['_SERVICEID']._serialized_start=44
-  _globals['_SERVICEID']._serialized_end=75
-  _globals['_SERVICEINFO']._serialized_start=78
-  _globals['_SERVICEINFO']._serialized_end=386
-  _globals['_SERVICEINFO_METADATAENTRY']._serialized_start=339
-  _globals['_SERVICEINFO_METADATAENTRY']._serialized_end=386
-  _globals['_SERVICERESPONSE']._serialized_start=388
-  _globals['_SERVICERESPONSE']._serialized_end=459
-  _globals['_SERVICELIST']._serialized_start=461
-  _globals['_SERVICELIST']._serialized_end=543
-  _globals['_SERVICESTATUS']._serialized_start=546
-  _globals['_SERVICESTATUS']._serialized_end=747
-  _globals['_SERVICECONTROL']._serialized_start=750
-  _globals['_SERVICECONTROL']._serialized_end=922
-  _globals['_SERVICECONTROL_PARAMETERSENTRY']._serialized_start=873
-  _globals['_SERVICECONTROL_PARAMETERSENTRY']._serialized_end=922
-  _globals['_SERVICEMETRICS']._serialized_start=925
-  _globals['_SERVICEMETRICS']._serialized_end=1247
-  _globals['_SERVICEMETRICS_CUSTOMMETRICSENTRY']._serialized_start=1195
-  _globals['_SERVICEMETRICS_CUSTOMMETRICSENTRY']._serialized_end=1247
-  _globals['_LOGREQUEST']._serialized_start=1249
-  _globals['_LOGREQUEST']._serialized_end=1336
-  _globals['_LOGRESPONSE']._serialized_start=1338
-  _globals['_LOGRESPONSE']._serialized_end=1395
-  _globals['_LOGENTRY']._serialized_start=1398
-  _globals['_LOGENTRY']._serialized_end=1564
-  _globals['_LOGENTRY_CONTEXTENTRY']._serialized_start=1518
-  _globals['_LOGENTRY_CONTEXTENTRY']._serialized_end=1564
-  _globals['_MESSAGE']._serialized_start=1567
-  _globals['_MESSAGE']._serialized_end=1817
-  _globals['_MESSAGE_HEADERSENTRY']._serialized_start=1771
-  _globals['_MESSAGE_HEADERSENTRY']._serialized_end=1817
-  _globals['_MESSAGERESPONSE']._serialized_start=1819
-  _globals['_MESSAGERESPONSE']._serialized_end=1919
-  _globals['_SUBSCRIPTIONREQUEST']._serialized_start=1921
-  _globals['_SUBSCRIPTIONREQUEST']._serialized_end=2006
-  _globals['_PUBLISHREQUEST']._serialized_start=2008
-  _globals['_PUBLISHREQUEST']._serialized_end=2119
-  _globals['_FUNCTIONCALL']._serialized_start=2122
-  _globals['_FUNCTIONCALL']._serialized_end=2270
-  _globals['_FUNCTIONRESULT']._serialized_start=2272
-  _globals['_FUNCTIONRESULT']._serialized_end=2388
-  _globals['_PINGREQUEST']._serialized_start=2390
-  _globals['_PINGREQUEST']._serialized_end=2442
-  _globals['_PINGRESPONSE']._serialized_start=2444
-  _globals['_PINGRESPONSE']._serialized_end=2533
-  _globals['_HEALTHCHECKREQUEST']._serialized_start=2535
-  _globals['_HEALTHCHECKREQUEST']._serialized_end=2575
-  _globals['_HEALTHCHECKRESPONSE']._serialized_start=2577
-  _globals['_HEALTHCHECKRESPONSE']._serialized_end=2664
-  _globals['_SERVICEREGISTRY']._serialized_start=2667
-  _globals['_SERVICEREGISTRY']._serialized_end=3307
-  _globals['_SERVICEBROKER']._serialized_start=3310
-  _globals['_SERVICEBROKER']._serialized_end=3640
-  _globals['_SERVICEHEARTBEAT']._serialized_start=3643
-  _globals['_SERVICEHEARTBEAT']._serialized_end=3820
+    DESCRIPTOR._loaded_options = None
+    _globals["_SERVICEINFO_METADATAENTRY"]._loaded_options = None
+    _globals["_SERVICEINFO_METADATAENTRY"]._serialized_options = b"8\001"
+    _globals["_SERVICECONTROL_PARAMETERSENTRY"]._loaded_options = None
+    _globals["_SERVICECONTROL_PARAMETERSENTRY"]._serialized_options = b"8\001"
+    _globals["_SERVICEMETRICS_CUSTOMMETRICSENTRY"]._loaded_options = None
+    _globals["_SERVICEMETRICS_CUSTOMMETRICSENTRY"]._serialized_options = b"8\001"
+    _globals["_LOGENTRY_CONTEXTENTRY"]._loaded_options = None
+    _globals["_LOGENTRY_CONTEXTENTRY"]._serialized_options = b"8\001"
+    _globals["_MESSAGE_HEADERSENTRY"]._loaded_options = None
+    _globals["_MESSAGE_HEADERSENTRY"]._serialized_options = b"8\001"
+    _globals["_EMPTY"]._serialized_start = 35
+    _globals["_EMPTY"]._serialized_end = 42
+    _globals["_SERVICEID"]._serialized_start = 44
+    _globals["_SERVICEID"]._serialized_end = 75
+    _globals["_SERVICEINFO"]._serialized_start = 78
+    _globals["_SERVICEINFO"]._serialized_end = 386
+    _globals["_SERVICEINFO_METADATAENTRY"]._serialized_start = 339
+    _globals["_SERVICEINFO_METADATAENTRY"]._serialized_end = 386
+    _globals["_SERVICERESPONSE"]._serialized_start = 388
+    _globals["_SERVICERESPONSE"]._serialized_end = 459
+    _globals["_SERVICELIST"]._serialized_start = 461
+    _globals["_SERVICELIST"]._serialized_end = 543
+    _globals["_SERVICESTATUS"]._serialized_start = 546
+    _globals["_SERVICESTATUS"]._serialized_end = 747
+    _globals["_SERVICECONTROL"]._serialized_start = 750
+    _globals["_SERVICECONTROL"]._serialized_end = 922
+    _globals["_SERVICECONTROL_PARAMETERSENTRY"]._serialized_start = 873
+    _globals["_SERVICECONTROL_PARAMETERSENTRY"]._serialized_end = 922
+    _globals["_SERVICEMETRICS"]._serialized_start = 925
+    _globals["_SERVICEMETRICS"]._serialized_end = 1247
+    _globals["_SERVICEMETRICS_CUSTOMMETRICSENTRY"]._serialized_start = 1195
+    _globals["_SERVICEMETRICS_CUSTOMMETRICSENTRY"]._serialized_end = 1247
+    _globals["_LOGREQUEST"]._serialized_start = 1249
+    _globals["_LOGREQUEST"]._serialized_end = 1336
+    _globals["_LOGRESPONSE"]._serialized_start = 1338
+    _globals["_LOGRESPONSE"]._serialized_end = 1395
+    _globals["_LOGENTRY"]._serialized_start = 1398
+    _globals["_LOGENTRY"]._serialized_end = 1564
+    _globals["_LOGENTRY_CONTEXTENTRY"]._serialized_start = 1518
+    _globals["_LOGENTRY_CONTEXTENTRY"]._serialized_end = 1564
+    _globals["_MESSAGE"]._serialized_start = 1567
+    _globals["_MESSAGE"]._serialized_end = 1817
+    _globals["_MESSAGE_HEADERSENTRY"]._serialized_start = 1771
+    _globals["_MESSAGE_HEADERSENTRY"]._serialized_end = 1817
+    _globals["_MESSAGERESPONSE"]._serialized_start = 1819
+    _globals["_MESSAGERESPONSE"]._serialized_end = 1919
+    _globals["_SUBSCRIPTIONREQUEST"]._serialized_start = 1921
+    _globals["_SUBSCRIPTIONREQUEST"]._serialized_end = 2006
+    _globals["_PUBLISHREQUEST"]._serialized_start = 2008
+    _globals["_PUBLISHREQUEST"]._serialized_end = 2119
+    _globals["_FUNCTIONCALL"]._serialized_start = 2122
+    _globals["_FUNCTIONCALL"]._serialized_end = 2270
+    _globals["_FUNCTIONRESULT"]._serialized_start = 2272
+    _globals["_FUNCTIONRESULT"]._serialized_end = 2388
+    _globals["_PINGREQUEST"]._serialized_start = 2390
+    _globals["_PINGREQUEST"]._serialized_end = 2442
+    _globals["_PINGRESPONSE"]._serialized_start = 2444
+    _globals["_PINGRESPONSE"]._serialized_end = 2533
+    _globals["_HEALTHCHECKREQUEST"]._serialized_start = 2535
+    _globals["_HEALTHCHECKREQUEST"]._serialized_end = 2575
+    _globals["_HEALTHCHECKRESPONSE"]._serialized_start = 2577
+    _globals["_HEALTHCHECKRESPONSE"]._serialized_end = 2664
+    _globals["_SERVICEREGISTRY"]._serialized_start = 2667
+    _globals["_SERVICEREGISTRY"]._serialized_end = 3307
+    _globals["_SERVICEBROKER"]._serialized_start = 3310
+    _globals["_SERVICEBROKER"]._serialized_end = 3640
+    _globals["_SERVICEHEARTBEAT"]._serialized_start = 3643
+    _globals["_SERVICEHEARTBEAT"]._serialized_end = 3820
 # @@protoc_insertion_point(module_scope)

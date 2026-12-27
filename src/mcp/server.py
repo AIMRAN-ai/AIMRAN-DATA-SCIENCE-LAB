@@ -1,6 +1,7 @@
 """
 FastAPI application implementing the MCP (Model Context Protocol) HTTP transport.
 """
+
 from __future__ import annotations
 
 import logging

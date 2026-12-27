@@ -11,6 +11,7 @@ All concrete model implementations inherit from BaseModel, which provides:
 from __future__ import annotations
 
 import logging
+import typing
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -42,7 +43,7 @@ class BaseModel:
 
     def __init__(self, model_type: str = "classifier", **kwargs):
         self.model_type = model_type
-        self.task = model_type          # convenience alias
+        self.task = model_type  # convenience alias
         self.model: Optional[Any] = None
         self.is_trained: bool = False
         self.feature_names: List[str] = []
@@ -70,7 +71,7 @@ class BaseModel:
         """Return class predictions or regression values."""
         if not self.is_trained or self.model is None:
             raise RuntimeError("Model is not trained yet.")
-        return self.model.predict(X)
+        return typing.cast(np.ndarray, self.model.predict(X))
 
     def predict_proba(self, X: pd.DataFrame) -> Optional[np.ndarray]:
         """Return class-probability matrix, or None if not supported."""
@@ -78,7 +79,7 @@ class BaseModel:
             return None
         if hasattr(self.model, "predict_proba"):
             try:
-                return self.model.predict_proba(X)
+                return typing.cast(Optional[np.ndarray], self.model.predict_proba(X))
             except Exception as exc:
                 logger.warning("predict_proba failed: %s", exc)
         return None
@@ -87,7 +88,9 @@ class BaseModel:
     # Evaluation
     # ------------------------------------------------------------------
 
-    def evaluate(self, X: pd.DataFrame, y: pd.Series, task: str = "classification") -> Dict[str, float]:
+    def evaluate(
+        self, X: pd.DataFrame, y: pd.Series, task: str = "classification"
+    ) -> Dict[str, float]:
         """
         Compute evaluation metrics.
 
@@ -112,18 +115,22 @@ class BaseModel:
 
         if task == "classification":
             self.metrics = {
-                "accuracy":  float(sk_metrics.accuracy_score(y, preds)),
-                "precision": float(sk_metrics.precision_score(y, preds, average="weighted", zero_division=0)),
-                "recall":    float(sk_metrics.recall_score(y, preds, average="weighted", zero_division=0)),
-                "f1":        float(sk_metrics.f1_score(y, preds, average="weighted", zero_division=0)),
+                "accuracy": float(sk_metrics.accuracy_score(y, preds)),
+                "precision": float(
+                    sk_metrics.precision_score(y, preds, average="weighted", zero_division=0)
+                ),
+                "recall": float(
+                    sk_metrics.recall_score(y, preds, average="weighted", zero_division=0)
+                ),
+                "f1": float(sk_metrics.f1_score(y, preds, average="weighted", zero_division=0)),
             }
         else:
             mse = float(sk_metrics.mean_squared_error(y, preds))
             self.metrics = {
-                "mse":  mse,
+                "mse": mse,
                 "rmse": float(np.sqrt(mse)),
-                "mae":  float(sk_metrics.mean_absolute_error(y, preds)),
-                "r2":   float(sk_metrics.r2_score(y, preds)),
+                "mae": float(sk_metrics.mean_absolute_error(y, preds)),
+                "r2": float(sk_metrics.r2_score(y, preds)),
             }
 
         logger.info("Evaluation (%s): %s", task, self.metrics)
@@ -145,10 +152,12 @@ class BaseModel:
         if self.model is None:
             return None
         if hasattr(self.model, "feature_importances_"):
-            return self.model.feature_importances_
+            return typing.cast(Optional[np.ndarray], self.model.feature_importances_)
         if hasattr(self.model, "coef_"):
             coef = self.model.coef_
-            return np.abs(coef).mean(axis=0) if coef.ndim > 1 else np.abs(coef)
+            return typing.cast(
+                Optional[np.ndarray], np.abs(coef).mean(axis=0) if coef.ndim > 1 else np.abs(coef)
+            )
         return None
 
     # ------------------------------------------------------------------
@@ -162,13 +171,13 @@ class BaseModel:
         path = Path(filepath)
         path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
-            "model":         self.model,
-            "model_type":    self.model_type,
-            "task":          self.task,
-            "is_trained":    self.is_trained,
+            "model": self.model,
+            "model_type": self.model_type,
+            "task": self.task,
+            "is_trained": self.is_trained,
             "feature_names": self.feature_names,
-            "metrics":       self.metrics,
-            "class":         type(self).__name__,
+            "metrics": self.metrics,
+            "class": type(self).__name__,
         }
         joblib.dump(payload, filepath, compress=3)
         logger.info("Model saved to %s", filepath)

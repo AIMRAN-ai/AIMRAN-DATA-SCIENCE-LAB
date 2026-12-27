@@ -17,6 +17,13 @@ Production-grade REST API providing:
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.extensions.registry import ExtensionRegistry
+    from src.packages import PackageManager
+    from src.extensions.marketplace import MarketplaceService
+
 import asyncio
 import io
 import json
@@ -33,7 +40,6 @@ import numpy as np
 import pandas as pd
 import psutil
 from fastapi import (
-    Depends,
     FastAPI,
     File,
     Form,
@@ -47,38 +53,41 @@ from fastapi import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 
 from src.api.schemas import (
-    AutoMLRequest,
+    AdminExtensionComponentRequest,
+    AdminExtensionInstallRequest,
+    AdminModeApplyRequest,
+    AdminModePlanRequest,
+    AdminPackageApplyRequest,
+    AdminPackagePlanRequest,
+    AdminProviderUpdateRequest,
+    AdminRuntimeRestartRequest,
+    AdminSettingsUpdateRequest,
     BatchPredictionRequest,
     CreateExperimentRequest,
     CreateUserRequest,
     DriftCheckRequest,
     ExplainRequest,
     HealthResponse,
-    LogMetricsRequest,
     LoginRequest,
+    LogMetricsRequest,
+    MarketplaceInstallRequest,
+    MarketplaceSearchRequest,
+    MarketplaceSourceUpdateRequest,
     PredictionRequest,
     PredictionResponse,
     RefreshRequest,
     StartRunRequest,
     TokenResponse,
     TrainRequest,
-    MarketplaceInstallRequest,
-    MarketplaceSearchRequest,
-    MarketplaceSourceUpdateRequest,
-    AdminModeApplyRequest,
-    AdminModePlanRequest,
-    AdminRuntimeRestartRequest,
-    AdminExtensionComponentRequest,
-    AdminExtensionInstallRequest,
-    AdminPackageApplyRequest,
-    AdminPackagePlanRequest,
-    AdminSettingsUpdateRequest,
-    AdminProviderUpdateRequest,
 )
+from src.api.v2 import router as v2_router
 from src.automl.engine import AutoMLConfig, AutoMLEngine
 from src.experiments.manager import ExperimentManager
 from src.explainability.shap_engine import ExplainabilityEngine
@@ -88,21 +97,15 @@ from src.models.registry import (
     get_model,
     list_models,
     load_model_registry,
-    register_model,
     save_model_registry,
 )
-from slowapi import Limiter, _rate_limit_exceeded_handler
-from slowapi.util import get_remote_address
-from slowapi.errors import RateLimitExceeded
-
 from src.monitoring.drift_detector import DataDriftDetector
 from src.monitoring.performance import PerformanceMiddleware, metrics_collector, system_monitor
-from src.security.auth import AuthManager, RateLimiter, UserRole
-from src.security.audit import get_audit_logger
-from src.api.auth import init_auth
-from worker import celery_app
-from src.storage import AutoJobStore, DriftStore, RedisClient, init_db
 from src.observability import OpenTelemetryMiddleware
+from src.security.audit import get_audit_logger
+from src.security.auth import AuthManager, RateLimiter, UserRole
+from src.storage import AutoJobStore, DriftStore, RedisClient, init_db
+from worker import celery_app
 
 _storage_redis = RedisClient()
 init_db()
@@ -122,7 +125,7 @@ limiter = Limiter(
     storage_uri=_REDIS_URL if _REDIS_URL else "memory://",
 )
 # ponytail: two pools so long jobs (train/automl/upload) don't starve interactive inference latency
-executor = ThreadPoolExecutor(max_workers=4)            # long jobs: train, automl, upload, drift, batch
+executor = ThreadPoolExecutor(max_workers=4)  # long jobs: train, automl, upload, drift, batch
 inference_executor = ThreadPoolExecutor(max_workers=4)  # low-latency: single predict + explain
 auth_manager = AuthManager()
 rate_limiter = RateLimiter(max_requests=200, window_seconds=60, storage_uri=_REDIS_URL or None)
@@ -130,23 +133,37 @@ audit_logger = get_audit_logger()
 experiment_manager = ExperimentManager()
 model_store = ModelStore()
 explainability_engine = ExplainabilityEngine()
-drift_detectors: Dict[str, DataDriftDetector] = {}   # model_id -> DataDriftDetector — in-memory hot cache
+drift_detectors: Dict[str, DataDriftDetector] = (
+    {}
+)  # model_id -> DataDriftDetector — in-memory hot cache
 # NB: automl_jobs is now persisted via auto_job_store (Redis, 24h TTL)
 
 _API_VERSION = "1.0.0"
 # Paths reachable without authentication: docs, auth endpoints, and infra endpoints
 # that external systems scrape/probe with no credentials (Prometheus, k8s probes, LB health).
 _PUBLIC_PATHS = {
-    "/", "/health", "/status", "/metrics", "/readiness", "/liveness",
-    "/auth/login", "/auth/refresh",
-    "/docs", "/openapi.json", "/redoc", "/favicon.ico",
-    "/runtime/plan", "/runtime/status", "/runtime/preflight",
+    "/",
+    "/health",
+    "/status",
+    "/metrics",
+    "/readiness",
+    "/liveness",
+    "/auth/login",
+    "/auth/refresh",
+    "/docs",
+    "/openapi.json",
+    "/redoc",
+    "/favicon.ico",
+    "/runtime/plan",
+    "/runtime/status",
+    "/runtime/preflight",
 }
 
 
 # ---------------------------------------------------------------------------
 # Custom API-key middleware
 # ---------------------------------------------------------------------------
+
 
 class AuthMiddleware(BaseHTTPMiddleware):
     """Authenticate every request via X-API-Key header or JWT Bearer token, except public paths."""
@@ -155,7 +172,11 @@ class AuthMiddleware(BaseHTTPMiddleware):
         path = request.url.path
 
         # CORS preflight (OPTIONS) carries no auth headers; public paths bypass auth.
-        if request.method == "OPTIONS" or path in _PUBLIC_PATHS or path.startswith(("/docs", "/redoc")):
+        if (
+            request.method == "OPTIONS"
+            or path in _PUBLIC_PATHS
+            or path.startswith(("/docs", "/redoc"))
+        ):
             return await call_next(request)
 
         # Solo Local is intentionally a trusted-local runtime.  Authentication
@@ -183,6 +204,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
             user = auth_manager.authenticate_api_key(api_key)
             if user and not rate_limiter.is_allowed(api_key):
                 from fastapi.responses import JSONResponse
+
                 return JSONResponse(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                     content={"detail": "Rate limit exceeded"},
@@ -197,6 +219,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         # Single choke point so routes can't be left open by forgetting a per-route guard.
         if user is None:
             from fastapi.responses import JSONResponse
+
             return JSONResponse(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 content={"detail": "Authentication required. Provide X-API-Key or Bearer token."},
@@ -210,6 +233,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
 # ---------------------------------------------------------------------------
 # Lifespan
 # ---------------------------------------------------------------------------
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -243,10 +267,17 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+@app.exception_handler(RateLimitExceeded)
+async def rate_limit_error(request: Request, exc: RateLimitExceeded) -> Response:
+    return _rate_limit_exceeded_handler(request, exc)
+
 
 # CORS — restrict origins in production via ALLOWED_ORIGINS env var
-_ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:8501").split(",")
+_ALLOWED_ORIGINS = os.getenv(
+    "ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:8501"
+).split(",")
 
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(
@@ -261,7 +292,7 @@ app.add_middleware(OpenTelemetryMiddleware)
 app.add_middleware(AuthMiddleware)
 # Note: slowapi applies its own middleware via app.state.limiter
 
-from src.api.v2 import router as v2_router
+
 app.include_router(v2_router)
 
 
@@ -301,6 +332,7 @@ def runtime_status() -> dict:
 # v3.1 administrator runtime control plane
 # ---------------------------------------------------------------------------
 
+
 def _require_control_plane_admin(request: Request):
     """Require admin RBAC outside Solo Local; Solo is trusted-local by policy."""
     try:
@@ -322,15 +354,13 @@ def _runtime_admin_service():
 
 
 def _admin_runtime_payload(result) -> dict[str, Any]:
-    payload = result.as_dict()
+    payload: dict[str, Any] = result.as_dict()
     payload.update(
         {
             "desired_revision": result.state.desired_revision,
             "restart_required": result.state.pending_restart,
             "effective_status": (
-                "preflight_blocked"
-                if not result.preflight.can_activate
-                else result.state.status
+                "preflight_blocked" if not result.preflight.can_activate else result.state.status
             ),
         }
     )
@@ -403,7 +433,12 @@ def _admin_settings_payload(config: Any, mode: str) -> dict[str, Any]:
     for section, fields in _ADMIN_SETTING_FIELDS.items():
         sections[section] = {
             "fields": {
-                path: {**metadata, "value": overrides.get(f"{section}.{path}", _admin_setting_value(config, section, path))}
+                path: {
+                    **metadata,
+                    "value": overrides.get(
+                        f"{section}.{path}", _admin_setting_value(config, section, path)
+                    ),
+                }
                 for path, metadata in fields.items()
             }
         }
@@ -429,28 +464,56 @@ def admin_settings_update(
 ) -> dict:
     _require_control_plane_admin(request)
     if section not in _ADMIN_SETTING_FIELDS:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Unknown settings section '{section}'")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"Unknown settings section '{section}'"
+        )
     if not payload.values:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="values cannot be empty")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="values cannot be empty"
+        )
     fields = _ADMIN_SETTING_FIELDS[section]
     validated: dict[str, Any] = {}
     for path, value in payload.values.items():
         definition = fields.get(path)
         if definition is None:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Unknown setting '{section}.{path}'")
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Unknown setting '{section}.{path}'",
+            )
         expected = definition["type"]
         valid = (
-            isinstance(value, bool) if expected == "bool" else
-            isinstance(value, int) and not isinstance(value, bool) if expected == "int" else
-            isinstance(value, str) if expected == "string" else
-            isinstance(value, list) and all(isinstance(item, str) for item in value)
+            isinstance(value, bool)
+            if expected == "bool"
+            else (
+                isinstance(value, int) and not isinstance(value, bool)
+                if expected == "int"
+                else (
+                    isinstance(value, str)
+                    if expected == "string"
+                    else isinstance(value, list) and all(isinstance(item, str) for item in value)
+                )
+            )
         )
         if not valid:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Invalid value for '{section}.{path}'")
-        if "min" in definition and value < definition["min"] or "max" in definition and value > definition["max"]:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Value out of range for '{section}.{path}'")
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Invalid value for '{section}.{path}'",
+            )
+        if (
+            "min" in definition
+            and value < definition["min"]
+            or "max" in definition
+            and value > definition["max"]
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Value out of range for '{section}.{path}'",
+            )
         if "choices" in definition and value not in definition["choices"]:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Unsupported value for '{section}.{path}'")
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Unsupported value for '{section}.{path}'",
+            )
         validated[f"{section}.{path}"] = value
 
     config = _runtime_admin_service().config
@@ -520,18 +583,27 @@ def admin_runtime_rollback(request: Request) -> dict:
         )
     except RuntimeError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    return {"transaction_id": transaction_id, "state": state.as_dict(), "effective_status": state.status}
+    return {
+        "transaction_id": transaction_id,
+        "state": state.as_dict(),
+        "effective_status": state.status,
+    }
 
 
 @app.get("/api/admin/transactions", tags=["Admin Runtime"])
 def admin_transactions(request: Request, limit: int = 50) -> dict:
     _require_control_plane_admin(request)
     if limit < 1 or limit > 200:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="limit must be between 1 and 200")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="limit must be between 1 and 200",
+        )
     from src.aimran_config import get_config
     from src.config_store import ConfigStore
 
-    return {"transactions": ConfigStore(get_config().storage.sqlite_path).latest_transactions(limit)}
+    return {
+        "transactions": ConfigStore(get_config().storage.sqlite_path).latest_transactions(limit)
+    }
 
 
 @app.get("/api/admin/transactions/{transaction_id}", tags=["Admin Runtime"])
@@ -585,7 +657,10 @@ def admin_transaction_rollback(transaction_id: str, request: Request) -> dict:
                 "state": state.as_dict(),
                 "effective_status": state.status,
             }
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Transaction type cannot be rolled back by this endpoint")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Transaction type cannot be rolled back by this endpoint",
+        )
     except (RuntimeError, ValueError) as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
@@ -606,7 +681,9 @@ def admin_restart(payload: AdminRuntimeRestartRequest, request: Request) -> dict
         )
         transaction_id = pending["id"] if pending else None
     if not transaction_id:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="No pending runtime restart")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="No pending runtime restart"
+        )
     return _admin_runtime_payload(service.activate(transaction_id))
 
 
@@ -627,21 +704,27 @@ def admin_engines(request: Request) -> dict:
     for engine in plan.engines:
         runtime = runtime_by_manager.get(engine.id)
         item = engine.as_dict()
-        item.update({
-            "runtime_available": runtime.available if runtime else False,
-            "runtime_version": runtime.version if runtime else "",
-            "runtime_detail": runtime.detail if runtime else "No runtime detector registered",
-            "readiness": "ready" if runtime and runtime.available else "missing",
-        })
+        item.update(
+            {
+                "runtime_available": runtime.available if runtime else False,
+                "runtime_version": runtime.version if runtime else "",
+                "runtime_detail": runtime.detail if runtime else "No runtime detector registered",
+                "readiness": "ready" if runtime and runtime.available else "missing",
+            }
+        )
         engines.append(item)
-    return {"engines": engines, "runtimes": [runtime.as_dict() for runtime in runtimes], "preflight": preflight.as_dict()}
+    return {
+        "engines": engines,
+        "runtimes": [runtime.as_dict() for runtime in runtimes],
+        "preflight": preflight.as_dict(),
+    }
 
 
 @app.get("/api/admin/capabilities", tags=["Admin Runtime"])
 def admin_capabilities(request: Request) -> dict:
     _require_control_plane_admin(request)
-    from src.capabilities import CapabilityRegistry
     from src.aimran_config import get_config
+    from src.capabilities import CapabilityRegistry
 
     capabilities = CapabilityRegistry(get_config()).snapshot()
     return {"capabilities": [item.as_dict() for item in capabilities]}
@@ -673,7 +756,10 @@ def admin_providers(request: Request) -> dict:
     from src.providers import ProviderRegistry
 
     registry = ProviderRegistry(get_config())
-    return {"settings": registry.settings(), "providers": [item.as_dict() for item in registry.snapshot()]}
+    return {
+        "settings": registry.settings(),
+        "providers": [item.as_dict() for item in registry.snapshot()],
+    }
 
 
 @app.put("/api/admin/providers/ai", tags=["Admin Providers"])
@@ -681,15 +767,35 @@ def admin_provider_ai(payload: AdminProviderUpdateRequest, request: Request) -> 
     _require_control_plane_admin(request)
     allowed = {"enabled", "default_provider", "default_model"}
     if set(payload.values) - allowed:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Unsupported AI provider setting")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Unsupported AI provider setting",
+        )
     values = dict(payload.values)
     if "enabled" in values and not isinstance(values["enabled"], bool):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="enabled must be boolean")
-    if "default_provider" in values and values["default_provider"] not in {"ollama", "openai", "anthropic", "google", "none"}:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Unsupported AI provider")
-    if "default_model" in values and (not isinstance(values["default_model"], str) or not values["default_model"].strip()):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="default_model must be non-empty")
-    return _provider_transaction(request, {f"ai_agent.{key}": value for key, value in values.items()}, payload.requested_by)
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="enabled must be boolean"
+        )
+    if "default_provider" in values and values["default_provider"] not in {
+        "ollama",
+        "openai",
+        "anthropic",
+        "google",
+        "none",
+    }:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Unsupported AI provider"
+        )
+    if "default_model" in values and (
+        not isinstance(values["default_model"], str) or not values["default_model"].strip()
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="default_model must be non-empty",
+        )
+    return _provider_transaction(
+        request, {f"ai_agent.{key}": value for key, value in values.items()}, payload.requested_by
+    )
 
 
 @app.put("/api/admin/providers/cloud-sync", tags=["Admin Providers"])
@@ -697,18 +803,37 @@ def admin_provider_cloud_sync(payload: AdminProviderUpdateRequest, request: Requ
     _require_control_plane_admin(request)
     allowed = {"enabled", "provider", "bucket", "sync_interval_minutes"}
     if set(payload.values) - allowed:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Unsupported cloud-sync setting")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Unsupported cloud-sync setting",
+        )
     values = dict(payload.values)
     if "enabled" in values and not isinstance(values["enabled"], bool):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="enabled must be boolean")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="enabled must be boolean"
+        )
     if "provider" in values and values["provider"] not in {"", "s3", "gcs", "azure_blob"}:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Unsupported cloud provider")
-    if "sync_interval_minutes" in values and (not isinstance(values["sync_interval_minutes"], int) or not 1 <= values["sync_interval_minutes"] <= 1440):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="sync interval must be 1-1440 minutes")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Unsupported cloud provider"
+        )
+    if "sync_interval_minutes" in values and (
+        not isinstance(values["sync_interval_minutes"], int)
+        or not 1 <= values["sync_interval_minutes"] <= 1440
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="sync interval must be 1-1440 minutes",
+        )
     for key in ("provider", "bucket"):
         if key in values and not isinstance(values[key], str):
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"{key} must be a string")
-    return _provider_transaction(request, {f"storage.cloud_sync.{key}": value for key, value in values.items()}, payload.requested_by)
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"{key} must be a string"
+            )
+    return _provider_transaction(
+        request,
+        {f"storage.cloud_sync.{key}": value for key, value in values.items()},
+        payload.requested_by,
+    )
 
 
 @app.get("/api/admin/sync/status", tags=["Admin Providers"])
@@ -729,7 +854,14 @@ def _admin_sync_operation(request: Request, operation: str) -> dict:
     engine = SyncEngine(config)
     result = engine.push() if operation == "push" else engine.pull()
     uid, uname = _audit_user(request)
-    audit_logger.custom(uid, uname, f"AdminSync{operation.title()}", "sync", operation, details={"summary": result.summary()})
+    audit_logger.custom(
+        uid,
+        uname,
+        f"AdminSync{operation.title()}",
+        "sync",
+        operation,
+        details={"summary": result.summary()},
+    )
     return {
         "operation": operation,
         "result": {
@@ -758,7 +890,7 @@ def admin_sync_pull(request: Request) -> dict:
     return _admin_sync_operation(request, "pull")
 
 
-def _admin_extension_registry():
+def _admin_extension_registry() -> ExtensionRegistry:
     from src.aimran_config import get_config
     from src.extensions.registry import ExtensionRegistry
 
@@ -803,7 +935,9 @@ def admin_extension_install(
     _require_control_plane_admin(request)
     try:
         registry = _admin_extension_registry()
-        entries = registry.catalog.discover_paths([payload.source_path], source="local", trust="local")
+        entries = registry.catalog.discover_paths(
+            [payload.source_path], source="local", trust="local"
+        )
         if not entries or entries[0].id != extension_id:
             raise ValueError("Source manifest does not match the requested extension ID")
         operation = registry.install(payload.source_path)
@@ -849,7 +983,9 @@ def admin_extension_update(
     return admin_extension_install(extension_id, payload, request)
 
 
-@app.put("/api/admin/extensions/{extension_id}/components/{component_id}", tags=["Admin Extensions"])
+@app.put(
+    "/api/admin/extensions/{extension_id}/components/{component_id}", tags=["Admin Extensions"]
+)
 def admin_extension_component(
     extension_id: str,
     component_id: str,
@@ -858,13 +994,15 @@ def admin_extension_component(
 ) -> dict:
     _require_control_plane_admin(request)
     try:
-        state = _admin_extension_registry().set_component(extension_id, component_id, payload.selected)
+        state = _admin_extension_registry().set_component(
+            extension_id, component_id, payload.selected
+        )
         return state.as_dict()
     except (FileNotFoundError, ValueError, OSError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
-def _admin_package_manager():
+def _admin_package_manager() -> PackageManager:
     from src.aimran_config import get_config
     from src.packages import PackageManager
 
@@ -901,7 +1039,10 @@ def admin_package_plan_get(
 ) -> dict:
     _require_control_plane_admin(request)
     if not name.strip() or not version.strip():
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="name and exact version are required")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="name and exact version are required",
+        )
     try:
         from src.packages import PackageRequirement
 
@@ -914,9 +1055,11 @@ def admin_package_plan_get(
 @app.post("/api/admin/packages/plan", tags=["Admin Packages"])
 def admin_package_plan(payload: AdminPackagePlanRequest, request: Request) -> dict:
     _require_control_plane_admin(request)
-    return _admin_package_manager().plan(
-        _package_requirements(payload), offline=payload.offline
-    ).as_dict()
+    return (
+        _admin_package_manager()
+        .plan(_package_requirements(payload), offline=payload.offline)
+        .as_dict()
+    )
 
 
 @app.post("/api/admin/packages/apply", tags=["Admin Packages"])
@@ -938,7 +1081,7 @@ def admin_package_apply(payload: AdminPackageApplyRequest, request: Request) -> 
     }
 
 
-def _marketplace_service():
+def _marketplace_service() -> MarketplaceService:
     """Build the federated catalog service from the active local configuration."""
     from src.aimran_config import get_config
     from src.extensions.marketplace import MarketplaceService
@@ -986,7 +1129,11 @@ def marketplace_search(payload: MarketplaceSearchRequest) -> dict:
 def marketplace_install(payload: MarketplaceInstallRequest) -> dict:
     """Install a verified Aimran artifact from the local marketplace cache."""
     try:
-        return _marketplace_service().install(payload.source_id, payload.item_id, payload.version).as_dict()
+        return (
+            _marketplace_service()
+            .install(payload.source_id, payload.item_id, payload.version)
+            .as_dict()
+        )
     except (FileNotFoundError, ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
@@ -994,6 +1141,7 @@ def marketplace_install(payload: MarketplaceInstallRequest) -> dict:
 # ---------------------------------------------------------------------------
 # Helper utilities
 # ---------------------------------------------------------------------------
+
 
 def _get_loop() -> asyncio.AbstractEventLoop:
     return asyncio.get_event_loop()
@@ -1027,7 +1175,9 @@ def _require_model(model_id: str):
 def _require_admin(request: Request):
     user = getattr(request.state, "user", None)
     if user is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required"
+        )
     if not auth_manager.require_role(user, UserRole.ADMIN):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin role required")
     return user
@@ -1072,14 +1222,16 @@ def _profile_dataframe(df: pd.DataFrame) -> Dict[str, Any]:
             "unique_count": int(s.nunique()),
         }
         if pd.api.types.is_numeric_dtype(s):
-            col_info.update({
-                "mean": round(float(s.mean()), 4) if not s.isna().all() else None,
-                "std": round(float(s.std()), 4) if not s.isna().all() else None,
-                "min": round(float(s.min()), 4) if not s.isna().all() else None,
-                "max": round(float(s.max()), 4) if not s.isna().all() else None,
-                "p25": round(float(s.quantile(0.25)), 4) if not s.isna().all() else None,
-                "p75": round(float(s.quantile(0.75)), 4) if not s.isna().all() else None,
-            })
+            col_info.update(
+                {
+                    "mean": round(float(s.mean()), 4) if not s.isna().all() else None,
+                    "std": round(float(s.std()), 4) if not s.isna().all() else None,
+                    "min": round(float(s.min()), 4) if not s.isna().all() else None,
+                    "max": round(float(s.max()), 4) if not s.isna().all() else None,
+                    "p25": round(float(s.quantile(0.25)), 4) if not s.isna().all() else None,
+                    "p75": round(float(s.quantile(0.75)), 4) if not s.isna().all() else None,
+                }
+            )
         else:
             top = s.value_counts().head(5).to_dict()
             col_info["top_values"] = {str(k): int(v) for k, v in top.items()}
@@ -1090,6 +1242,7 @@ def _profile_dataframe(df: pd.DataFrame) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Root & Health
 # ---------------------------------------------------------------------------
+
 
 @app.get("/", tags=["Root"])
 async def root():
@@ -1169,8 +1322,11 @@ async def get_metrics():
         lines.append(f"# TYPE {name} gauge")
         lines.append(f"{name} {float(value)}")
 
-    _emit("aimran_metrics_collected_total", summary.get("total_metrics_collected", 0),
-          "Total performance metrics collected")
+    _emit(
+        "aimran_metrics_collected_total",
+        summary.get("total_metrics_collected", 0),
+        "Total performance metrics collected",
+    )
     for group in ("cpu", "memory"):
         for stat, val in (summary.get(group) or {}).items():
             _emit(f"aimran_{group}_{stat}", val, f"{group} {stat}")
@@ -1198,6 +1354,7 @@ async def liveness():
 # Auth
 # ---------------------------------------------------------------------------
 
+
 @app.post("/auth/login", tags=["Auth"])
 @limiter.limit("10/minute")
 async def login(req: Request, request: LoginRequest):
@@ -1211,7 +1368,8 @@ async def login(req: Request, request: LoginRequest):
         )
     access_token, refresh_token, user = result
     audit_logger.login(
-        username=request.username, success=True,
+        username=request.username,
+        success=True,
         details={"user_id": user.user_id, "role": user.role.value},
     )
     return TokenResponse(
@@ -1245,6 +1403,7 @@ async def refresh_token(req: Request, request: RefreshRequest):
 # Predictions
 # ---------------------------------------------------------------------------
 
+
 @app.post("/predict", response_model=PredictionResponse, tags=["Predictions"])
 async def predict(request: PredictionRequest):
     start = time.perf_counter()
@@ -1257,10 +1416,12 @@ async def predict(request: PredictionRequest):
 
     explanation: Optional[Dict[str, Any]] = None
     if request.explain:
+
         def _explain():
             return explainability_engine.local_explanation(
                 model, request.model_id, request.features
             )
+
         explanation = await loop.run_in_executor(inference_executor, _explain)
 
     elapsed_ms = (time.perf_counter() - start) * 1000
@@ -1282,19 +1443,23 @@ async def predict_batch(payload: BatchPredictionRequest):
     requests = payload.requests
 
     def process_all() -> List[Dict[str, Any]]:
-        results = []
+        results: list[dict[str, Any]] = []
         for req in requests:
             model = get_model(req.model_id)
             if model is None:
-                results.append({"model_id": req.model_id, "error": "Model not found", "prediction": None})
+                results.append(
+                    {"model_id": req.model_id, "error": "Model not found", "prediction": None}
+                )
                 continue
             try:
                 pred, prob = _build_prediction(model, req.features)
-                results.append({
-                    "model_id": req.model_id,
-                    "prediction": pred,
-                    "probability": prob,
-                })
+                results.append(
+                    {
+                        "model_id": req.model_id,
+                        "prediction": pred,
+                        "probability": prob,
+                    }
+                )
             except Exception as exc:
                 results.append({"model_id": req.model_id, "error": str(exc), "prediction": None})
         return results
@@ -1321,7 +1486,7 @@ async def predict_stream(payload: BatchPredictionRequest):
         for req in payload.requests:
             model = get_model(req.model_id)
             if model is None:
-                row = {"model_id": req.model_id, "error": "Model not found"}
+                row: dict[str, Any] = {"model_id": req.model_id, "error": "Model not found"}
             else:
                 try:
                     loop = _get_loop()
@@ -1339,6 +1504,7 @@ async def predict_stream(payload: BatchPredictionRequest):
 # ---------------------------------------------------------------------------
 # Data upload
 # ---------------------------------------------------------------------------
+
 
 @app.post("/upload", tags=["Data"])
 async def upload_file(file: UploadFile = File(...)):
@@ -1401,6 +1567,7 @@ async def upload_and_profile(file: UploadFile = File(...)):
 # Models
 # ---------------------------------------------------------------------------
 
+
 @app.get("/models", tags=["Models"])
 async def list_registered_models():
     registered = list_models()
@@ -1410,14 +1577,16 @@ async def list_registered_models():
         meta = store_meta.get(model_id, {})
         model_obj = get_model(model_id)
         is_trained = getattr(model_obj, "is_trained", True)
-        models_list.append({
-            "model_id": model_id,
-            "model_type": model_type,
-            "status": "trained" if is_trained else "registered",
-            "version_count": meta.get("version_count", 1),
-            "champion_version": meta.get("champion_version"),
-            "metrics": getattr(model_obj, "metrics", {}),
-        })
+        models_list.append(
+            {
+                "model_id": model_id,
+                "model_type": model_type,
+                "status": "trained" if is_trained else "registered",
+                "version_count": meta.get("version_count", 1),
+                "champion_version": meta.get("champion_version"),
+                "metrics": getattr(model_obj, "metrics", {}),
+            }
+        )
     return {"models": models_list, "total": len(models_list)}
 
 
@@ -1450,9 +1619,11 @@ async def register_model_type(request: TrainRequest, req: Request):
             return RandomForestModel(task=request.task, **params)
         elif model_type == "gradient_boosting":
             from src.models.gradient_boosting import GradientBoostingModel
+
             return GradientBoostingModel(task=request.task, **params)
         elif model_type == "neural_network":
             from src.models.neural_network import NeuralNetworkModel
+
             return NeuralNetworkModel(task=request.task, **params)
         else:
             raise ValueError(f"Unknown model type: {model_type}")
@@ -1475,7 +1646,8 @@ async def register_model_type(request: TrainRequest, req: Request):
         "model_id": request.model_id,
         "model_type": model_type,
         "task": request.task,
-        "message": f"Model '{request.model_id}' registered. Train it via POST /models/train/{request.model_id}",
+        "message": f"Model '{request.model_id}' registered. "
+        "Train it via POST /models/train/{request.model_id}",
     }
 
 
@@ -1510,7 +1682,9 @@ async def train_model_with_data(model_id: str, file: UploadFile = File(...), req
 
     explainability_engine.invalidate_cache(model_id)
     model_store.register(model_id, model, metrics=result["metrics"])
-    audit_logger.model_trained(uid, uname, model_id, result["rows"], result["features"], result["metrics"])
+    audit_logger.model_trained(
+        uid, uname, model_id, result["rows"], result["features"], result["metrics"]
+    )
     logger.info("Trained model '%s' on %d rows", model_id, result["rows"])
 
     return {"status": "trained", "model_id": model_id, **result}
@@ -1520,6 +1694,7 @@ async def train_model_with_data(model_id: str, file: UploadFile = File(...), req
 async def deregister_model(model_id: str, req: Request):
     uid, uname = _audit_user(req)
     from src.models.registry import MODEL_REGISTRY
+
     if model_id not in MODEL_REGISTRY:
         audit_logger.custom(uid, uname, "model_delete_failed", "model", model_id, outcome="failure")
         raise HTTPException(status_code=404, detail=f"Model '{model_id}' not found")
@@ -1559,6 +1734,7 @@ async def promote_champion(model_id: str, req: Request):
 # ---------------------------------------------------------------------------
 # AutoML
 # ---------------------------------------------------------------------------
+
 
 @app.post("/automl/train", tags=["AutoML"])
 async def automl_train(
@@ -1616,7 +1792,9 @@ async def automl_train(
             tags={"source": "automl", "job_id": job_id},
         )
 
-    leaderboard_list = leaderboard_df.to_dict(orient="records") if leaderboard_df is not None else []
+    leaderboard_list = (
+        leaderboard_df.to_dict(orient="records") if leaderboard_df is not None else []
+    )
     scoring_metric = config.scoring_metric or ("accuracy" if task == "classification" else "r2")
 
     result_payload = {
@@ -1669,6 +1847,7 @@ async def automl_leaderboard(job_id: str):
 # ---------------------------------------------------------------------------
 # Experiments
 # ---------------------------------------------------------------------------
+
 
 @app.post("/experiments", tags=["Experiments"])
 async def create_experiment(request: CreateExperimentRequest, req: Request):
@@ -1735,6 +1914,7 @@ async def get_best_run(experiment_id: str, metric: str = "accuracy", higher_is_b
 # Explainability
 # ---------------------------------------------------------------------------
 
+
 @app.post("/explain", tags=["Explainability"])
 async def explain_prediction(request: ExplainRequest):
     model = _require_model(request.model_id)
@@ -1773,6 +1953,7 @@ async def global_explanation(model_id: str, top_n: int = 20):
 # Drift detection
 # ---------------------------------------------------------------------------
 
+
 @app.post("/drift/detect", tags=["Drift"])
 async def detect_drift(request: DriftCheckRequest):
     model_id = request.model_id
@@ -1799,7 +1980,8 @@ async def get_drift_report(model_id: str):
     if detector is None:
         raise HTTPException(
             status_code=404,
-            detail=f"No drift report available for model '{model_id}'. Run POST /drift/detect first.",
+            detail="No drift report available for model "
+            f"'{model_id}'. Run POST /drift/detect first.",
         )
     report = detector.get_last_report()
     if report is None:
@@ -1810,6 +1992,7 @@ async def get_drift_report(model_id: str):
 # ---------------------------------------------------------------------------
 # Admin
 # ---------------------------------------------------------------------------
+
 
 @app.post("/admin/users", tags=["Admin"])
 @limiter.limit("30/hour")
@@ -1847,7 +2030,9 @@ async def deactivate_user(user_id: str, req: Request):
     uid, uname = _audit_user(req)
     success = auth_manager.deactivate_user(user_id)
     if not success:
-        audit_logger.custom(uid, uname, "user_deactivate_failed", "user", user_id, outcome="failure")
+        audit_logger.custom(
+            uid, uname, "user_deactivate_failed", "user", user_id, outcome="failure"
+        )
         raise HTTPException(status_code=404, detail=f"User '{user_id}' not found")
     audit_logger.user_deactivated(uid, uname, user_id)
     return {"status": "deactivated", "user_id": user_id}
@@ -1856,6 +2041,7 @@ async def deactivate_user(user_id: str, req: Request):
 # ---------------------------------------------------------------------------
 # Audit log retrieval
 # ---------------------------------------------------------------------------
+
 
 @app.get("/audit/log", tags=["Audit"])
 async def get_audit_log(req: Request, limit: int = 100, action: str = "", user_id: str = ""):
@@ -1871,6 +2057,7 @@ async def get_audit_log(req: Request, limit: int = 100, action: str = "", user_i
 # ---------------------------------------------------------------------------
 # WebSocket: real-time metrics streaming
 # ---------------------------------------------------------------------------
+
 
 @app.websocket("/ws/metrics")
 async def websocket_metrics(websocket: WebSocket):
@@ -1901,6 +2088,7 @@ async def websocket_metrics(websocket: WebSocket):
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run(
         "src.api.main:app",
         host="0.0.0.0",

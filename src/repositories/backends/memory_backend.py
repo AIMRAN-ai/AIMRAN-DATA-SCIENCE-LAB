@@ -5,6 +5,7 @@ Used as the cache fallback when Redis is unavailable (solo profile) or when
 the dev/production profile cannot reach Redis.  All operations are thread-safe
 via a single ``threading.Lock``.
 """
+
 from __future__ import annotations
 
 import fnmatch

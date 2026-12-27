@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import logging
 import time
-from copy import deepcopy
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -94,7 +93,10 @@ class ModelStore:
         self._versions[model_id].append(mv)
         logger.info(
             "ModelStore: registered '%s' v%d (task=%s, metrics=%s)",
-            model_id, version_num, task, metrics,
+            model_id,
+            version_num,
+            task,
+            metrics,
         )
         return mv
 
@@ -114,9 +116,7 @@ class ModelStore:
             raise KeyError(f"No versions registered for model '{model_id}'")
         champion_version = versions[-1]
         self._champions[model_id] = champion_version.version
-        logger.info(
-            "ModelStore: promoted '%s' v%d to champion", model_id, champion_version.version
-        )
+        logger.info("ModelStore: promoted '%s' v%d to champion", model_id, champion_version.version)
         return {
             "model_id": model_id,
             "champion_version": champion_version.version,

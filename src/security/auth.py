@@ -21,10 +21,10 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Dict, List, Optional, Tuple
 
-logger = logging.getLogger(__name__)
-
 import jwt as _jwt
 from passlib.context import CryptContext
+
+logger = logging.getLogger(__name__)
 
 _pwd_context = CryptContext(schemes=["pbkdf2_sha256"], pbkdf2_sha256__rounds=600000)
 
@@ -35,8 +35,8 @@ if len(_SECRET_KEY.encode()) < 32 or _SECRET_KEY == "aimran-dev-secret-change-in
     if os.getenv("ENVIRONMENT", "development").lower() == "production":
         raise RuntimeError("Configure a private SECRET_KEY of at least 32 bytes.")
     _SECRET_KEY = secrets.token_urlsafe(48)
-_ACCESS_TOKEN_TTL   = int(os.getenv("ACCESS_TOKEN_TTL_SECONDS",   str(60 * 60)))       # 1h
-_REFRESH_TOKEN_TTL  = int(os.getenv("REFRESH_TOKEN_TTL_SECONDS",  str(60 * 60 * 24 * 7)))  # 7d
+_ACCESS_TOKEN_TTL = int(os.getenv("ACCESS_TOKEN_TTL_SECONDS", str(60 * 60)))  # 1h
+_REFRESH_TOKEN_TTL = int(os.getenv("REFRESH_TOKEN_TTL_SECONDS", str(60 * 60 * 24 * 7)))  # 7d
 _ALGORITHM = "HS256"
 
 
@@ -44,8 +44,9 @@ _ALGORITHM = "HS256"
 # RBAC
 # ---------------------------------------------------------------------------
 
+
 class UserRole(str, Enum):
-    ADMIN  = "admin"
+    ADMIN = "admin"
     DATA_SCIENTIST = "data_scientist"
     VIEWER = "viewer"
 
@@ -53,6 +54,7 @@ class UserRole(str, Enum):
 # ---------------------------------------------------------------------------
 # User model
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class User:
@@ -63,16 +65,16 @@ class User:
     is_active: bool = True
     created_at: float = field(default_factory=time.time)
     _hashed_password: str = field(default="", repr=False)
-    _hashed_api_key: str  = field(default="", repr=False)
-    _raw_api_key: str     = field(default="", repr=False)   # only set immediately after creation
+    _hashed_api_key: str = field(default="", repr=False)
+    _raw_api_key: str = field(default="", repr=False)  # only set immediately after creation
 
     def to_dict(self) -> Dict[str, Any]:
         return {
-            "user_id":    self.user_id,
-            "username":   self.username,
-            "email":      self.email,
-            "role":       self.role.value,
-            "is_active":  self.is_active,
+            "user_id": self.user_id,
+            "username": self.username,
+            "email": self.email,
+            "role": self.role.value,
+            "is_active": self.is_active,
             "created_at": self.created_at,
         }
 
@@ -81,15 +83,16 @@ class User:
 # Password / key helpers
 # ---------------------------------------------------------------------------
 
+
 def _hash_secret(secret: str) -> str:
-    return _pwd_context.hash(secret)
+    return str(_pwd_context.hash(secret))
 
 
 def _verify_secret(plain: str, hashed: str) -> bool:
     if not hashed or not plain or len(plain) > 4096:
         return False
     try:
-        return _pwd_context.verify(plain, hashed)
+        return bool(_pwd_context.verify(plain, hashed))
     except (TypeError, ValueError):
         return False
 
@@ -98,8 +101,10 @@ def _verify_secret(plain: str, hashed: str) -> bool:
 # JWT helpers
 # ---------------------------------------------------------------------------
 
+
 def _create_token(payload: Dict[str, Any], ttl_seconds: int) -> str:
     import copy
+
     p = copy.copy(payload)
     p["exp"] = int(time.time()) + ttl_seconds
     p["iat"] = int(time.time())
@@ -109,8 +114,12 @@ def _create_token(payload: Dict[str, Any], ttl_seconds: int) -> str:
 
 def _decode_token(token: str) -> Optional[Dict[str, Any]]:
     try:
-        return _jwt.decode(token, _SECRET_KEY, algorithms=[_ALGORITHM],
-                           options={"require": ["exp", "iat", "sub", "jti", "type"]})
+        return _jwt.decode(
+            token,
+            _SECRET_KEY,
+            algorithms=[_ALGORITHM],
+            options={"require": ["exp", "iat", "sub", "jti", "type"]},
+        )
     except _jwt.InvalidTokenError:
         return None
 
@@ -118,6 +127,7 @@ def _decode_token(token: str) -> Optional[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # Auth Manager
 # ---------------------------------------------------------------------------
+
 
 class AuthManager:
     """
@@ -127,10 +137,10 @@ class AuthManager:
     """
 
     def __init__(self):
-        self._users: Dict[str, User] = {}               # user_id -> User
-        self._by_username: Dict[str, str] = {}          # username -> user_id
-        self._refresh_tokens: Dict[str, str] = {}       # refresh_token -> user_id
-        self._api_key_index: Dict[str, str] = {}        # key_prefix -> user_id
+        self._users: Dict[str, User] = {}  # user_id -> User
+        self._by_username: Dict[str, str] = {}  # username -> user_id
+        self._refresh_tokens: Dict[str, str] = {}  # refresh_token -> user_id
+        self._api_key_index: Dict[str, str] = {}  # key_prefix -> user_id
         self._bootstrap_admin()
 
     def _bootstrap_admin(self) -> None:
@@ -144,8 +154,10 @@ class AuthManager:
                 "ADMIN_PASSWORD must be set in production — refusing to bootstrap the admin "
                 "account with a default password."
             )
-        admin_key  = os.getenv("ADMIN_API_KEY",  "")
-        self._create_user_internal("admin", "admin@aimran.ai", UserRole.ADMIN, admin_pass, admin_key)
+        admin_key = os.getenv("ADMIN_API_KEY", "")
+        self._create_user_internal(
+            "admin", "admin@aimran.ai", UserRole.ADMIN, admin_pass, admin_key
+        )
 
     def _create_user_internal(
         self,
@@ -177,9 +189,7 @@ class AuthManager:
     # Login / token management
     # ------------------------------------------------------------------
 
-    def login(
-        self, username: str, password: str
-    ) -> Optional[Tuple[str, str, User]]:
+    def login(self, username: str, password: str) -> Optional[Tuple[str, str, User]]:
         """
         Authenticate with username + password.
 
@@ -196,14 +206,14 @@ class AuthManager:
         if not _verify_secret(password, user._hashed_password):
             return None
 
-        access  = _create_token({"sub": uid, "role": user.role.value, "type": "access"},  _ACCESS_TOKEN_TTL)
+        access = _create_token(
+            {"sub": uid, "role": user.role.value, "type": "access"}, _ACCESS_TOKEN_TTL
+        )
         refresh = _create_token({"sub": uid, "type": "refresh"}, _REFRESH_TOKEN_TTL)
         self._refresh_tokens[refresh] = uid
         return access, refresh, user
 
-    def refresh_access_token(
-        self, refresh_token: str
-    ) -> Optional[Tuple[str, str]]:
+    def refresh_access_token(self, refresh_token: str) -> Optional[Tuple[str, str]]:
         """Exchange a valid refresh token for a new (access, refresh) pair."""
         payload = _decode_token(refresh_token)
         if payload is None or payload.get("type") != "refresh":
@@ -215,7 +225,9 @@ class AuthManager:
         # Rotate refresh token
         if not user.is_active or self._refresh_tokens.pop(refresh_token, None) != uid:
             return None
-        new_access  = _create_token({"sub": uid, "role": user.role.value, "type": "access"}, _ACCESS_TOKEN_TTL)
+        new_access = _create_token(
+            {"sub": uid, "role": user.role.value, "type": "access"}, _ACCESS_TOKEN_TTL
+        )
         new_refresh = _create_token({"sub": uid, "type": "refresh"}, _REFRESH_TOKEN_TTL)
         self._refresh_tokens[new_refresh] = uid
         return new_access, new_refresh
@@ -291,6 +303,7 @@ class AuthManager:
 # ---------------------------------------------------------------------------
 # Rate Limiter
 # ---------------------------------------------------------------------------
+
 
 class RateLimiter:
     """

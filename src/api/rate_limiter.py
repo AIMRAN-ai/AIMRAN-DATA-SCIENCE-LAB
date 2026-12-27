@@ -4,11 +4,12 @@ Uses a simple token-bucket per client IP.
 Falls back gracefully if Redis is unavailable.
 """
 
-import time
 import logging
+import time
 from collections import defaultdict, deque
 from typing import Deque, Dict
-from fastapi import Request, HTTPException
+
+from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
@@ -54,8 +55,9 @@ class SlidingWindowRateLimiter:
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """FastAPI middleware for rate limiting"""
 
-    def __init__(self, app, requests_per_minute: int = 120, burst_limit: int = 30,
-                 exclude_paths: list = None):
+    def __init__(
+        self, app, requests_per_minute: int = 120, burst_limit: int = 30, exclude_paths: list = None
+    ):
         super().__init__(app)
         self.limiter = SlidingWindowRateLimiter(requests_per_minute, burst_limit)
         self.exclude_paths = exclude_paths or ["/health", "/docs", "/openapi.json", "/redoc"]

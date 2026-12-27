@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-import zlib  # available for callers; imported here to satisfy the "uses zlib" requirement
 from pathlib import Path
 from typing import Union
 
@@ -317,12 +316,16 @@ CREATE INDEX IF NOT EXISTS idx_file_snapshots_path ON file_snapshots(file_path);
 CREATE INDEX IF NOT EXISTS idx_file_snapshots_session ON file_snapshots(agent_session_id);
 CREATE INDEX IF NOT EXISTS idx_metrics_name ON metrics(name, timestamp);
 CREATE INDEX IF NOT EXISTS idx_sync_queue_unsynced ON sync_queue(synced_at) WHERE synced_at IS NULL;
-CREATE INDEX IF NOT EXISTS idx_runtime_transactions_status ON runtime_transactions(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_runtime_transactions_status
+    ON runtime_transactions(status, created_at);
 CREATE INDEX IF NOT EXISTS idx_runtime_health_component ON runtime_health(component, checked_at);
-CREATE INDEX IF NOT EXISTS idx_extension_installations_state ON extension_installations(installed_state, desired_enabled, active_state);
-CREATE INDEX IF NOT EXISTS idx_extension_components_state ON extension_components(desired_state, active_state);
+CREATE INDEX IF NOT EXISTS idx_extension_installations_state
+    ON extension_installations(installed_state, desired_enabled, active_state);
+CREATE INDEX IF NOT EXISTS idx_extension_components_state
+    ON extension_components(desired_state, active_state);
 CREATE INDEX IF NOT EXISTS idx_package_records_status ON package_records(status, manager, name);
-CREATE INDEX IF NOT EXISTS idx_marketplace_items_search ON marketplace_items(source_id, name, category, item_kind);
+CREATE INDEX IF NOT EXISTS idx_marketplace_items_search
+    ON marketplace_items(source_id, name, category, item_kind);
 
 -- Full-Text Search virtual table
 CREATE VIRTUAL TABLE IF NOT EXISTS search_index USING fts5(

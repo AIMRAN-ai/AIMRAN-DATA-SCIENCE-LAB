@@ -4,8 +4,9 @@ Factory for creating and managing service bridges for Python, C#, and Rust
 """
 
 import logging
-from typing import Dict, Any, Optional, List
+import typing
 from enum import Enum
+from typing import Any, Dict, List, Optional
 
 from src.multi_language.csharp_bridge import CSharpServiceBridge, CSharpServiceConfig
 from src.multi_language.rust_bridge import RustServiceBridge, RustServiceConfig
@@ -15,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 class ServiceLanguage(Enum):
     """Supported service languages"""
+
     PYTHON = "python"
     CSHARP = "csharp"
     RUST = "rust"
@@ -47,42 +49,42 @@ class ServiceBridgeFactory:
     def _create_csharp_bridge(self, config: Dict[str, Any]) -> CSharpServiceBridge:
         """Create C# service bridge"""
         csharp_config = CSharpServiceConfig(
-            service_id=config.get('service_id'),
-            service_name=config.get('name'),
-            version=config.get('version', '1.0.0'),
-            host=config.get('host', 'localhost'),
-            port=config.get('port', 8000),
-            dll_path=config.get('dll_path', ''),
-            assembly_name=config.get('assembly_name', ''),
+            service_id=config.get("service_id"),
+            service_name=config.get("name"),
+            version=config.get("version", "1.0.0"),
+            host=config.get("host", "localhost"),
+            port=config.get("port", 8000),
+            dll_path=config.get("dll_path", ""),
+            assembly_name=config.get("assembly_name", ""),
         )
         bridge = CSharpServiceBridge(csharp_config)
-        self.bridges[config.get('service_id')] = bridge
+        self.bridges[config.get("service_id")] = bridge
         return bridge
 
     def _create_rust_bridge(self, config: Dict[str, Any]) -> RustServiceBridge:
         """Create Rust service bridge"""
         rust_config = RustServiceConfig(
-            service_id=config.get('service_id'),
-            service_name=config.get('name'),
-            version=config.get('version', '1.0.0'),
-            host=config.get('host', 'localhost'),
-            port=config.get('port', 8000),
-            binary_path=config.get('binary_path', ''),
+            service_id=config.get("service_id"),
+            service_name=config.get("name"),
+            version=config.get("version", "1.0.0"),
+            host=config.get("host", "localhost"),
+            port=config.get("port", 8000),
+            binary_path=config.get("binary_path", ""),
         )
         bridge = RustServiceBridge(rust_config)
-        self.bridges[config.get('service_id')] = bridge
+        self.bridges[config.get("service_id")] = bridge
         return bridge
 
     def _create_python_bridge(self, config: Dict[str, Any]) -> Dict[str, Any]:
         """Create Python service bridge"""
         # Python services don't need a bridge as they're already in the same process
         bridge = {
-            'type': 'python',
-            'service_id': config.get('service_id'),
-            'service_name': config.get('name'),
-            'config': config,
+            "type": "python",
+            "service_id": config.get("service_id"),
+            "service_name": config.get("name"),
+            "config": config,
         }
-        self.bridges[config.get('service_id')] = bridge
+        self.bridges[config.get("service_id")] = bridge
         return bridge
 
     def get_bridge(self, service_id: str) -> Optional[Any]:
@@ -104,8 +106,8 @@ class MultiLanguageOrchestrator:
     def register_service(self, config: Dict[str, Any]) -> bool:
         """Register a new service"""
         try:
-            service_id = config.get('service_id')
-            language = config.get('language')
+            service_id = config.get("service_id")
+            language = config.get("language")
 
             # Create bridge
             bridge = self.factory.create_bridge(language, config)
@@ -114,10 +116,10 @@ class MultiLanguageOrchestrator:
 
             # Store service info
             self.services[service_id] = {
-                'config': config,
-                'bridge': bridge,
-                'language': language,
-                'status': 'registered',
+                "config": config,
+                "bridge": bridge,
+                "language": language,
+                "status": "registered",
             }
 
             logger.info(f"✅ Registered {language} service: {config.get('name')}")
@@ -134,15 +136,16 @@ class MultiLanguageOrchestrator:
                 logger.error(f"❌ Service not found: {service_id}")
                 return False
 
-            bridge = service.get('bridge')
-            if bridge and hasattr(bridge, 'start'):
+            bridge = service.get("bridge")
+            if bridge and hasattr(bridge, "start"):
                 success = bridge.start()
                 if success:
-                    service['status'] = 'running'
+                    service["status"] = "running"
                     return True
+                return False
             else:
                 # Python service or service without start method
-                service['status'] = 'running'
+                service["status"] = "running"
                 return True
         except Exception as e:
             logger.error(f"❌ Failed to start service: {str(e)}")
@@ -155,21 +158,23 @@ class MultiLanguageOrchestrator:
             if not service:
                 return False
 
-            bridge = service.get('bridge')
-            if bridge and hasattr(bridge, 'stop'):
+            bridge = service.get("bridge")
+            if bridge and hasattr(bridge, "stop"):
                 success = bridge.stop()
                 if success:
-                    service['status'] = 'stopped'
+                    service["status"] = "stopped"
                     return True
+                return False
             else:
-                service['status'] = 'stopped'
+                service["status"] = "stopped"
                 return True
         except Exception as e:
             logger.error(f"❌ Failed to stop service: {str(e)}")
             return False
 
-    def call_service_method(self, service_id: str, method_name: str, 
-                          parameters: Dict[str, Any] = None) -> Optional[Dict]:
+    def call_service_method(
+        self, service_id: str, method_name: str, parameters: Dict[str, Any] = None
+    ) -> Optional[Dict]:
         """Call a method on a service"""
         try:
             service = self.services.get(service_id)
@@ -177,9 +182,9 @@ class MultiLanguageOrchestrator:
                 logger.error(f"❌ Service not found: {service_id}")
                 return None
 
-            bridge = service.get('bridge')
-            if bridge and hasattr(bridge, 'call_method'):
-                return bridge.call_method(method_name, parameters)
+            bridge = service.get("bridge")
+            if bridge and hasattr(bridge, "call_method"):
+                return typing.cast(Optional[Dict], bridge.call_method(method_name, parameters))
             else:
                 logger.warning(f"⚠️ Service {service_id} does not support method calls")
                 return None
@@ -194,14 +199,14 @@ class MultiLanguageOrchestrator:
             if not service:
                 return {}
 
-            bridge = service.get('bridge')
-            if bridge and hasattr(bridge, 'get_status'):
-                return bridge.get_status()
+            bridge = service.get("bridge")
+            if bridge and hasattr(bridge, "get_status"):
+                return typing.cast(Dict[str, Any], bridge.get_status())
             else:
                 return {
-                    'service_id': service_id,
-                    'status': service.get('status'),
-                    'language': service.get('language'),
+                    "service_id": service_id,
+                    "status": service.get("status"),
+                    "language": service.get("language"),
                 }
         except Exception as e:
             logger.error(f"❌ Failed to get status: {str(e)}")
@@ -220,10 +225,10 @@ class MultiLanguageOrchestrator:
         """List all services"""
         return [
             {
-                'service_id': service_id,
-                'name': service.get('config', {}).get('name'),
-                'language': service.get('language'),
-                'status': service.get('status'),
+                "service_id": service_id,
+                "name": service.get("config", {}).get("name"),
+                "language": service.get("language"),
+                "status": service.get("status"),
             }
             for service_id, service in self.services.items()
         ]
@@ -233,12 +238,14 @@ class MultiLanguageOrchestrator:
 _orchestrator_instance = None
 _bridge_factory_instance = None
 
+
 def get_orchestrator() -> MultiLanguageOrchestrator:
     """Get or create the orchestrator singleton"""
     global _orchestrator_instance
     if _orchestrator_instance is None:
         _orchestrator_instance = MultiLanguageOrchestrator()
     return _orchestrator_instance
+
 
 def get_bridge_factory() -> ServiceBridgeFactory:
     """Get or create the bridge factory singleton"""
@@ -247,6 +254,7 @@ def get_bridge_factory() -> ServiceBridgeFactory:
         _bridge_factory_instance = ServiceBridgeFactory()
     return _bridge_factory_instance
 
+
 def init_orchestrator():
     """Initialize all orchestrator components explicitly"""
     orch = get_orchestrator()
@@ -254,8 +262,12 @@ def init_orchestrator():
     logger.info("✅ Multi-Language Service Factory and Orchestrator initialized")
     return orch, factory
 
+
 # Backward-compatible aliases
 orchestrator = None
 bridge_factory = None
 
-logger.info("✅ Multi-Language Service Factory and Orchestrator module loaded (call init_orchestrator() to start)")
+logger.info(
+    "✅ Multi-Language Service Factory and Orchestrator "
+    "module loaded (call init_orchestrator() to start)"
+)

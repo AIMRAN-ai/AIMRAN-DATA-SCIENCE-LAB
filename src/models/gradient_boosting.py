@@ -32,9 +32,11 @@ class GradientBoostingModel(BaseModel):
     def _init_model(self) -> None:
         if self.model_type == "regression":
             from sklearn.ensemble import GradientBoostingRegressor
+
             self.model = GradientBoostingRegressor(**self._kwargs)
         else:
             from sklearn.ensemble import GradientBoostingClassifier
+
             self.model = GradientBoostingClassifier(**self._kwargs)
 
     def train(self, X: pd.DataFrame, y: pd.Series) -> "GradientBoostingModel":

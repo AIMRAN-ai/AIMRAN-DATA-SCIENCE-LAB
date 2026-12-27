@@ -22,9 +22,9 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import Depends, Query
+from fastapi import Query
 
-from src.api.auth import require_auth, require_analyst, require_admin
+from src.api.auth import require_admin, require_analyst, require_auth
 
 # ── Auth dependencies (single source of truth for route protection) ─────────
 

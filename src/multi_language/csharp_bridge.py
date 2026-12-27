@@ -10,6 +10,7 @@ import logging
 import shutil
 import subprocess
 import time
+import typing
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
@@ -19,6 +20,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class CSharpServiceConfig:
     """C# Service Configuration"""
+
     service_id: str
     service_name: str
     version: str
@@ -31,17 +33,17 @@ class CSharpServiceConfig:
 
     def to_dict(self) -> Dict:
         return {
-            'service_id': self.service_id,
-            'name': self.service_name,
-            'language': 'csharp',
-            'version': self.version,
-            'host': self.host,
-            'port': self.port,
-            'metadata': {
-                'dll_path': self.dll_path,
-                'assembly_name': self.assembly_name,
-                'class_name': self.class_name,
-            }
+            "service_id": self.service_id,
+            "name": self.service_name,
+            "language": "csharp",
+            "version": self.version,
+            "host": self.host,
+            "port": self.port,
+            "metadata": {
+                "dll_path": self.dll_path,
+                "assembly_name": self.assembly_name,
+                "class_name": self.class_name,
+            },
         }
 
 
@@ -59,10 +61,11 @@ class CSharpServiceBridge:
     def health(self) -> Optional[Dict]:
         """Probe the C# service health endpoint.  None if unreachable."""
         import requests
+
         try:
             resp = requests.get(f"{self._base_url()}/health", timeout=3)
             resp.raise_for_status()
-            return resp.json()
+            return typing.cast(Optional[Dict], resp.json())
         except Exception as exc:
             logger.debug("C# service health check failed: %s", exc)
             return None
@@ -73,8 +76,12 @@ class CSharpServiceBridge:
         try:
             if self.health() is not None:
                 self.is_running = True
-                logger.info("C# service already running: %s on %s:%s",
-                            self.config.service_name, self.config.host, self.config.port)
+                logger.info(
+                    "C# service already running: %s on %s:%s",
+                    self.config.service_name,
+                    self.config.host,
+                    self.config.port,
+                )
                 return True
 
             if self.config.dll_path:
@@ -89,17 +96,27 @@ class CSharpServiceBridge:
                         time.sleep(0.5)
                         if self.health() is not None:
                             self.is_running = True
-                            logger.info("C# service started: %s on %s:%s",
-                                        self.config.service_name, self.config.host, self.config.port)
+                            logger.info(
+                                "C# service started: %s on %s:%s",
+                                self.config.service_name,
+                                self.config.host,
+                                self.config.port,
+                            )
                             return True
-                    logger.warning("C# service did not become reachable after launch: %s",
-                                   self.config.service_name)
+                    logger.warning(
+                        "C# service did not become reachable after launch: %s",
+                        self.config.service_name,
+                    )
                 else:
-                    logger.warning("dotnet CLI not found; cannot launch C# service %s",
-                                   self.config.service_name)
+                    logger.warning(
+                        "dotnet CLI not found; cannot launch C# service %s",
+                        self.config.service_name,
+                    )
             else:
-                logger.info("No dll_path configured for %s — assuming externally managed service.",
-                            self.config.service_name)
+                logger.info(
+                    "No dll_path configured for %s — assuming externally managed service.",
+                    self.config.service_name,
+                )
                 self.is_running = True
             return self.is_running
         except Exception as exc:
@@ -126,44 +143,46 @@ class CSharpServiceBridge:
     def call_method(self, method_name: str, parameters: Dict[str, Any] = None) -> Optional[Dict]:
         """Call a method on the C# service via POST /invoke."""
         import requests
-        payload = {"method": method_name, "parameters": parameters or {}}
+
+        payload: dict[str, Any] = {"method": method_name, "parameters": parameters or {}}
         try:
-            resp = requests.post(f"{self._base_url()}/invoke", json=payload,
-                                 timeout=self.config.invoke_timeout)
+            resp = requests.post(
+                f"{self._base_url()}/invoke", json=payload, timeout=self.config.invoke_timeout
+            )
             resp.raise_for_status()
             data = resp.json()
             logger.info("Called C# method: %s", method_name)
             return {
-                'success': True,
-                'method': method_name,
-                'parameters': parameters or {},
-                'result': data.get('result', data),
+                "success": True,
+                "method": method_name,
+                "parameters": parameters or {},
+                "result": data.get("result", data),
             }
         except Exception as exc:
             logger.warning("Failed to call C# method '%s': %s", method_name, exc)
             return {
-                'success': False,
-                'method': method_name,
-                'parameters': parameters or {},
-                'error': str(exc),
+                "success": False,
+                "method": method_name,
+                "parameters": parameters or {},
+                "error": str(exc),
             }
 
     def get_status(self) -> Dict[str, Any]:
         """Get C# service status with a live health probe."""
         healthy = self.health() is not None
         return {
-            'service_id': self.config.service_id,
-            'name': self.config.service_name,
-            'language': 'csharp',
-            'status': 'running' if healthy or self.is_running else 'stopped',
-            'host': self.config.host,
-            'port': self.config.port,
-            'reachable': healthy,
+            "service_id": self.config.service_id,
+            "name": self.config.service_name,
+            "language": "csharp",
+            "status": "running" if healthy or self.is_running else "stopped",
+            "host": self.config.host,
+            "port": self.config.port,
+            "reachable": healthy,
         }
 
 
 # C# Service Template Example
-CSHARP_SERVICE_TEMPLATE = '''
+CSHARP_SERVICE_TEMPLATE = """
 // Aimran Lab C# Service Template
 // This service integrates with the multi-language gateway
 
@@ -222,6 +241,6 @@ namespace AimranLabService
         }
     }
 }
-'''
+"""
 
 logger.info("C# Service Bridge initialized")

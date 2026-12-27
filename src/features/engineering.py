@@ -1,9 +1,11 @@
 """Feature engineering module for Aimran Data Science Lab"""
 
-import pandas as pd
-import numpy as np
-from typing import List, Dict, Optional
 import logging
+import typing
+from typing import List
+
+import numpy as np
+import pandas as pd
 
 logger = logging.getLogger(__name__)
 
@@ -12,7 +14,9 @@ class FeatureEngineer:
     """Feature engineering and transformation operations"""
 
     @staticmethod
-    def create_polynomial_features(df: pd.DataFrame, columns: List[str], degree: int = 2) -> pd.DataFrame:
+    def create_polynomial_features(
+        df: pd.DataFrame, columns: List[str], degree: int = 2
+    ) -> pd.DataFrame:
         """Create polynomial features"""
         from sklearn.preprocessing import PolynomialFeatures
 
@@ -34,7 +38,7 @@ class FeatureEngineer:
         df_interact = df.copy()
 
         for i, col1 in enumerate(columns):
-            for col2 in columns[i+1:]:
+            for col2 in columns[i + 1 :]:
                 feature_name = f"{col1}_x_{col2}"
                 df_interact[feature_name] = df[col1] * df[col2]
 
@@ -42,8 +46,9 @@ class FeatureEngineer:
         return df_interact
 
     @staticmethod
-    def create_aggregate_features(df: pd.DataFrame, group_col: str, 
-                                  agg_cols: List[str], agg_funcs: List[str]) -> pd.DataFrame:
+    def create_aggregate_features(
+        df: pd.DataFrame, group_col: str, agg_cols: List[str], agg_funcs: List[str]
+    ) -> pd.DataFrame:
         """Create aggregated features by group"""
         df_agg = df.copy()
 
@@ -73,20 +78,22 @@ class FeatureSelector:
     """Feature selection operations"""
 
     @staticmethod
-    def select_top_features(X: pd.DataFrame, y: pd.Series, n_features: int = 10, 
-                           method: str = 'mutual_info') -> List[str]:
+    def select_top_features(
+        X: pd.DataFrame, y: pd.Series, n_features: int = 10, method: str = "mutual_info"
+    ) -> List[str]:
         """Select top features based on mutual information or correlation"""
-        if method == 'mutual_info':
+        if method == "mutual_info":
             from sklearn.feature_selection import mutual_info_classif
+
             scores = mutual_info_classif(X, y, random_state=42)
-        elif method == 'correlation':
+        elif method == "correlation":
             scores = np.abs(X.corrwith(y))
         else:
             raise ValueError(f"Unknown method: {method}")
 
         top_features = X.columns[np.argsort(scores)[-n_features:]].tolist()
         logger.info(f"Selected top {n_features} features using {method}")
-        return top_features
+        return typing.cast(List[str], top_features)
 
     @staticmethod
     def remove_low_variance_features(df: pd.DataFrame, threshold: float = 0.01) -> pd.DataFrame:

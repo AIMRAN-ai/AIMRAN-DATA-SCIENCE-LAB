@@ -6,6 +6,7 @@ filesystem and a cloud object store (S3, GCS, or Azure Blob Storage).  All
 cloud SDKs are imported lazily so this module can be imported without any
 cloud library installed.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -278,6 +279,7 @@ class ArtifactSync:
         """Lazily import ``boto3`` and return an S3 client, or ``None`` if unavailable."""
         try:
             import boto3  # type: ignore[import]
+
             return boto3.client("s3")
         except Exception as exc:  # noqa: BLE001
             logger.debug("_get_s3_client: boto3 unavailable: %s", exc)
@@ -287,6 +289,7 @@ class ArtifactSync:
         """Lazily import ``google.cloud.storage`` and return a GCS client, or ``None``."""
         try:
             from google.cloud import storage as gcs  # type: ignore[import]
+
             return gcs.Client()
         except Exception as exc:  # noqa: BLE001
             logger.debug("_get_gcs_client: google-cloud-storage unavailable: %s", exc)
@@ -296,6 +299,7 @@ class ArtifactSync:
         """Lazily import ``azure.storage.blob`` and return a ``BlobServiceClient``, or ``None``."""
         try:
             from azure.storage.blob import BlobServiceClient  # type: ignore[import]
+
             conn_str = getattr(self._config, "connection_string", None) or ""
             if conn_str:
                 return BlobServiceClient.from_connection_string(conn_str)
@@ -381,11 +385,13 @@ class ArtifactSync:
             paginator = client.get_paginator("list_objects_v2")
             for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
                 for obj in page.get("Contents", []):
-                    results.append({
-                        "key": obj.get("Key", ""),
-                        "size": int(obj.get("Size", 0)),
-                        "last_modified": str(obj.get("LastModified", "")),
-                    })
+                    results.append(
+                        {
+                            "key": obj.get("Key", ""),
+                            "size": int(obj.get("Size", 0)),
+                            "last_modified": str(obj.get("LastModified", "")),
+                        }
+                    )
         except Exception as exc:  # noqa: BLE001
             logger.warning("_list_s3: listing failed: %s", exc)
         return results
@@ -412,7 +418,9 @@ class ArtifactSync:
 
             blob.metadata = {"sha256": file_hash}
             blob.upload_from_filename(str(local_path))
-            logger.debug("_push_gcs: uploaded %s -> gs://%s/%s.", local_path, self._config.bucket, key)
+            logger.debug(
+                "_push_gcs: uploaded %s -> gs://%s/%s.", local_path, self._config.bucket, key
+            )
             return True
         except Exception as exc:  # noqa: BLE001
             logger.warning("_push_gcs: upload failed for %s: %s", key, exc)
@@ -441,7 +449,9 @@ class ArtifactSync:
             blob.download_to_filename(str(local_path))
             logger.debug(
                 "_pull_gcs: downloaded gs://%s/%s -> %s.",
-                self._config.bucket, remote_key, local_path,
+                self._config.bucket,
+                remote_key,
+                local_path,
             )
             return True
         except Exception as exc:  # noqa: BLE001
@@ -457,11 +467,13 @@ class ArtifactSync:
         try:
             bucket = gcs_client.bucket(self._config.bucket)
             for blob in gcs_client.list_blobs(bucket, prefix=prefix):
-                results.append({
-                    "key": blob.name,
-                    "size": int(blob.size or 0),
-                    "last_modified": str(blob.updated or ""),
-                })
+                results.append(
+                    {
+                        "key": blob.name,
+                        "size": int(blob.size or 0),
+                        "last_modified": str(blob.updated or ""),
+                    }
+                )
         except Exception as exc:  # noqa: BLE001
             logger.warning("_list_gcs: listing failed: %s", exc)
         return results
@@ -474,9 +486,7 @@ class ArtifactSync:
         if service_client is None:
             return False
         try:
-            blob_client = service_client.get_blob_client(
-                container=self._config.bucket, blob=key
-            )
+            blob_client = service_client.get_blob_client(container=self._config.bucket, blob=key)
 
             try:
                 props = blob_client.get_blob_properties()
@@ -492,7 +502,9 @@ class ArtifactSync:
             blob_client.upload_blob(data, metadata={"sha256": file_hash}, overwrite=True)
             logger.debug(
                 "_push_azure: uploaded %s -> azure://%s/%s.",
-                local_path, self._config.bucket, key,
+                local_path,
+                self._config.bucket,
+                key,
             )
             return True
         except Exception as exc:  # noqa: BLE001
@@ -525,7 +537,9 @@ class ArtifactSync:
                 stream.readinto(fh)
             logger.debug(
                 "_pull_azure: downloaded azure://%s/%s -> %s.",
-                self._config.bucket, remote_key, local_path,
+                self._config.bucket,
+                remote_key,
+                local_path,
             )
             return True
         except Exception as exc:  # noqa: BLE001
@@ -541,11 +555,13 @@ class ArtifactSync:
         try:
             container_client = service_client.get_container_client(self._config.bucket)
             for blob in container_client.list_blobs(name_starts_with=prefix or None):
-                results.append({
-                    "key": blob.name,
-                    "size": int(blob.size or 0),
-                    "last_modified": str(blob.last_modified or ""),
-                })
+                results.append(
+                    {
+                        "key": blob.name,
+                        "size": int(blob.size or 0),
+                        "last_modified": str(blob.last_modified or ""),
+                    }
+                )
         except Exception as exc:  # noqa: BLE001
             logger.warning("_list_azure: listing failed: %s", exc)
         return results
@@ -554,6 +570,7 @@ class ArtifactSync:
 # ------------------------------------------------------------------
 # Module-level helpers
 # ------------------------------------------------------------------
+
 
 def _elapsed_ms(t_start: float) -> float:
     """Return milliseconds elapsed since *t_start* (from :func:`time.monotonic`)."""

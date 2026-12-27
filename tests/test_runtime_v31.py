@@ -71,7 +71,10 @@ def test_failed_health_rolls_back_pending_mode(tmp_path: Path, monkeypatch) -> N
 
     result = service.activate(
         pending.transaction_id,
-        health_check=lambda _plan: (False, {"component": "python", "message": "did not become ready"}),
+        health_check=lambda _plan: (
+            False,
+            {"component": "python", "message": "did not become ready"},
+        ),
     )
 
     assert result.rolled_back is True

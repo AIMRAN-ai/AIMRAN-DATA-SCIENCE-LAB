@@ -2,14 +2,15 @@
 
 try:
     import mlflow
-    import mlflow.sklearn
     import mlflow.pytorch
+    import mlflow.sklearn
+
     MLFLOW_AVAILABLE = True
 except ImportError:
     MLFLOW_AVAILABLE = False
 
 import logging
-from typing import Dict, Any, Optional
+from typing import Any, Dict
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +18,9 @@ logger = logging.getLogger(__name__)
 class ExperimentTracker:
     """MLflow experiment tracking wrapper"""
 
-    def __init__(self, tracking_uri: str = "http://localhost:5000", experiment_name: str = "default"):
+    def __init__(
+        self, tracking_uri: str = "http://localhost:5000", experiment_name: str = "default"
+    ):
         self.tracking_uri = tracking_uri
         self.available = False
         if not MLFLOW_AVAILABLE:
@@ -72,6 +75,7 @@ class DataVersionControl:
     def track_dataset(filepath: str, message: str = ""):
         """Track dataset with DVC"""
         import subprocess
+
         try:
             subprocess.run(["dvc", "add", filepath], check=True)
             logger.info(f"Tracked {filepath} with DVC")
@@ -82,6 +86,7 @@ class DataVersionControl:
     def pull_data():
         """Pull DVC tracked data"""
         import subprocess
+
         try:
             subprocess.run(["dvc", "pull"], check=True)
             logger.info("Pulled DVC tracked data")

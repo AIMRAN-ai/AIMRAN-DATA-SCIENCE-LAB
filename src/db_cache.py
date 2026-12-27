@@ -1,12 +1,14 @@
 """Database connection pooling and caching utilities"""
 
+import json
+import logging
+from functools import wraps
+from typing import Any, Optional
+
 import asyncpg
 from sqlalchemy import create_engine
-from sqlalchemy.pool import QueuePool, NullPool
-import logging
-from typing import Optional, Dict, Any
-import json
-from functools import wraps
+from sqlalchemy.engine import Engine
+from sqlalchemy.pool import QueuePool
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +19,7 @@ class DatabasePool:
     def __init__(self, db_url: str, max_connections: int = 20, echo: bool = False):
         self.db_url = db_url
         self.max_connections = max_connections
-        self.engine = None
+        self.engine: Engine | None = None
         self.async_pool = None
 
     def init_sync_pool(self):
@@ -29,10 +31,12 @@ class DatabasePool:
                 pool_size=self.max_connections,
                 max_overflow=10,
                 pool_pre_ping=True,  # Test connections before use
-                pool_recycle=3600,   # Recycle connections hourly
-                echo=False
+                pool_recycle=3600,  # Recycle connections hourly
+                echo=False,
             )
-            logger.info(f"Initialized sync database pool with max {self.max_connections} connections")
+            logger.info(
+                f"Initialized sync database pool with max {self.max_connections} connections"
+            )
             return self.engine
         except Exception as e:
             logger.error(f"Failed to initialize database pool: {str(e)}")
@@ -45,10 +49,7 @@ class DatabasePool:
             db_url = self.db_url.replace("postgresql://", "postgresql+asyncpg://")
 
             self.async_pool = await asyncpg.create_pool(
-                db_url,
-                min_size=min_size,
-                max_size=max_size,
-                command_timeout=60
+                db_url, min_size=min_size, max_size=max_size, command_timeout=60
             )
             logger.info(f"Initialized async connection pool with {min_size}-{max_size} connections")
             return self.async_pool
@@ -81,6 +82,7 @@ class RedisCache:
         """Initialize Redis connection"""
         try:
             import aioredis
+
             self.redis = await aioredis.create_redis_pool(self.redis_url)
             logger.info("Connected to Redis cache")
         except ImportError:
@@ -153,11 +155,8 @@ class QueryCache:
     def cache_result(self, query_hash: str, result: Any, ttl: int = 3600):
         """Cache query result"""
         import time
-        self.cache[query_hash] = {
-            'result': result,
-            'timestamp': time.time(),
-            'ttl': ttl
-        }
+
+        self.cache[query_hash] = {"result": result, "timestamp": time.time(), "ttl": ttl}
 
     def get_cached(self, query_hash: str) -> Optional[Any]:
         """Get cached query result"""
@@ -167,11 +166,11 @@ class QueryCache:
             return None
 
         cached = self.cache[query_hash]
-        if time.time() - cached['timestamp'] > cached['ttl']:
+        if time.time() - cached["timestamp"] > cached["ttl"]:
             del self.cache[query_hash]
             return None
 
-        return cached['result']
+        return cached["result"]
 
     def clear(self):
         """Clear cache"""
@@ -200,7 +199,6 @@ async def init_caches(db_url: str = None, redis_url: str = None):
 
 async def close_caches():
     """Close all caching layers"""
-    global db_pool, redis_cache
 
     if db_pool:
         await db_pool.close_async()
@@ -212,10 +210,12 @@ async def close_caches():
 
 def cached_query(ttl: int = 3600):
     """Decorator for caching query results"""
+
     def decorator(func):
         @wraps(func)
         async def wrapper(*args, **kwargs):
             import hashlib
+
             query_hash = hashlib.md5(f"{func.__name__}{args}{kwargs}".encode()).hexdigest()
 
             # Try Redis first
@@ -240,4 +240,5 @@ def cached_query(ttl: int = 3600):
             return result
 
         return wrapper
+
     return decorator

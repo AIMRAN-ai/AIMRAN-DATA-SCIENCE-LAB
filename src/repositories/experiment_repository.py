@@ -5,20 +5,23 @@ Always backed by SQLiteBackend — experiment and run tables only exist in the
 new SQLite schema introduced in v3.0.  All data flows through the
 ``ExperimentRecord`` and ``RunRecord`` dataclasses.
 """
+
 from __future__ import annotations
 
+import builtins
 import json
 import logging
+import typing
 import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from src.repositories.backends.sqlite_backend import SQLiteBackend
 from src.repositories.base import (
     ExperimentRecord,
     ExperimentRepositoryBase,
     RunRecord,
 )
-from src.repositories.backends.sqlite_backend import SQLiteBackend
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +58,7 @@ class ExperimentRepository(ExperimentRepositoryBase):
         filters: dict | None = None,
         limit: int = 100,
         offset: int = 0,
-    ) -> list[ExperimentRecord]:
+    ) -> builtins.list[ExperimentRecord]:
         """Return a page of experiment records.
 
         Note: *filters* is accepted for interface compatibility but is not
@@ -121,9 +124,7 @@ class ExperimentRepository(ExperimentRepositoryBase):
             raw = self._backend.experiment_get_by_name(name)
             return self._dict_to_record(raw) if raw else None
         except Exception as exc:
-            logger.error(
-                "ExperimentRepository.get_by_name failed for name=%s: %s", name, exc
-            )
+            logger.error("ExperimentRepository.get_by_name failed for name=%s: %s", name, exc)
             return None
 
     def add_run(self, run: RunRecord) -> RunRecord:
@@ -136,7 +137,7 @@ class ExperimentRepository(ExperimentRepositoryBase):
             logger.error("ExperimentRepository.add_run failed: %s", exc)
             return run
 
-    def get_runs(self, experiment_id: str, limit: int = 100) -> list[RunRecord]:
+    def get_runs(self, experiment_id: str, limit: int = 100) -> builtins.list[RunRecord]:
         """Return the most recent *limit* runs for an experiment."""
         try:
             raws = self._backend.run_list(experiment_id=experiment_id, limit=limit)
@@ -144,7 +145,8 @@ class ExperimentRepository(ExperimentRepositoryBase):
         except Exception as exc:
             logger.error(
                 "ExperimentRepository.get_runs failed for experiment_id=%s: %s",
-                experiment_id, exc,
+                experiment_id,
+                exc,
             )
             return []
 
@@ -169,20 +171,21 @@ class ExperimentRepository(ExperimentRepositoryBase):
         """
         try:
             runs = self.get_runs(experiment_id, limit=10_000)
-            completed = [
-                r for r in runs
-                if r.status == "completed" and metric in r.metrics
-            ]
+            completed = [r for r in runs if r.status == "completed" and metric in r.metrics]
             if not completed:
                 return None
-            best = min(completed, key=lambda r: r.metrics[metric]) if minimize else max(
-                completed, key=lambda r: r.metrics[metric]
+            best = (
+                min(completed, key=lambda r: r.metrics[metric])
+                if minimize
+                else max(completed, key=lambda r: r.metrics[metric])
             )
-            return best
+            return typing.cast(RunRecord | None, best)
         except Exception as exc:
             logger.error(
                 "ExperimentRepository.get_best_run failed for experiment_id=%s metric=%s: %s",
-                experiment_id, metric, exc,
+                experiment_id,
+                metric,
+                exc,
             )
             return None
 
@@ -194,7 +197,7 @@ class ExperimentRepository(ExperimentRepositoryBase):
         self,
         name: str,
         description: str = "",
-        tags: list[str] | None = None,
+        tags: builtins.list[str] | None = None,
     ) -> ExperimentRecord:
         """Create and persist a new experiment.
 
@@ -223,7 +226,9 @@ class ExperimentRepository(ExperimentRepositoryBase):
         logger.info("ExperimentRepository: created experiment '%s' (id=%s)", name, record.id)
         if hasattr(self._backend, "sync_enqueue"):
             self._backend.sync_enqueue(
-                "experiment", record.id, "create",
+                "experiment",
+                record.id,
+                "create",
                 {"name": record.name, "description": record.description, "tags": record.tags},
             )
         return record
@@ -251,14 +256,14 @@ class ExperimentRepository(ExperimentRepositoryBase):
             )
             if ok and hasattr(self._backend, "sync_enqueue"):
                 self._backend.sync_enqueue(
-                    "run", run_id, "update",
+                    "run",
+                    run_id,
+                    "update",
                     {"status": status, "metrics": metrics, "end_time": end_time},
                 )
             return ok
         except Exception as exc:
-            logger.error(
-                "ExperimentRepository.complete_run failed for run_id=%s: %s", run_id, exc
-            )
+            logger.error("ExperimentRepository.complete_run failed for run_id=%s: %s", run_id, exc)
             return False
 
     # ------------------------------------------------------------------

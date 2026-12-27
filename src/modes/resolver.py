@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -130,7 +130,9 @@ class ModeResolver:
             status=state.status,
         )
 
-    def _engines(self, mode: PlatformMode, overrides: dict[str, Any] | None = None) -> list[EnginePlan]:
+    def _engines(
+        self, mode: PlatformMode, overrides: dict[str, Any] | None = None
+    ) -> list[EnginePlan]:
         overrides = overrides or {}
         specs: list[tuple[str, EngineSpec | None]] = [
             ("python", self.config.engines.python),
@@ -161,7 +163,9 @@ class ModeResolver:
             )
         return result
 
-    def _extensions_and_packages(self, mode: PlatformMode) -> tuple[list[dict[str, Any]], list[PackageRequirement]]:
+    def _extensions_and_packages(
+        self, mode: PlatformMode
+    ) -> tuple[list[dict[str, Any]], list[PackageRequirement]]:
         configured_ids = set(self.config.extensions.enabled)
         states = self.extension_state.list()
         installed = {state.id: state for state in states if state.installed_state == "installed"}
@@ -172,13 +176,17 @@ class ModeResolver:
             state = installed.get(extension_id)
             extension: dict[str, Any] = {
                 "id": extension_id,
-                "desired_enabled": state.desired_enabled if state else extension_id in configured_ids,
+                "desired_enabled": (
+                    state.desired_enabled if state else extension_id in configured_ids
+                ),
                 "active_state": state.active_state if state else "not_installed",
                 "installed": bool(state),
             }
             if state:
                 try:
-                    manifest = ExtensionManifest.from_file(Path(state.install_path) / "manifest.json")
+                    manifest = ExtensionManifest.from_file(
+                        Path(state.install_path) / "manifest.json"
+                    )
                     if mode.value not in manifest.compatible_modes:
                         extension["compatibility_error"] = f"incompatible with {mode.value}"
                     extension.update(

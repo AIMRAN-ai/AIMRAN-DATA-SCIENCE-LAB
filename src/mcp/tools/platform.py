@@ -1,6 +1,7 @@
 """
 Platform MCP tools: models, experiments, system status, engine health, and sync.
 """
+
 from __future__ import annotations
 
 import logging
@@ -177,9 +178,7 @@ def engine_health() -> ToolResult:
             url = f"http://127.0.0.1:{spec.port}{endpoint}"
             try:
                 with urllib.request.urlopen(url, timeout=2) as resp:
-                    statuses[engine_name] = (
-                        "healthy" if 200 <= resp.status < 300 else "unreachable"
-                    )
+                    statuses[engine_name] = "healthy" if 200 <= resp.status < 300 else "unreachable"
             except Exception:
                 statuses[engine_name] = "unreachable"
         return ToolResult.json(statuses)

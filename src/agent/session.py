@@ -3,6 +3,7 @@ Agent session lifecycle management for Aimran Data Science Lab.
 
 Persists working sessions as JSON files under ``{data_dir}/sessions/``.
 """
+
 from __future__ import annotations
 
 import enum
@@ -20,10 +21,10 @@ logger = logging.getLogger(__name__)
 class AgentMode(str, enum.Enum):
     """Operational modes for an AI agent session."""
 
-    BUILD = "build"      # Read + Write: implement features, fix bugs
-    PLAN = "plan"        # Read-only: analysis, architecture review
+    BUILD = "build"  # Read + Write: implement features, fix bugs
+    PLAN = "plan"  # Read-only: analysis, architecture review
     EXPLORE = "explore"  # Read-only + search: navigation, dead-code detection
-    LAB = "lab"          # Platform API: train models, promote champion, run AutoML
+    LAB = "lab"  # Platform API: train models, promote champion, run AutoML
 
 
 @dataclass
@@ -47,9 +48,7 @@ class AgentSession:
     def new(cls, mode: AgentMode | str = AgentMode.BUILD) -> AgentSession:
         """Create a new session with a fresh UUID and current timestamp."""
         try:
-            resolved_mode = (
-                mode if isinstance(mode, AgentMode) else AgentMode(str(mode).lower())
-            )
+            resolved_mode = mode if isinstance(mode, AgentMode) else AgentMode(str(mode).lower())
         except Exception as exc:
             logger.warning("Invalid mode %r (%s); defaulting to BUILD", mode, exc)
             resolved_mode = AgentMode.BUILD
@@ -89,9 +88,7 @@ class AgentSession:
     def to_dict(self) -> dict[str, Any]:
         """Serialise the session to a JSON-compatible dictionary."""
         try:
-            mode_val = (
-                self.mode.value if isinstance(self.mode, AgentMode) else str(self.mode)
-            )
+            mode_val = self.mode.value if isinstance(self.mode, AgentMode) else str(self.mode)
             return {
                 "id": self.id,
                 "mode": mode_val,
@@ -122,9 +119,7 @@ class AgentSession:
             return cls(
                 id=str(d.get("id", str(uuid.uuid4()))),
                 mode=mode,
-                started_at=str(
-                    d.get("started_at", datetime.now(timezone.utc).isoformat())
-                ),
+                started_at=str(d.get("started_at", datetime.now(timezone.utc).isoformat())),
                 ended_at=d.get("ended_at"),
                 files_edited=[str(p) for p in d.get("files_edited", [])],
                 snapshot_ids=[int(s) for s in d.get("snapshot_ids", [])],
@@ -138,9 +133,7 @@ class AgentSession:
         """Return a one-line human-readable session summary."""
         try:
             status = "closed" if self.ended_at else "open"
-            mode_val = (
-                self.mode.value if isinstance(self.mode, AgentMode) else str(self.mode)
-            )
+            mode_val = self.mode.value if isinstance(self.mode, AgentMode) else str(self.mode)
             return (
                 f"Session {self.id[:8]} [{mode_val}/{status}] — "
                 f"{len(self.files_edited)} file(s) edited, "
@@ -221,9 +214,7 @@ class SessionManager:
                     data = json.loads(file_path.read_text(encoding="utf-8"))
                     sessions.append(AgentSession.from_dict(data))
                 except Exception as inner_exc:
-                    logger.warning(
-                        "Skipping unreadable session file %s: %s", file_path, inner_exc
-                    )
+                    logger.warning("Skipping unreadable session file %s: %s", file_path, inner_exc)
             sessions.sort(key=lambda s: s.started_at, reverse=True)
             return sessions[: max(0, int(limit))]
         except Exception as exc:

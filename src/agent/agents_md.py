@@ -1,6 +1,7 @@
 """
 AGENTS.md generator — synthesises codebase structure and live repository state.
 """
+
 from __future__ import annotations
 
 import logging
@@ -53,8 +54,7 @@ class AgentsMdGenerator:
                 "<!-- Regenerate with: python cli.py code --init -->",
                 "",
                 "# Project: Aimran Data Science Lab",
-                "## Architecture: Multi-runtime polyglot ML platform "
-                "(Python + .NET + Rust + R)",
+                "## Architecture: Multi-runtime polyglot ML platform " "(Python + .NET + Rust + R)",
                 "",
                 "## Project Structure",
                 structure_section,
@@ -175,8 +175,7 @@ class AgentsMdGenerator:
                     first_k, first_v = next(iter(m.metrics.items()))
                     metric_str = f"{first_k}={first_v}"
                 lines.append(
-                    f"- **{m.name}** v{m.version} ({m.task_type}) "
-                    f"[{role}] — {metric_str}"
+                    f"- **{m.name}** v{m.version} ({m.task_type}) " f"[{role}] — {metric_str}"
                 )
             return "\n".join(lines)
         except Exception as exc:

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 from src.observability.tracer import get_tracer, is_tracing_enabled
 
@@ -54,14 +54,14 @@ def _scope_url(scope: Dict[str, Any]) -> str:
         qs = query.decode() if query else ""
         return f"{scheme}://{host}:{port}{path}" + (f"?{qs}" if qs else "")
     except Exception:
-        return scope.get("path", "/")
+        return str(scope.get("path", "/"))
 
 
 def _scope_route(scope: Dict[str, Any]) -> str:
     try:
-        return scope.get("route", {}).get("path", "") or scope.get("path", "/")
+        return str(scope.get("route", {}).get("path", "") or scope.get("path", "/"))
     except Exception:
-        return scope.get("path", "/")
+        return str(scope.get("path", "/"))
 
 
 class OpenTelemetryMiddleware:

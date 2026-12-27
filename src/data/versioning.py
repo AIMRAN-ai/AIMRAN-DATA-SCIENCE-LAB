@@ -10,8 +10,9 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import typing
 import uuid
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -28,6 +29,7 @@ _VERSIONED_ROOT = Path("data/versioned")
 # Dataclass
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class DataVersion:
     """Immutable record describing a single dataset snapshot."""
@@ -39,7 +41,7 @@ class DataVersion:
     size_bytes: int
     rows: int
     columns: int
-    created_at: str                         # ISO-8601 string
+    created_at: str  # ISO-8601 string
     tags: List[str] = field(default_factory=list)
     description: str = ""
     parent_version_id: Optional[str] = None
@@ -59,6 +61,7 @@ class DataVersion:
 # ---------------------------------------------------------------------------
 # Store
 # ---------------------------------------------------------------------------
+
 
 class DataVersionStore:
     """
@@ -142,7 +145,10 @@ class DataVersionStore:
 
         logger.info(
             "Registered version %s for dataset '%s' (%d rows, %d cols).",
-            version_id, dataset_name, version.rows, version.columns,
+            version_id,
+            dataset_name,
+            version.rows,
+            version.columns,
         )
         return version
 
@@ -235,7 +241,7 @@ class DataVersionStore:
         if self._metadata_path.exists():
             try:
                 with self._metadata_path.open("r", encoding="utf-8") as fh:
-                    return json.load(fh)
+                    return typing.cast(Dict[str, Any], json.load(fh))
             except json.JSONDecodeError:
                 logger.warning("Corrupt metadata file; starting fresh.")
         return {"datasets": {}}
@@ -253,6 +259,4 @@ class DataVersionStore:
         for record in self._meta["datasets"][dataset_name]["versions"]:
             if record["version_id"] == version_id:
                 return DataVersion.from_dict(record)
-        raise KeyError(
-            f"Version '{version_id}' not found for dataset '{dataset_name}'."
-        )
+        raise KeyError(f"Version '{version_id}' not found for dataset '{dataset_name}'.")

@@ -29,7 +29,10 @@ class ExtensionCatalog:
     """Discover manifests from bundled metadata, local folders, or archives."""
 
     def __init__(self, *, bundled: Iterable[dict] | None = None) -> None:
-        self._bundled = [CatalogEntry(ExtensionManifest.from_dict(item), "bundled", "bundled") for item in (bundled or [])]
+        self._bundled = [
+            CatalogEntry(ExtensionManifest.from_dict(item), "bundled", "bundled")
+            for item in (bundled or [])
+        ]
         self._entries: dict[tuple[str, str], CatalogEntry] = {
             (entry.id, entry.manifest.version): entry for entry in self._bundled
         }
@@ -41,7 +44,11 @@ class ExtensionCatalog:
         matches = [entry for entry in self._entries.values() if entry.id == extension_id]
         if version is not None:
             matches = [entry for entry in matches if entry.manifest.version == version]
-        return sorted(matches, key=lambda item: item.manifest.version, reverse=True)[0] if matches else None
+        return (
+            sorted(matches, key=lambda item: item.manifest.version, reverse=True)[0]
+            if matches
+            else None
+        )
 
     def discover_paths(
         self,
@@ -84,7 +91,11 @@ class ExtensionCatalog:
             names = set(archive.namelist())
             manifest_name = "manifest.json" if "manifest.json" in names else None
             if manifest_name is None:
-                nested = [name for name in names if name.endswith("/manifest.json") and "/" not in name.rstrip("/manifest.json")]
+                nested = [
+                    name
+                    for name in names
+                    if name.endswith("/manifest.json") and "/" not in name.rstrip("/manifest.json")
+                ]
                 manifest_name = nested[0] if nested else None
             if manifest_name is None:
                 raise ManifestValidationError(f"No manifest.json in archive {path}")

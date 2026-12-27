@@ -15,6 +15,7 @@ Usage::
     snap_id = snap.snapshot("src/api/main.py")
     snap.restore(snap_id)  # undo
 """
+
 from __future__ import annotations
 
 import logging

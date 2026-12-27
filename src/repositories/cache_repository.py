@@ -9,6 +9,7 @@ to ``MemoryBackend``.
 Consumers call ``get``/``set``/``get_or_set`` and never need to know which
 backend is active.
 """
+
 from __future__ import annotations
 
 import logging
@@ -118,9 +119,7 @@ class CacheRepository:
             try:
                 value = factory()
             except Exception as exc:
-                logger.error(
-                    "CacheRepository.get_or_set: factory raised for key=%s: %s", key, exc
-                )
+                logger.error("CacheRepository.get_or_set: factory raised for key=%s: %s", key, exc)
                 raise
             self.set(key, value, ttl=ttl)
         return value
@@ -144,7 +143,8 @@ class CacheRepository:
             if count:
                 logger.debug(
                     "CacheRepository.invalidate_prefix: removed %d keys with prefix '%s'",
-                    count, prefix,
+                    count,
+                    prefix,
                 )
             return count
         except Exception as exc:

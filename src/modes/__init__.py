@@ -90,7 +90,14 @@ MODE_PRESETS: dict[PlatformMode, ModePreset] = {
         storage={"primary": "postgresql", "cache": "redis", "queue": "celery"},
         network_policy="validated_by_policy",
         security={"authentication": "required", "extension_policy": "signed_allowlist"},
-        default_services=("fastapi", "python_engine", "postgresql", "redis", "audit", "observability"),
+        default_services=(
+            "fastapi",
+            "python_engine",
+            "postgresql",
+            "redis",
+            "audit",
+            "observability",
+        ),
         optional_services=("rust_engine", "r_engine", "jupyter", "gpu", "cloud_sync"),
     ),
 }

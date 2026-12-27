@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 try:
     import shap as _shap
+
     _SHAP_AVAILABLE = True
 except ImportError:
     _SHAP_AVAILABLE = False
@@ -30,6 +31,7 @@ except ImportError:
 # ---------------------------------------------------------------------------
 # Engine
 # ---------------------------------------------------------------------------
+
 
 class ExplainabilityEngine:
     """
@@ -64,7 +66,7 @@ class ExplainabilityEngine:
     ) -> Dict[str, Any]:
         """Dispatch to local or global explanation."""
         if explain_type == "global":
-            X = pd.DataFrame([features], columns=feature_names) if feature_names else pd.DataFrame([features])
+
             return self.global_explanation(model, model_id, feature_names=feature_names)
         return self.local_explanation(model, model_id, features, feature_names=feature_names)
 

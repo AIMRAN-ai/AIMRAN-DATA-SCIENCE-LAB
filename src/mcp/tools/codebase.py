@@ -1,6 +1,7 @@
 """
 Codebase MCP tools: file operations, directory tree, shell execution, and git.
 """
+
 from __future__ import annotations
 
 import fnmatch
@@ -15,9 +16,7 @@ from src.mcp.registry import ToolDefinition, ToolRegistry, ToolResult
 
 logger = logging.getLogger(__name__)
 
-_SKIP_DIRS = frozenset(
-    ["__pycache__", ".git", "env", "env1", "env2", "node_modules"]
-)
+_SKIP_DIRS = frozenset(["__pycache__", ".git", "env", "env1", "env2", "node_modules"])
 
 
 def file_read(
@@ -40,10 +39,7 @@ def file_read(
         end_idx = min(len(lines), end_line) if end_line is not None else len(lines)
 
         selected = lines[start_idx:end_idx]
-        numbered = [
-            f"{idx:>6}\t{line}"
-            for idx, line in enumerate(selected, start=start_idx + 1)
-        ]
+        numbered = [f"{idx:>6}\t{line}" for idx, line in enumerate(selected, start=start_idx + 1)]
         return ToolResult.ok("\n".join(numbered))
     except Exception as exc:
         logger.warning("file_read failed for %s: %s", path, exc)
@@ -64,21 +60,15 @@ def file_write(
                 from src.agent.snapshot_engine import SnapshotEngine
 
                 cfg = get_config()
-                engine = SnapshotEngine(
-                    db_path=cfg.sqlite_path, session_id=session_id
-                )
+                engine = SnapshotEngine(db_path=cfg.sqlite_path, session_id=session_id)
                 snapshot_id = engine.snapshot(str(file_path), operation="edit")
             except Exception as snap_exc:
-                logger.warning(
-                    "file_write: snapshot failed for %s: %s", path, snap_exc
-                )
+                logger.warning("file_write: snapshot failed for %s: %s", path, snap_exc)
 
         if file_path.parent:
             file_path.parent.mkdir(parents=True, exist_ok=True)
         file_path.write_text(content, encoding="utf-8")
-        return ToolResult.ok(
-            f"Wrote {len(content)} chars to {path} (snapshot_id={snapshot_id})"
-        )
+        return ToolResult.ok(f"Wrote {len(content)} chars to {path} (snapshot_id={snapshot_id})")
     except Exception as exc:
         logger.warning("file_write failed for %s: %s", path, exc)
         return ToolResult.error(str(exc))
@@ -105,9 +95,7 @@ def file_search(
                     continue
                 fpath = Path(dirpath) / fname
                 try:
-                    lines = fpath.read_text(
-                        encoding="utf-8", errors="replace"
-                    ).splitlines()
+                    lines = fpath.read_text(encoding="utf-8", errors="replace").splitlines()
                 except Exception:
                     continue
                 for lineno, line_content in enumerate(lines, start=1):
@@ -194,9 +182,7 @@ def shell_exec(
 
         warning_prefix = ""
         if zone == PermissionZone.ORANGE:
-            warning_prefix = (
-                "[WARNING: command is in ORANGE zone (write/confirm)] \n"
-            )
+            warning_prefix = "[WARNING: command is in ORANGE zone (write/confirm)] \n"
 
         proc = subprocess.run(
             command,

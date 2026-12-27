@@ -3,18 +3,20 @@ Service Manager and Controller
 Unified control plane for all services
 """
 
-import json
 import logging
-from typing import Dict, List, Optional, Any
-from datetime import datetime, timedelta
-import psutil
-import asyncio
+import time
 from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Dict, List
+
+import psutil
 import yaml
 
 from src.multi_language.gateway import MultiLanguageGateway
-from src.multi_language.service_registry import ServiceRegistry, get_service_registry, get_service_discovery, get_load_balancer
-from src.multi_language.ipc_broker import EventBus, get_event_bus, get_message_queue
+from src.multi_language.ipc_broker import EventBus, MessageQueue, get_event_bus, get_message_queue
+from src.multi_language.service_registry import (
+    ServiceRegistry,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +24,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ServiceConfig:
     """Service configuration"""
+
     service_id: str
     name: str
     language: str
@@ -39,10 +42,13 @@ class ServiceConfig:
 class ServiceManager:
     """Unified service management"""
 
-    def __init__(self, gateway: MultiLanguageGateway, 
-                 registry: ServiceRegistry,
-                 event_bus: EventBus,
-                 message_queue: MessageQueue):
+    def __init__(
+        self,
+        gateway: MultiLanguageGateway,
+        registry: ServiceRegistry,
+        event_bus: EventBus,
+        message_queue: MessageQueue,
+    ):
         self.gateway = gateway
         self.registry = registry
         self.event_bus = event_bus
@@ -54,10 +60,10 @@ class ServiceManager:
     def load_config(self, config_file: str) -> bool:
         """Load service configuration from YAML file"""
         try:
-            with open(config_file, 'r') as f:
+            with open(config_file, "r") as f:
                 config = yaml.safe_load(f)
 
-            for service_data in config.get('services', []):
+            for service_data in config.get("services", []):
                 service_config = ServiceConfig(**service_data)
                 self.services[service_config.service_id] = service_config
 
@@ -74,29 +80,32 @@ class ServiceManager:
 
             # Register in registry
             service_data = {
-                'id': service_config.service_id,
-                'name': service_config.name,
-                'language': service_config.language,
-                'version': service_config.version,
-                'host': service_config.host,
-                'port': service_config.port,
-                'status': 'registered',
-                'capabilities': [],
-                'endpoint': {
-                    'host': service_config.host,
-                    'port': service_config.port,
-                    'protocol': 'grpc',
-                }
+                "id": service_config.service_id,
+                "name": service_config.name,
+                "language": service_config.language,
+                "version": service_config.version,
+                "host": service_config.host,
+                "port": service_config.port,
+                "status": "registered",
+                "capabilities": [],
+                "endpoint": {
+                    "host": service_config.host,
+                    "port": service_config.port,
+                    "protocol": "grpc",
+                },
             }
 
             self.registry.register(service_config.service_id, service_data)
 
             # Emit event
-            self.event_bus.emit('service.registered', {
-                'service_id': service_config.service_id,
-                'name': service_config.name,
-                'language': service_config.language,
-            })
+            self.event_bus.emit(
+                "service.registered",
+                {
+                    "service_id": service_config.service_id,
+                    "name": service_config.name,
+                    "language": service_config.language,
+                },
+            )
 
             logger.info(f"✅ Registered service: {service_config.name}")
             return True
@@ -113,16 +122,19 @@ class ServiceManager:
                 return False
 
             # Update status
-            self.registry.update_status(service_id, 'running')
+            self.registry.update_status(service_id, "running")
 
             logger.info(f"✅ Started service: {service.name}")
 
             # Emit event
-            self.event_bus.emit('service.started', {
-                'service_id': service_id,
-                'name': service.name,
-                'timestamp': datetime.now().isoformat(),
-            })
+            self.event_bus.emit(
+                "service.started",
+                {
+                    "service_id": service_id,
+                    "name": service.name,
+                    "timestamp": datetime.now().isoformat(),
+                },
+            )
 
             return True
         except Exception as e:
@@ -137,16 +149,19 @@ class ServiceManager:
                 return False
 
             # Update status
-            self.registry.update_status(service_id, 'stopped')
+            self.registry.update_status(service_id, "stopped")
 
             logger.info(f"✅ Stopped service: {service.name}")
 
             # Emit event
-            self.event_bus.emit('service.stopped', {
-                'service_id': service_id,
-                'name': service.name,
-                'timestamp': datetime.now().isoformat(),
-            })
+            self.event_bus.emit(
+                "service.stopped",
+                {
+                    "service_id": service_id,
+                    "name": service.name,
+                    "timestamp": datetime.now().isoformat(),
+                },
+            )
 
             return True
         except Exception as e:
@@ -156,7 +171,7 @@ class ServiceManager:
     def restart_service(self, service_id: str) -> bool:
         """Restart a service"""
         if self.stop_service(service_id):
-            asyncio.sleep(1)
+            time.sleep(1)
             return self.start_service(service_id)
         return False
 
@@ -170,14 +185,14 @@ class ServiceManager:
             service = self.services.get(service_id)
 
             return {
-                'service_id': service_id,
-                'name': service.name if service else 'Unknown',
-                'status': service_data.get('status', 'unknown'),
-                'language': service_data.get('language'),
-                'version': service_data.get('version'),
-                'uptime_seconds': self._calculate_uptime(service_id),
-                'health': self._get_health_status(service_id),
-                'metrics': self._get_metrics(service_id),
+                "service_id": service_id,
+                "name": service.name if service else "Unknown",
+                "status": service_data.get("status", "unknown"),
+                "language": service_data.get("language"),
+                "version": service_data.get("version"),
+                "uptime_seconds": self._calculate_uptime(service_id),
+                "health": self._get_health_status(service_id),
+                "metrics": self._get_metrics(service_id),
             }
         except Exception as e:
             logger.error(f"❌ Failed to get status: {str(e)}")
@@ -196,29 +211,29 @@ class ServiceManager:
         """Calculate service uptime in seconds"""
         try:
             service_data = self.registry.get(service_id)
-            if service_data and service_data.get('status') == 'running':
+            if service_data and service_data.get("status") == "running":
                 # In real implementation, track start time
                 return 0
             return 0
-        except:
+        except Exception:
             return 0
 
     def _get_health_status(self, service_id: str) -> Dict[str, Any]:
         """Get service health status"""
         return {
-            'healthy': True,
-            'cpu_usage': psutil.cpu_percent(interval=0.1),
-            'memory_usage': psutil.virtual_memory().percent,
-            'last_check': datetime.now().isoformat(),
+            "healthy": True,
+            "cpu_usage": psutil.cpu_percent(interval=0.1),
+            "memory_usage": psutil.virtual_memory().percent,
+            "last_check": datetime.now().isoformat(),
         }
 
     def _get_metrics(self, service_id: str) -> Dict[str, Any]:
         """Get service metrics"""
         return {
-            'requests_per_second': 0,
-            'average_latency_ms': 0,
-            'error_rate': 0.0,
-            'uptime_percent': 99.9,
+            "requests_per_second": 0,
+            "average_latency_ms": 0,
+            "error_rate": 0.0,
+            "uptime_percent": 99.9,
         }
 
     def enable_service(self, service_id: str) -> bool:
@@ -241,20 +256,20 @@ class ServiceManager:
         """Get complete system overview"""
         services = self.get_all_services_status()
 
-        running = sum(1 for s in services if s.get('status') == 'running')
-        stopped = sum(1 for s in services if s.get('status') == 'stopped')
+        running = sum(1 for s in services if s.get("status") == "running")
+        stopped = sum(1 for s in services if s.get("status") == "stopped")
 
         return {
-            'timestamp': datetime.now().isoformat(),
-            'total_services': len(services),
-            'running_services': running,
-            'stopped_services': stopped,
-            'services': services,
-            'system_health': {
-                'cpu': psutil.cpu_percent(interval=0.1),
-                'memory': psutil.virtual_memory().percent,
-                'disk': psutil.disk_usage('/').percent,
-            }
+            "timestamp": datetime.now().isoformat(),
+            "total_services": len(services),
+            "running_services": running,
+            "stopped_services": stopped,
+            "services": services,
+            "system_health": {
+                "cpu": psutil.cpu_percent(interval=0.1),
+                "memory": psutil.virtual_memory().percent,
+                "disk": psutil.disk_usage("/").percent,
+            },
         }
 
 
@@ -272,15 +287,15 @@ class HealthMonitor:
         try:
             service_data = self.manager.registry.get(service_id)
             if not service_data:
-                return {'healthy': False, 'reason': 'Not found'}
+                return {"healthy": False, "reason": "Not found"}
 
-            status = service_data.get('status')
+            status = service_data.get("status")
 
             health = {
-                'service_id': service_id,
-                'timestamp': datetime.now().isoformat(),
-                'healthy': status == 'running',
-                'status': status,
+                "service_id": service_id,
+                "timestamp": datetime.now().isoformat(),
+                "healthy": status == "running",
+                "status": status,
             }
 
             # Record history
@@ -295,7 +310,7 @@ class HealthMonitor:
             return health
         except Exception as e:
             logger.error(f"❌ Health check failed: {str(e)}")
-            return {'healthy': False, 'reason': str(e)}
+            return {"healthy": False, "reason": str(e)}
 
     def check_all_services_health(self) -> Dict[str, Dict]:
         """Check health of all services"""
@@ -304,10 +319,13 @@ class HealthMonitor:
             health[service_id] = self.check_service_health(service_id)
 
         # Emit health check event
-        self.event_bus.emit('health.check', {
-            'timestamp': datetime.now().isoformat(),
-            'results': health,
-        })
+        self.event_bus.emit(
+            "health.check",
+            {
+                "timestamp": datetime.now().isoformat(),
+                "results": health,
+            },
+        )
 
         return health
 
@@ -317,16 +335,20 @@ class HealthMonitor:
 
 
 # Global service manager instance
-def create_service_manager(gateway: MultiLanguageGateway = None,
-                          registry: ServiceRegistry = None,
-                          event_bus: EventBus = None,
-                          message_queue: MessageQueue = None) -> ServiceManager:
+def create_service_manager(
+    gateway: MultiLanguageGateway = None,
+    registry: ServiceRegistry = None,
+    event_bus: EventBus = None,
+    message_queue: MessageQueue = None,
+) -> ServiceManager:
     """Create service manager with dependencies"""
     if gateway is None:
         from src.multi_language.gateway import get_gateway
+
         gateway = get_gateway()
     if registry is None:
         from src.multi_language.service_registry import get_service_registry
+
         registry = get_service_registry()
     if event_bus is None:
         event_bus = get_event_bus()

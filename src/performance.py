@@ -1,14 +1,16 @@
 """Performance profiling and optimization utilities"""
 
-import time
-import psutil
-import tracemalloc
-from functools import wraps
-from typing import Callable, Any, Dict
-import logging
 import json
+import logging
+import time
+import tracemalloc
 from datetime import datetime
+from functools import wraps
 from pathlib import Path
+from typing import Any, Callable, Dict
+
+import numpy as np
+import psutil
 
 logger = logging.getLogger(__name__)
 
@@ -20,10 +22,11 @@ class PerformanceProfiler:
         self.name = name
         self.save_path = Path(save_path)
         self.save_path.mkdir(parents=True, exist_ok=True)
-        self.results = {}
+        self.results: dict[str, dict] = {}
 
     def profile_function(self, func: Callable) -> Callable:
         """Decorator to profile a function"""
+
         @wraps(func)
         def wrapper(*args, **kwargs) -> Any:
             # Start memory tracking
@@ -47,15 +50,17 @@ class PerformanceProfiler:
 
                 # Log results
                 profile_data = {
-                    'function': func.__name__,
-                    'execution_time_ms': execution_time * 1000,
-                    'memory_used_mb': memory_used,
-                    'peak_memory_mb': peak_memory,
-                    'timestamp': datetime.now().isoformat()
+                    "function": func.__name__,
+                    "execution_time_ms": execution_time * 1000,
+                    "memory_used_mb": memory_used,
+                    "peak_memory_mb": peak_memory,
+                    "timestamp": datetime.now().isoformat(),
                 }
 
-                logger.info(f"Profile {func.__name__}: {execution_time*1000:.2f}ms, "
-                          f"Memory: {memory_used:.2f}MB, Peak: {peak_memory:.2f}MB")
+                logger.info(
+                    f"Profile {func.__name__}: {execution_time*1000:.2f}ms, "
+                    f"Memory: {memory_used:.2f}MB, Peak: {peak_memory:.2f}MB"
+                )
 
                 self.results[func.__name__] = profile_data
                 self._save_profile(profile_data)
@@ -65,7 +70,7 @@ class PerformanceProfiler:
     def _save_profile(self, data: Dict):
         """Save profile data to file"""
         filepath = self.save_path / f"profile_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
-        with open(filepath, 'w') as f:
+        with open(filepath, "w") as f:
             json.dump(data, f, indent=2)
 
 
@@ -76,6 +81,7 @@ class PerformanceOptimizer:
     def optimize_dataframe_loading(filepath: str, chunksize: int = 10000):
         """Load large dataframes in chunks for memory efficiency"""
         import pandas as pd
+
         chunks = []
         start = time.perf_counter()
 
@@ -90,19 +96,20 @@ class PerformanceOptimizer:
     @staticmethod
     def vectorize_operations(func: Callable) -> Callable:
         """Decorator to ensure numpy vectorization"""
+
         @wraps(func)
         def wrapper(data, *args, **kwargs):
-            import numpy as np
             if not isinstance(data, np.ndarray):
                 data = np.array(data)
             return func(data, *args, **kwargs)
+
         return wrapper
 
     @staticmethod
     def parallel_process(data, func: Callable, n_jobs: int = -1):
         """Process data in parallel"""
-        from joblib import Parallel, delayed
         import pandas as pd
+        from joblib import Parallel, delayed
 
         if isinstance(data, pd.DataFrame):
             chunks = np.array_split(data, max(1, n_jobs if n_jobs > 0 else psutil.cpu_count()))
@@ -116,9 +123,9 @@ class CacheOptimizer:
     """Caching utilities for performance"""
 
     def __init__(self, ttl: int = 3600):
-        self.cache = {}
+        self.cache: dict[str, Any] = {}
         self.ttl = ttl
-        self.timestamps = {}
+        self.timestamps: dict[str, float] = {}
 
     def cache_result(self, key: str, value: Any, ttl: int = None):
         """Cache a result with TTL"""
@@ -155,14 +162,16 @@ class QueryOptimizer:
         for col in columns:
             unique_ratio = df[col].nunique() / len(df)
             if unique_ratio > 0.5:
-                logger.warning(f"Column '{col}' has {unique_ratio*100:.1f}% unique values - consider indexing")
+                logger.warning(
+                    f"Column '{col}' has {unique_ratio*100:.1f}% unique values - consider indexing"
+                )
 
     @staticmethod
     def batch_query(query_func: Callable, items: list, batch_size: int = 100):
         """Execute queries in batches"""
         results = []
         for i in range(0, len(items), batch_size):
-            batch = items[i:i+batch_size]
+            batch = items[i : i + batch_size]
             results.extend(query_func(batch))
         logger.info(f"Processed {len(items)} items in {len(items)//batch_size + 1} batches")
         return results
@@ -193,11 +202,13 @@ def cache(ttl: int = 3600):
             return result
 
         return wrapper
+
     return decorator
 
 
 def time_it(func: Callable) -> Callable:
     """Simple timing decorator"""
+
     @wraps(func)
     def wrapper(*args, **kwargs):
         start = time.perf_counter()
@@ -205,4 +216,5 @@ def time_it(func: Callable) -> Callable:
         elapsed = time.perf_counter() - start
         logger.info(f"{func.__name__} took {elapsed*1000:.2f}ms")
         return result
+
     return wrapper

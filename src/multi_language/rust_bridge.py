@@ -9,6 +9,7 @@ reachable.  Services started externally are supported too.
 import logging
 import subprocess
 import time
+import typing
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
@@ -18,6 +19,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class RustServiceConfig:
     """Rust Service Configuration"""
+
     service_id: str
     service_name: str
     version: str
@@ -28,15 +30,15 @@ class RustServiceConfig:
 
     def to_dict(self) -> Dict:
         return {
-            'service_id': self.service_id,
-            'name': self.service_name,
-            'language': 'rust',
-            'version': self.version,
-            'host': self.host,
-            'port': self.port,
-            'metadata': {
-                'binary_path': self.binary_path,
-            }
+            "service_id": self.service_id,
+            "name": self.service_name,
+            "language": "rust",
+            "version": self.version,
+            "host": self.host,
+            "port": self.port,
+            "metadata": {
+                "binary_path": self.binary_path,
+            },
         }
 
 
@@ -54,10 +56,11 @@ class RustServiceBridge:
     def health(self) -> Optional[Dict]:
         """Probe the Rust service health endpoint.  None if unreachable."""
         import requests
+
         try:
             resp = requests.get(f"{self._base_url()}/health", timeout=3)
             resp.raise_for_status()
-            return resp.json()
+            return typing.cast(Optional[Dict], resp.json())
         except Exception as exc:
             logger.debug("Rust service health check failed: %s", exc)
             return None
@@ -68,8 +71,12 @@ class RustServiceBridge:
         try:
             if self.health() is not None:
                 self.is_running = True
-                logger.info("Rust service already running: %s on %s:%s",
-                            self.config.service_name, self.config.host, self.config.port)
+                logger.info(
+                    "Rust service already running: %s on %s:%s",
+                    self.config.service_name,
+                    self.config.host,
+                    self.config.port,
+                )
                 return True
 
             if self.config.binary_path:
@@ -82,14 +89,22 @@ class RustServiceBridge:
                     time.sleep(0.5)
                     if self.health() is not None:
                         self.is_running = True
-                        logger.info("Rust service started: %s on %s:%s",
-                                    self.config.service_name, self.config.host, self.config.port)
+                        logger.info(
+                            "Rust service started: %s on %s:%s",
+                            self.config.service_name,
+                            self.config.host,
+                            self.config.port,
+                        )
                         return True
-                logger.warning("Rust service did not become reachable after launch: %s",
-                               self.config.service_name)
+                logger.warning(
+                    "Rust service did not become reachable after launch: %s",
+                    self.config.service_name,
+                )
             else:
-                logger.info("No binary_path configured for %s — assuming externally managed service.",
-                            self.config.service_name)
+                logger.info(
+                    "No binary_path configured for %s — assuming externally managed service.",
+                    self.config.service_name,
+                )
                 self.is_running = True
             return self.is_running
         except Exception as exc:
@@ -116,44 +131,46 @@ class RustServiceBridge:
     def call_method(self, method_name: str, parameters: Dict[str, Any] = None) -> Optional[Dict]:
         """Call a method on the Rust service via POST /invoke."""
         import requests
-        payload = {"method": method_name, "parameters": parameters or {}}
+
+        payload: dict[str, Any] = {"method": method_name, "parameters": parameters or {}}
         try:
-            resp = requests.post(f"{self._base_url()}/invoke", json=payload,
-                                 timeout=self.config.invoke_timeout)
+            resp = requests.post(
+                f"{self._base_url()}/invoke", json=payload, timeout=self.config.invoke_timeout
+            )
             resp.raise_for_status()
             data = resp.json()
             logger.info("Called Rust method: %s", method_name)
             return {
-                'success': True,
-                'method': method_name,
-                'parameters': parameters or {},
-                'result': data.get('result', data),
+                "success": True,
+                "method": method_name,
+                "parameters": parameters or {},
+                "result": data.get("result", data),
             }
         except Exception as exc:
             logger.warning("Failed to call Rust method '%s': %s", method_name, exc)
             return {
-                'success': False,
-                'method': method_name,
-                'parameters': parameters or {},
-                'error': str(exc),
+                "success": False,
+                "method": method_name,
+                "parameters": parameters or {},
+                "error": str(exc),
             }
 
     def get_status(self) -> Dict[str, Any]:
         """Get Rust service status with a live health probe."""
         healthy = self.health() is not None
         return {
-            'service_id': self.config.service_id,
-            'name': self.config.service_name,
-            'language': 'rust',
-            'status': 'running' if healthy or self.is_running else 'stopped',
-            'host': self.config.host,
-            'port': self.config.port,
-            'reachable': healthy,
+            "service_id": self.config.service_id,
+            "name": self.config.service_name,
+            "language": "rust",
+            "status": "running" if healthy or self.is_running else "stopped",
+            "host": self.config.host,
+            "port": self.config.port,
+            "reachable": healthy,
         }
 
 
 # Rust Service Template Example
-RUST_SERVICE_TEMPLATE = '''
+RUST_SERVICE_TEMPLATE = """
 // Aimran Lab Rust Service Template
 // This service integrates with the multi-language gateway
 
@@ -199,6 +216,6 @@ mod tests {
         assert!(result.contains("test"));
     }
 }
-'''
+"""
 
 logger.info("Rust Service Bridge initialized")

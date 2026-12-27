@@ -3,6 +3,7 @@ Data models for the Aimran sync engine (Pillar B, Phase 2).
 
 All classes are plain dataclasses with no external dependencies.
 """
+
 from __future__ import annotations
 
 import json
@@ -19,14 +20,14 @@ class ConflictRecord:
     """Represents a detected conflict between local and remote versions."""
 
     queue_id: int
-    entity_type: str          # "model" | "experiment" | "run"
+    entity_type: str  # "model" | "experiment" | "run"
     entity_id: str
-    operation: str            # "create" | "update" | "delete"
+    operation: str  # "create" | "update" | "delete"
     local_version: int
     remote_version: int
     local_payload: dict
     remote_payload: dict
-    detected_at: str = ""     # ISO datetime
+    detected_at: str = ""  # ISO datetime
 
     def __post_init__(self) -> None:
         if not self.detected_at:
@@ -96,7 +97,7 @@ class ArtifactManifestEntry:
     sha256: str
     size_bytes: int
     last_synced_at: str = ""
-    sync_status: str = "local"   # "local" | "synced" | "conflict"
+    sync_status: str = "local"  # "local" | "synced" | "conflict"
 
     def to_dict(self) -> dict:
         """Serialise to a plain dict suitable for JSON."""
@@ -174,7 +175,9 @@ class SyncManifest:
         try:
             with p.open("r", encoding="utf-8") as fh:
                 data = json.load(fh)
-            logger.debug("Loaded manifest with %d entries from %s.", len(data.get("entries", [])), p)
+            logger.debug(
+                "Loaded manifest with %d entries from %s.", len(data.get("entries", [])), p
+            )
             return cls.from_dict(data)
         except Exception as exc:  # noqa: BLE001
             logger.warning("Failed to load manifest from %s: %s — starting empty.", p, exc)

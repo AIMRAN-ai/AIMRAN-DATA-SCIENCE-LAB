@@ -5,16 +5,18 @@ and promoting ML models in the Aimran Data Science Lab.
 Backed by SQLiteBackend (solo/dev profiles) or PostgresBackend (production).
 All data flows through the ``ModelRecord`` dataclass.
 """
+
 from __future__ import annotations
 
+import builtins
 import json
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from src.repositories.base import ModelRecord, ModelRepositoryBase
 from src.repositories.backends.sqlite_backend import SQLiteBackend
+from src.repositories.base import ModelRecord, ModelRepositoryBase
 
 if TYPE_CHECKING:
     from src.repositories.backends.postgres_backend import PostgresBackend
@@ -56,7 +58,7 @@ class ModelRepository(ModelRepositoryBase):
         filters: dict | None = None,
         limit: int = 100,
         offset: int = 0,
-    ) -> list[ModelRecord]:
+    ) -> builtins.list[ModelRecord]:
         """Return a page of model records matching *filters*.
 
         Supported filter keys: ``task_type``, ``is_champion``, ``name``,
@@ -142,15 +144,21 @@ class ModelRepository(ModelRepositoryBase):
             result = self._backend.model_promote_champion(id, record.name)
             if result and hasattr(self._backend, "sync_enqueue"):
                 self._backend.sync_enqueue(
-                    "model", id, "update",
-                    {"name": record.name, "is_champion": True, "promoted_at": datetime.now(timezone.utc).isoformat()},
+                    "model",
+                    id,
+                    "update",
+                    {
+                        "name": record.name,
+                        "is_champion": True,
+                        "promoted_at": datetime.now(timezone.utc).isoformat(),
+                    },
                 )
             return result
         except Exception as exc:
             logger.error("ModelRepository.promote_champion failed for id=%s: %s", id, exc)
             return False
 
-    def list_versions(self, name: str) -> list[ModelRecord]:
+    def list_versions(self, name: str) -> builtins.list[ModelRecord]:
         """Return all registered versions of a model by *name*, newest first."""
         try:
             raws = self._backend.model_list(filters={"name": name}, limit=1000)
@@ -182,7 +190,7 @@ class ModelRepository(ModelRepositoryBase):
         hyperparams: dict | None = None,
         artifact_path: str | None = None,
         model_blob: bytes | None = None,
-        feature_names: list[str] | None = None,
+        feature_names: builtins.list[str] | None = None,
     ) -> ModelRecord:
         """Register a new model version and return the saved record.
 
@@ -203,11 +211,13 @@ class ModelRepository(ModelRepositoryBase):
         """
         try:
             existing_versions = self.list_versions(name)
-            next_version = (max(r.version for r in existing_versions) + 1) if existing_versions else 1
-            # First version of a model name is auto-promoted to champion (mirrors Postgres behaviour)
+            next_version = (
+                (max(r.version for r in existing_versions) + 1) if existing_versions else 1
+            )
+            # Promote the first version to champion, as in Postgres.
             is_first = next_version == 1
             now = datetime.now(timezone.utc).isoformat()
-            raw = {
+            raw: dict[str, Any] = {
                 "id": str(uuid.uuid4()),
                 "name": name,
                 "version": next_version,
@@ -227,12 +237,16 @@ class ModelRepository(ModelRepositoryBase):
             record = self._dict_to_record(inserted)
             logger.info(
                 "ModelRepository: registered '%s' v%d (id=%s)",
-                name, record.version, record.id,
+                name,
+                record.version,
+                record.id,
             )
             # Enqueue for offline→online sync (only SQLiteBackend supports this)
             if hasattr(self._backend, "sync_enqueue"):
                 self._backend.sync_enqueue(
-                    "model", record.id, "create",
+                    "model",
+                    record.id,
+                    "create",
                     {
                         "name": record.name,
                         "version": record.version,

@@ -8,6 +8,7 @@ offline and prevents extension lifecycle code from mutating global runtimes.
 
 from __future__ import annotations
 
+import builtins
 import hashlib
 import json
 import os
@@ -23,7 +24,6 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from src.db.sqlite_schema import init_sqlite
-
 
 PACKAGE_MANAGERS = frozenset({"python", "rust", "r", "system", "container", "model"})
 PACKAGE_STATUSES = frozenset({"cached", "installed"})
@@ -136,7 +136,9 @@ class PackageManager:
         self.db_path = Path(db_path)
         self.cache_path = Path(cache_path)
         self.lockfile_path = Path(lockfile_path)
-        self.platform_name = platform_name or f"{platform.system().lower()}-{platform.machine().lower()}"
+        self.platform_name = (
+            platform_name or f"{platform.system().lower()}-{platform.machine().lower()}"
+        )
         self.cache_path.mkdir(parents=True, exist_ok=True)
         init_sqlite(self.db_path, wal=True)
         self._ensure_lockfile()
@@ -177,13 +179,15 @@ class PackageManager:
             shutil.copy2(source, destination)
         return self._upsert_cached(requirement, digest, destination)
 
-    def plan(self, requirements: Iterable[PackageRequirement], *, offline: bool = True) -> PackagePlan:
+    def plan(
+        self, requirements: Iterable[PackageRequirement], *, offline: bool = True
+    ) -> PackagePlan:
         """Resolve exact requirements against installed records and cache."""
         normalized = self._unique_requirements(requirements)
-        install: list[PackageRequirement] = []
-        retain: list[ManagedPackage] = []
-        missing: list[PackageRequirement] = []
-        conflicts: list[str] = []
+        install: builtins.list[PackageRequirement] = []
+        retain: builtins.list[ManagedPackage] = []
+        missing: builtins.list[PackageRequirement] = []
+        conflicts: builtins.list[str] = []
         for requirement in normalized:
             record = self.get(requirement.manager, requirement.name, requirement.version)
             if record is None:
@@ -205,7 +209,14 @@ class PackageManager:
         # marketplace adapter to populate the cache, then plan again.
         if not offline:
             missing = list(missing)
-        return PackagePlan(tuple(normalized), tuple(install), tuple(retain), tuple(missing), tuple(conflicts), offline)
+        return PackagePlan(
+            tuple(normalized),
+            tuple(install),
+            tuple(retain),
+            tuple(missing),
+            tuple(conflicts),
+            offline,
+        )
 
     def apply(
         self,
@@ -213,11 +224,13 @@ class PackageManager:
         *,
         offline: bool = True,
         requested_by: str = "administrator",
-    ) -> tuple[str, list[ManagedPackage]]:
+    ) -> tuple[str, builtins.list[ManagedPackage]]:
         """Claim cached artifacts for owners and write one exact lock revision."""
         plan = self.plan(requirements, offline=offline)
         if not plan.can_apply:
-            reasons = [f"missing {item.manager}:{item.name}@{item.version}" for item in plan.missing]
+            reasons = [
+                f"missing {item.manager}:{item.name}@{item.version}" for item in plan.missing
+            ]
             reasons.extend(plan.conflicts)
             raise RuntimeError("Package plan cannot be applied: " + "; ".join(reasons))
         transaction_id = str(uuid.uuid4())
@@ -255,27 +268,38 @@ class PackageManager:
             )
             conn.execute(
                 """INSERT INTO runtime_transactions
-                   (id, operation, status, before_state, after_state, rollback_state, logs, created_at, completed_at)
+                   (id, operation, status, before_state,
+                       after_state, rollback_state, logs, created_at, completed_at)
                    VALUES (?, 'package.apply', 'committed', ?, ?, ?, ?, ?, ?)""",
                 (
                     transaction_id,
                     json.dumps(before, sort_keys=True),
                     json.dumps(after, sort_keys=True),
                     json.dumps(before, sort_keys=True),
-                    json.dumps([f"requested_by={requested_by}", f"lock_revision={revision}"], sort_keys=True),
+                    json.dumps(
+                        [f"requested_by={requested_by}", f"lock_revision={revision}"],
+                        sort_keys=True,
+                    ),
                     _now(),
                     _now(),
                 ),
             )
             conn.commit()
-            return transaction_id, [self.get(item.manager, item.name, item.version) for item in plan.requirements]  # type: ignore[list-item]
+            records = [
+                self.get(item.manager, item.name, item.version) for item in plan.requirements
+            ]
+            if any(record is None for record in records):
+                raise RuntimeError("Missing package record after installation")
+            return transaction_id, [record for record in records if record is not None]
         except Exception:
             conn.rollback()
             raise
         finally:
             conn.close()
 
-    def release(self, manager: str, name: str, version: str, *, owner: str) -> ManagedPackage | None:
+    def release(
+        self, manager: str, name: str, version: str, *, owner: str
+    ) -> ManagedPackage | None:
         """Release one owner while retaining the cache artifact and shared record."""
         record = self.get(manager, name, version)
         if record is None:
@@ -297,12 +321,14 @@ class PackageManager:
             revision = self._next_revision(conn)
             self._write_lockfile(after, revision=revision)
             conn.execute(
-                "INSERT INTO package_locks (revision, scope, platform, packages) VALUES (?, 'platform', ?, ?)",
+                "INSERT INTO package_locks (revision, scope, "
+                "platform, packages) VALUES (?, 'platform', ?, ?)",
                 (revision, self.platform_name, json.dumps(after, sort_keys=True)),
             )
             conn.execute(
                 """INSERT INTO runtime_transactions
-                   (id, operation, status, before_state, after_state, rollback_state, logs, created_at, completed_at)
+                   (id, operation, status, before_state,
+                       after_state, rollback_state, logs, created_at, completed_at)
                    VALUES (?, 'package.release', 'committed', ?, ?, ?, ?, ?, ?)""",
                 (
                     transaction_id,
@@ -322,7 +348,7 @@ class PackageManager:
             conn.close()
         return self.get(manager, name, version)
 
-    def rollback(self, transaction_id: str) -> list[ManagedPackage]:
+    def rollback(self, transaction_id: str) -> builtins.list[ManagedPackage]:
         """Restore the package records captured by a package transaction."""
         conn = self._connect()
         try:
@@ -339,15 +365,33 @@ class PackageManager:
             for item in snapshot:
                 conn.execute(
                     """INSERT INTO package_records
-                       (manager, name, version, source, sha256, artifact_path, status, owners, updated_at)
+                       (manager, name, version, source, sha256,
+                           artifact_path, status, owners, updated_at)
                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (item["manager"], item["name"], item["version"], item["source"], item["sha256"], item["artifact_path"], item["status"], json.dumps(item["owners"]), item["updated_at"]),
+                    (
+                        item["manager"],
+                        item["name"],
+                        item["version"],
+                        item["source"],
+                        item["sha256"],
+                        item["artifact_path"],
+                        item["status"],
+                        json.dumps(item["owners"]),
+                        item["updated_at"],
+                    ),
                 )
             revision = self._next_revision(conn)
             after = self._rows(conn)
             self._write_lockfile(after, revision=revision)
-            conn.execute("INSERT INTO package_locks (revision, scope, platform, packages) VALUES (?, 'platform', ?, ?)", (revision, self.platform_name, json.dumps(after, sort_keys=True)))
-            conn.execute("UPDATE runtime_transactions SET status='rolled_back', completed_at=? WHERE id=?", (_now(), transaction_id))
+            conn.execute(
+                "INSERT INTO package_locks (revision, scope, "
+                "platform, packages) VALUES (?, 'platform', ?, ?)",
+                (revision, self.platform_name, json.dumps(after, sort_keys=True)),
+            )
+            conn.execute(
+                "UPDATE runtime_transactions SET status='rolled_back', completed_at=? WHERE id=?",
+                (_now(), transaction_id),
+            )
             conn.commit()
             return [self._record_from_dict(item) for item in after]
         except Exception:
@@ -359,12 +403,15 @@ class PackageManager:
     def get(self, manager: str, name: str, version: str) -> ManagedPackage | None:
         conn = self._connect()
         try:
-            row = conn.execute("SELECT * FROM package_records WHERE manager=? AND name=? AND version=?", (manager, name, version)).fetchone()
+            row = conn.execute(
+                "SELECT * FROM package_records WHERE manager=? AND name=? AND version=?",
+                (manager, name, version),
+            ).fetchone()
             return self._row_to_record(row) if row else None
         finally:
             conn.close()
 
-    def list(self, *, status: str | None = None) -> list[ManagedPackage]:
+    def list(self, *, status: str | None = None) -> builtins.list[ManagedPackage]:
         conn = self._connect()
         try:
             if status is not None and status not in PACKAGE_STATUSES:
@@ -379,7 +426,7 @@ class PackageManager:
         finally:
             conn.close()
 
-    def detect_runtimes(self) -> list[PackageRuntime]:
+    def detect_runtimes(self) -> builtins.list[PackageRuntime]:
         """Detect runtimes without installing or changing the environment."""
         candidates = {
             "python": ["python"],
@@ -387,43 +434,77 @@ class PackageManager:
             "r": ["Rscript"],
             "container": ["docker"],
         }
-        runtimes: list[PackageRuntime] = []
+        runtimes: builtins.list[PackageRuntime] = []
         for manager, executables in candidates.items():
-            executable = next((shutil.which(item) for item in executables if shutil.which(item)), None)
+            executable = next(
+                (shutil.which(item) for item in executables if shutil.which(item)), None
+            )
             if not executable:
-                runtimes.append(PackageRuntime(manager, executables[0], False, detail="not found on PATH"))
+                runtimes.append(
+                    PackageRuntime(manager, executables[0], False, detail="not found on PATH")
+                )
                 continue
             try:
-                result = subprocess.run([executable, "--version"], capture_output=True, text=True, timeout=3, check=False)
+                result = subprocess.run(
+                    [executable, "--version"],
+                    capture_output=True,
+                    text=True,
+                    timeout=3,
+                    check=False,
+                )
                 detail = (result.stdout or result.stderr).strip()
                 version = detail.split()[-1] if detail else ""
-                runtimes.append(PackageRuntime(manager, executable, result.returncode == 0, version, detail))
+                runtimes.append(
+                    PackageRuntime(manager, executable, result.returncode == 0, version, detail)
+                )
             except (OSError, subprocess.SubprocessError) as exc:
                 runtimes.append(PackageRuntime(manager, executable, False, detail=str(exc)))
         return runtimes
 
-    def _upsert_cached(self, requirement: PackageRequirement, digest: str, destination: Path) -> ManagedPackage:
+    def _upsert_cached(
+        self, requirement: PackageRequirement, digest: str, destination: Path
+    ) -> ManagedPackage:
         conn = self._connect()
         try:
             conn.execute(
-                """INSERT INTO package_records (manager, name, version, source, sha256, artifact_path, status, owners, updated_at)
+                """INSERT INTO package_records (manager,
+                    name, version, source, sha256, artifact_path, status, owners, updated_at)
                    VALUES (?, ?, ?, ?, ?, ?, 'cached', '[]', ?)
                    ON CONFLICT(manager, name, version) DO UPDATE SET source=excluded.source,
-                   sha256=excluded.sha256, artifact_path=excluded.artifact_path, updated_at=excluded.updated_at""",
-                (requirement.manager, requirement.name, requirement.version, requirement.source, digest, str(destination), _now()),
+                   sha256=excluded.sha256, artifact_path=excluded.artifact_path,
+                       updated_at=excluded.updated_at""",
+                (
+                    requirement.manager,
+                    requirement.name,
+                    requirement.version,
+                    requirement.source,
+                    digest,
+                    str(destination),
+                    _now(),
+                ),
             )
             conn.commit()
         finally:
             conn.close()
-        return self.get(requirement.manager, requirement.name, requirement.version)  # type: ignore[return-value]
+        record = self.get(requirement.manager, requirement.name, requirement.version)
+        if record is None:
+            raise RuntimeError("Missing package record after installation")
+        return record
 
     @staticmethod
-    def _unique_requirements(requirements: Iterable[PackageRequirement]) -> list[PackageRequirement]:
+    def _unique_requirements(
+        requirements: Iterable[PackageRequirement],
+    ) -> builtins.list[PackageRequirement]:
         unique: dict[tuple[str, str, str], PackageRequirement] = {}
         for requirement in requirements:
             key = (requirement.manager, requirement.name, requirement.version)
             existing = unique.get(key)
-            if existing and existing.sha256 and requirement.sha256 and existing.sha256 != requirement.sha256:
+            if (
+                existing
+                and existing.sha256
+                and requirement.sha256
+                and existing.sha256 != requirement.sha256
+            ):
                 raise ValueError(f"Conflicting hashes for {requirement.name} {requirement.version}")
             unique[key] = requirement if not existing or requirement.sha256 else existing
         return list(unique.values())
@@ -442,17 +523,31 @@ class PackageManager:
             updated_at=str(row["updated_at"] or ""),
         )
 
-    def _rows(self, conn: sqlite3.Connection) -> list[dict[str, Any]]:
-        return [self._row_to_record(row).as_dict() for row in conn.execute("SELECT * FROM package_records ORDER BY manager, name, version").fetchall()]
+    def _rows(self, conn: sqlite3.Connection) -> builtins.list[dict[str, Any]]:
+        return [
+            self._row_to_record(row).as_dict()
+            for row in conn.execute(
+                "SELECT * FROM package_records ORDER BY manager, name, version"
+            ).fetchall()
+        ]
 
     def _next_revision(self, conn: sqlite3.Connection) -> int:
-        row = conn.execute("SELECT COALESCE(MAX(revision), 0) + 1 AS revision FROM package_locks").fetchone()
+        row = conn.execute(
+            "SELECT COALESCE(MAX(revision), 0) + 1 AS revision FROM package_locks"
+        ).fetchone()
         return int(row["revision"])
 
-    def _write_lockfile(self, packages: list[dict[str, Any]], *, revision: int) -> None:
+    def _write_lockfile(self, packages: builtins.list[dict[str, Any]], *, revision: int) -> None:
         self.lockfile_path.parent.mkdir(parents=True, exist_ok=True)
-        payload = {"schema_version": 1, "revision": revision, "platform": self.platform_name, "packages": packages}
-        fd, temp_name = tempfile.mkstemp(prefix="aimran-packages-", suffix=".tmp", dir=self.lockfile_path.parent)
+        payload = {
+            "schema_version": 1,
+            "revision": revision,
+            "platform": self.platform_name,
+            "packages": packages,
+        }
+        fd, temp_name = tempfile.mkstemp(
+            prefix="aimran-packages-", suffix=".tmp", dir=self.lockfile_path.parent
+        )
         try:
             with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
                 json.dump(payload, handle, indent=2, sort_keys=True)
@@ -466,9 +561,15 @@ class PackageManager:
     @staticmethod
     def _record_from_dict(item: dict[str, Any]) -> ManagedPackage:
         return ManagedPackage(
-            manager=item["manager"], name=item["name"], version=item["version"], source=item["source"],
-            sha256=item["sha256"], artifact_path=item["artifact_path"], status=item["status"],
-            owners=tuple(item["owners"]), updated_at=item["updated_at"],
+            manager=item["manager"],
+            name=item["name"],
+            version=item["version"],
+            source=item["source"],
+            sha256=item["sha256"],
+            artifact_path=item["artifact_path"],
+            status=item["status"],
+            owners=tuple(item["owners"]),
+            updated_at=item["updated_at"],
         )
 
 

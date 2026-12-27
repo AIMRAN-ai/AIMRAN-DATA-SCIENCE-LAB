@@ -11,8 +11,9 @@ implemented from scratch using only stdlib + numpy + pandas.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+import typing
+from dataclasses import dataclass
+from typing import Any, Dict
 
 import numpy as np
 import pandas as pd
@@ -58,7 +59,7 @@ class BiasMetrics:
 
 
 def _group_mask(df: pd.DataFrame, col: str, value: Any) -> np.ndarray:
-    return (df[col] == value).to_numpy()
+    return typing.cast(np.ndarray, (df[col] == value).to_numpy())
 
 
 def _positive_rate(y_pred: np.ndarray, mask: np.ndarray) -> float:
@@ -68,18 +69,14 @@ def _positive_rate(y_pred: np.ndarray, mask: np.ndarray) -> float:
     return float(np.mean(group_preds == 1))
 
 
-def _true_positive_rate(
-    y_true: np.ndarray, y_pred: np.ndarray, mask: np.ndarray
-) -> float:
+def _true_positive_rate(y_true: np.ndarray, y_pred: np.ndarray, mask: np.ndarray) -> float:
     pos_mask = mask & (y_true == 1)
     if pos_mask.sum() == 0:
         return 0.0
     return float(np.mean(y_pred[pos_mask] == 1))
 
 
-def _false_positive_rate(
-    y_true: np.ndarray, y_pred: np.ndarray, mask: np.ndarray
-) -> float:
+def _false_positive_rate(y_true: np.ndarray, y_pred: np.ndarray, mask: np.ndarray) -> float:
     neg_mask = mask & (y_true == 0)
     if neg_mask.sum() == 0:
         return 0.0
@@ -135,16 +132,16 @@ class BiasDetector:
 
         value_counts = df[sensitive_col].value_counts()
         if len(value_counts) < 2:
-            raise ValueError(
-                f"Column '{sensitive_col}' must have at least 2 distinct groups."
-            )
+            raise ValueError(f"Column '{sensitive_col}' must have at least 2 distinct groups.")
 
         privileged_group = value_counts.index[0]
         unprivileged_group = value_counts.index[1]
 
         logger.info(
             "Detecting bias on '%s': privileged=%s, unprivileged=%s",
-            sensitive_col, privileged_group, unprivileged_group,
+            sensitive_col,
+            privileged_group,
+            unprivileged_group,
         )
 
         priv_mask = _group_mask(df, sensitive_col, privileged_group)
@@ -159,9 +156,7 @@ class BiasDetector:
         fpr_priv = _false_positive_rate(y_true, y_pred, priv_mask)
         fpr_unpriv = _false_positive_rate(y_true, y_pred, unpriv_mask)
 
-        equalized_odds = float(
-            (abs(tpr_unpriv - tpr_priv) + abs(fpr_unpriv - fpr_priv)) / 2
-        )
+        equalized_odds = float((abs(tpr_unpriv - tpr_priv) + abs(fpr_unpriv - fpr_priv)) / 2)
         aod = float(((fpr_unpriv - fpr_priv) + (tpr_unpriv - tpr_priv)) / 2)
 
         return BiasMetrics(
@@ -236,9 +231,8 @@ class BiasDetector:
         priv_mask = _group_mask(df, sensitive_col, privileged)
         unpriv_mask = _group_mask(df, sensitive_col, unprivileged)
 
-        eod = (
-            _true_positive_rate(y_true, y_pred, priv_mask)
-            - _true_positive_rate(y_true, y_pred, unpriv_mask)
+        eod = _true_positive_rate(y_true, y_pred, priv_mask) - _true_positive_rate(
+            y_true, y_pred, unpriv_mask
         )
         logger.debug("Equal opportunity difference: %.4f", eod)
         return float(eod)
@@ -418,12 +412,16 @@ class BiasDetector:
                     weights[joint_mask] = weight
                     logger.debug(
                         "Group=%s, Label=%s -> weight=%.4f (n=%d)",
-                        grp, lbl, weight, joint_mask.sum(),
+                        grp,
+                        lbl,
+                        weight,
+                        joint_mask.sum(),
                     )
 
         weights = weights * (n / weights.sum())
         logger.info(
             "Re-weighting done. Weight range: [%.4f, %.4f]",
-            weights.min(), weights.max(),
+            weights.min(),
+            weights.max(),
         )
-        return weights
+        return typing.cast(np.ndarray, weights)

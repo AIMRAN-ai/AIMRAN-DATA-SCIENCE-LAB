@@ -4,12 +4,13 @@ Enables automatic service discovery and management
 """
 
 import json
-from typing import Dict, List, Optional, Any
-from datetime import datetime, timedelta
-import redis
 import logging
-from dataclasses import dataclass, asdict, field
-import uuid
+import typing
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, Dict, List, Optional
+
+import redis
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +18,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ServiceEndpoint:
     """Service endpoint definition"""
+
     host: str
     port: int
     protocol: str = "grpc"  # grpc, http, rest
@@ -24,13 +26,16 @@ class ServiceEndpoint:
 
     def get_address(self) -> str:
         """Get service address"""
-        protocol_prefix = "grpcs" if (self.protocol == "grpc" and self.tls_enabled) else self.protocol
+        protocol_prefix = (
+            "grpcs" if (self.protocol == "grpc" and self.tls_enabled) else self.protocol
+        )
         return f"{protocol_prefix}://{self.host}:{self.port}"
 
 
 @dataclass
 class ServiceCapability:
     """Service capability definition"""
+
     name: str
     version: str = "1.0"
     parameters: Dict[str, Any] = field(default_factory=dict)
@@ -39,6 +44,7 @@ class ServiceCapability:
 @dataclass
 class ServiceMetadata:
     """Service metadata"""
+
     language: str  # python, csharp, rust, go, java
     framework: str  # fastapi, django, grpc, etc
     version: str
@@ -51,17 +57,12 @@ class ServiceMetadata:
 class ServiceRegistry:
     """Centralized service registry using Redis"""
 
-    def __init__(self, redis_host: str = 'localhost', redis_port: int = 6379):
-        self.redis = redis.Redis(
-            host=redis_host,
-            port=redis_port,
-            decode_responses=True
-        )
+    def __init__(self, redis_host: str = "localhost", redis_port: int = 6379):
+        self.redis = redis.Redis(host=redis_host, port=redis_port, decode_responses=True)
         self.prefix = "aimran:services:"
         self.timeout = 300  # 5 minutes TTL
 
-    def register(self, service_id: str, service_data: Dict[str, Any], 
-                ttl: int = None) -> bool:
+    def register(self, service_id: str, service_data: Dict[str, Any], ttl: int = None) -> bool:
         """Register a service in the registry"""
         try:
             if ttl is None:
@@ -77,11 +78,11 @@ class ServiceRegistry:
             self.redis.sadd(f"{self.prefix}index", service_id)
 
             # Add to language index
-            language = service_data.get('language', 'unknown')
+            language = service_data.get("language", "unknown")
             self.redis.sadd(f"{self.prefix}languages:{language}", service_id)
 
             # Add to capability index
-            for capability in service_data.get('capabilities', []):
+            for capability in service_data.get("capabilities", []):
                 self.redis.sadd(f"{self.prefix}capabilities:{capability}", service_id)
 
             logger.info(f"✅ Registered service: {service_id} ({language})")
@@ -94,7 +95,9 @@ class ServiceRegistry:
         """Deregister a service"""
         try:
             service_key = f"{self.prefix}{service_id}"
-            service_data = self.get(service_id)
+            service_data = self.get(
+                service_id.decode() if isinstance(service_id, bytes) else service_id
+            )
 
             # Remove service info
             self.redis.delete(service_key)
@@ -103,11 +106,11 @@ class ServiceRegistry:
             self.redis.srem(f"{self.prefix}index", service_id)
 
             if service_data:
-                language = service_data.get('language')
+                language = service_data.get("language")
                 if language:
                     self.redis.srem(f"{self.prefix}languages:{language}", service_id)
 
-                for capability in service_data.get('capabilities', []):
+                for capability in service_data.get("capabilities", []):
                     self.redis.srem(f"{self.prefix}capabilities:{capability}", service_id)
 
             logger.info(f"✅ Deregistered service: {service_id}")
@@ -122,7 +125,7 @@ class ServiceRegistry:
             service_key = f"{self.prefix}{service_id}"
             data = self.redis.get(service_key)
             if data:
-                return json.loads(data)
+                return typing.cast(Optional[Dict], json.loads(data))
             return None
         except Exception as e:
             logger.error(f"❌ Failed to get service: {str(e)}")
@@ -134,7 +137,9 @@ class ServiceRegistry:
             service_ids = self.redis.smembers(f"{self.prefix}index")
             services = []
             for service_id in service_ids:
-                service_data = self.get(service_id)
+                service_data = self.get(
+                    service_id.decode() if isinstance(service_id, bytes) else service_id
+                )
                 if service_data:
                     services.append(service_data)
             return services
@@ -148,7 +153,9 @@ class ServiceRegistry:
             service_ids = self.redis.smembers(f"{self.prefix}languages:{language}")
             services = []
             for service_id in service_ids:
-                service_data = self.get(service_id)
+                service_data = self.get(
+                    service_id.decode() if isinstance(service_id, bytes) else service_id
+                )
                 if service_data:
                     services.append(service_data)
             return services
@@ -162,7 +169,9 @@ class ServiceRegistry:
             service_ids = self.redis.smembers(f"{self.prefix}capabilities:{capability}")
             services = []
             for service_id in service_ids:
-                service_data = self.get(service_id)
+                service_data = self.get(
+                    service_id.decode() if isinstance(service_id, bytes) else service_id
+                )
                 if service_data:
                     services.append(service_data)
             return services
@@ -173,10 +182,12 @@ class ServiceRegistry:
     def update_status(self, service_id: str, status: str) -> bool:
         """Update service status"""
         try:
-            service_data = self.get(service_id)
+            service_data = self.get(
+                service_id.decode() if isinstance(service_id, bytes) else service_id
+            )
             if service_data:
-                service_data['status'] = status
-                service_data['last_updated'] = datetime.now().isoformat()
+                service_data["status"] = status
+                service_data["last_updated"] = datetime.now().isoformat()
                 return self.register(service_id, service_data)
             return False
         except Exception as e:
@@ -199,14 +210,14 @@ class ServiceRegistry:
             all_services = self.list_all()
             by_language = {}
 
-            for language in ['python', 'csharp', 'rust']:
+            for language in ["python", "csharp", "rust"]:
                 services = self.list_by_language(language)
                 by_language[language] = len(services)
 
             return {
-                'total_services': len(all_services),
-                'by_language': by_language,
-                'timestamp': datetime.now().isoformat(),
+                "total_services": len(all_services),
+                "by_language": by_language,
+                "timestamp": datetime.now().isoformat(),
             }
         except Exception as e:
             logger.error(f"❌ Failed to get stats: {str(e)}")
@@ -223,7 +234,7 @@ class ServiceDiscovery:
         """Discover a service by name"""
         services = self.registry.list_all()
         for service in services:
-            if service.get('name') == service_name:
+            if service.get("name") == service_name:
                 return service
         return None
 
@@ -239,12 +250,11 @@ class ServiceDiscovery:
         """Find a healthy instance of service"""
         services = self.registry.list_all()
         for service in services:
-            if service.get('name') == service_name and service.get('status') == 'running':
+            if service.get("name") == service_name and service.get("status") == "running":
                 return service
         return None
 
-    def get_endpoints(self, language: str = None, 
-                     capability: str = None) -> List[str]:
+    def get_endpoints(self, language: str = None, capability: str = None) -> List[str]:
         """Get service endpoints filtered by criteria"""
         if language:
             services = self.registry.list_by_language(language)
@@ -255,7 +265,7 @@ class ServiceDiscovery:
 
         endpoints = []
         for service in services:
-            endpoint_data = service.get('endpoint')
+            endpoint_data = service.get("endpoint")
             if endpoint_data:
                 endpoint = ServiceEndpoint(**endpoint_data)
                 endpoints.append(endpoint.get_address())
@@ -273,25 +283,27 @@ class ServiceLoadBalancer:
     def get_least_loaded_service(self, service_name: str) -> Optional[Dict]:
         """Get least loaded instance of service"""
         services = self.registry.list_all()
-        matching_services = [s for s in services if s.get('name') == service_name and s.get('status') == 'running']
+        matching_services = [
+            s for s in services if s.get("name") == service_name and s.get("status") == "running"
+        ]
 
         if not matching_services:
             return None
 
         # Find service with least requests
-        least_loaded = min(
-            matching_services,
-            key=lambda s: self.request_count.get(s.get('id'), 0)
-        )
+        least_loaded = min(matching_services, key=lambda s: self.request_count.get(s.get("id"), 0))
 
-        self.request_count[least_loaded['id']] = self.request_count.get(least_loaded['id'], 0) + 1
+        self.request_count[least_loaded["id"]] = self.request_count.get(least_loaded["id"], 0) + 1
         return least_loaded
 
     def get_random_service(self, service_name: str) -> Optional[Dict]:
         """Get random healthy service instance"""
         import random
+
         services = self.registry.list_all()
-        matching_services = [s for s in services if s.get('name') == service_name and s.get('status') == 'running']
+        matching_services = [
+            s for s in services if s.get("name") == service_name and s.get("status") == "running"
+        ]
 
         if matching_services:
             return random.choice(matching_services)
@@ -300,7 +312,9 @@ class ServiceLoadBalancer:
     def get_round_robin_service(self, service_name: str) -> Optional[Dict]:
         """Get service using round-robin selection"""
         services = self.registry.list_all()
-        matching_services = [s for s in services if s.get('name') == service_name and s.get('status') == 'running']
+        matching_services = [
+            s for s in services if s.get("name") == service_name and s.get("status") == "running"
+        ]
 
         if not matching_services:
             return None
@@ -321,12 +335,14 @@ _service_registry_instance = None
 _service_discovery_instance = None
 _load_balancer_instance = None
 
+
 def get_service_registry() -> ServiceRegistry:
     """Get or create the service registry singleton"""
     global _service_registry_instance
     if _service_registry_instance is None:
         _service_registry_instance = ServiceRegistry()
     return _service_registry_instance
+
 
 def get_service_discovery() -> ServiceDiscovery:
     """Get or create the service discovery singleton"""
@@ -335,12 +351,14 @@ def get_service_discovery() -> ServiceDiscovery:
         _service_discovery_instance = ServiceDiscovery(get_service_registry())
     return _service_discovery_instance
 
+
 def get_load_balancer() -> ServiceLoadBalancer:
     """Get or create the load balancer singleton"""
     global _load_balancer_instance
     if _load_balancer_instance is None:
         _load_balancer_instance = ServiceLoadBalancer(get_service_registry())
     return _load_balancer_instance
+
 
 def init_registry():
     """Initialize all registry components explicitly"""
@@ -349,6 +367,7 @@ def init_registry():
     lb = get_load_balancer()
     logger.info("✅ Service Registry and Discovery initialized")
     return reg, disc, lb
+
 
 # Backward-compatible aliases
 service_registry = None

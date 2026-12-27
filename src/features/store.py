@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import json
 import logging
+import typing
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-import numpy as np
 import pandas as pd
 
 logger = logging.getLogger(__name__)
@@ -38,7 +38,7 @@ def _load_metadata() -> Dict[str, Any]:
     if not _METADATA_FILE.exists():
         return {}
     with _METADATA_FILE.open("r", encoding="utf-8") as fh:
-        return json.load(fh)
+        return typing.cast(Dict[str, Any], json.load(fh))
 
 
 def _save_metadata(metadata: Dict[str, Any]) -> None:
@@ -285,16 +285,13 @@ class FeatureStore:
         parquet_path = _FEATURE_STORE_ROOT / feature_group_name / f"{version}.parquet"
         if not parquet_path.exists():
             raise FileNotFoundError(
-                f"No materialised snapshot found at {parquet_path}. "
-                "Call materialize() first."
+                f"No materialised snapshot found at {parquet_path}. " "Call materialize() first."
             )
         df = pd.read_parquet(parquet_path)
         if feature_names:
             missing = [c for c in feature_names if c not in df.columns]
             if missing:
-                logger.warning(
-                    "Requested features not in stored snapshot: %s", missing
-                )
+                logger.warning("Requested features not in stored snapshot: %s", missing)
             df = df[[c for c in feature_names if c in df.columns]]
         logger.info(
             "Retrieved '%s' v%s — %d rows × %d cols",
@@ -337,9 +334,7 @@ class FeatureStore:
         for eid in entity_ids:
             result[eid] = group_store.get(eid, {})
             if not result[eid]:
-                logger.debug(
-                    "Online store miss: entity=%s group=%s", eid, feature_group_name
-                )
+                logger.debug("Online store miss: entity=%s group=%s", eid, feature_group_name)
         logger.info(
             "Online feature lookup | group='%s' | requested=%d | hits=%d",
             feature_group_name,
@@ -381,9 +376,7 @@ class FeatureStore:
             "found_in": found_in,
             "count": len(found_in),
         }
-        logger.info(
-            "Lineage for '%s': found in %d group(s)", feature_name, len(found_in)
-        )
+        logger.info("Lineage for '%s': found in %d group(s)", feature_name, len(found_in))
         return lineage
 
     # ------------------------------------------------------------------
@@ -437,15 +430,9 @@ class FeatureStore:
                         "std": float(series.std()) if not series.isna().all() else None,
                         "min": float(series.min()) if not series.isna().all() else None,
                         "max": float(series.max()) if not series.isna().all() else None,
-                        "median": float(series.median())
-                        if not series.isna().all()
-                        else None,
-                        "p25": float(series.quantile(0.25))
-                        if not series.isna().all()
-                        else None,
-                        "p75": float(series.quantile(0.75))
-                        if not series.isna().all()
-                        else None,
+                        "median": float(series.median()) if not series.isna().all() else None,
+                        "p25": float(series.quantile(0.25)) if not series.isna().all() else None,
+                        "p75": float(series.quantile(0.75)) if not series.isna().all() else None,
                     }
                 )
             else:

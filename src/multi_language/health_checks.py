@@ -4,19 +4,19 @@ Proactive monitoring of services with automated notifications
 """
 
 import logging
-from typing import Dict, List, Any, Optional, Callable
-from datetime import datetime, timedelta
-from dataclasses import dataclass
-from enum import Enum
-import time
 import threading
-import json
+import time
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from enum import Enum
+from typing import Any, Callable, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
 
 class AlertSeverity(Enum):
     """Alert severity levels"""
+
     INFO = "info"
     WARNING = "warning"
     CRITICAL = "critical"
@@ -24,6 +24,7 @@ class AlertSeverity(Enum):
 
 class HealthCheckType(Enum):
     """Types of health checks"""
+
     ENDPOINT = "endpoint"
     PROCESS = "process"
     RESOURCE = "resource"
@@ -35,6 +36,7 @@ class HealthCheckType(Enum):
 @dataclass
 class HealthCheckResult:
     """Result of a health check"""
+
     check_id: str
     service_id: str
     check_type: HealthCheckType
@@ -46,20 +48,21 @@ class HealthCheckResult:
 
     def to_dict(self) -> Dict:
         return {
-            'check_id': self.check_id,
-            'service_id': self.service_id,
-            'check_type': self.check_type.value,
-            'passed': self.passed,
-            'timestamp': self.timestamp,
-            'message': self.message,
-            'response_time_ms': self.response_time_ms,
-            'details': self.details or {},
+            "check_id": self.check_id,
+            "service_id": self.service_id,
+            "check_type": self.check_type.value,
+            "passed": self.passed,
+            "timestamp": self.timestamp,
+            "message": self.message,
+            "response_time_ms": self.response_time_ms,
+            "details": self.details or {},
         }
 
 
 @dataclass
 class Alert:
     """System alert"""
+
     alert_id: str
     service_id: str
     severity: AlertSeverity
@@ -73,16 +76,16 @@ class Alert:
 
     def to_dict(self) -> Dict:
         return {
-            'alert_id': self.alert_id,
-            'service_id': self.service_id,
-            'severity': self.severity.value,
-            'title': self.title,
-            'description': self.description,
-            'timestamp': self.timestamp,
-            'resolved': self.resolved,
-            'resolved_at': self.resolved_at,
-            'triggered_by': self.triggered_by,
-            'metadata': self.metadata or {},
+            "alert_id": self.alert_id,
+            "service_id": self.service_id,
+            "severity": self.severity.value,
+            "title": self.title,
+            "description": self.description,
+            "timestamp": self.timestamp,
+            "resolved": self.resolved,
+            "resolved_at": self.resolved_at,
+            "triggered_by": self.triggered_by,
+            "metadata": self.metadata or {},
         }
 
 
@@ -94,19 +97,19 @@ class HealthChecker:
         self.check_results: Dict[str, List[HealthCheckResult]] = {}
         self.max_results = 1000
 
-    def register_check(self, service_id: str, check_id: str, 
-                      check_type: HealthCheckType, 
-                      check_func: Callable) -> bool:
+    def register_check(
+        self, service_id: str, check_id: str, check_type: HealthCheckType, check_func: Callable
+    ) -> bool:
         """Register a health check"""
         try:
             key = f"{service_id}:{check_id}"
             self.checks[key] = {
-                'service_id': service_id,
-                'check_id': check_id,
-                'check_type': check_type,
-                'check_func': check_func,
-                'last_run': None,
-                'last_passed': None,
+                "service_id": service_id,
+                "check_id": check_id,
+                "check_type": check_type,
+                "check_func": check_func,
+                "last_run": None,
+                "last_passed": None,
             }
             logger.info(f"✅ Registered health check: {check_id} for {service_id}")
             return True
@@ -135,24 +138,24 @@ class HealthChecker:
             health_result = HealthCheckResult(
                 check_id=check_id,
                 service_id=service_id,
-                check_type=check_info['check_type'],
-                passed=result['passed'],
+                check_type=check_info["check_type"],
+                passed=result["passed"],
                 timestamp=datetime.now().isoformat(),
-                message=result.get('message', ''),
+                message=result.get("message", ""),
                 response_time_ms=elapsed_ms,
-                details=result.get('details', {})
+                details=result.get("details", {}),
             )
 
             self.check_results[key].append(health_result)
 
             # Keep only recent results
             if len(self.check_results[key]) > self.max_results:
-                self.check_results[key] = self.check_results[key][-self.max_results:]
+                self.check_results[key] = self.check_results[key][-self.max_results :]
 
             # Update last run
-            check_info['last_run'] = datetime.now().isoformat()
-            if result['passed']:
-                check_info['last_passed'] = datetime.now().isoformat()
+            check_info["last_run"] = datetime.now().isoformat()
+            if result["passed"]:
+                check_info["last_passed"] = datetime.now().isoformat()
 
             return health_result
         except Exception as e:
@@ -162,12 +165,12 @@ class HealthChecker:
     async def _execute_check(self, check_info: Dict[str, Any]) -> Dict[str, Any]:
         """Execute a health check function"""
         try:
-            check_func = check_info['check_func']
-            result = await check_func() if callable(check_func) else check_func
+            check_func = check_info["check_func"]
+            result: dict[str, Any] = await check_func() if callable(check_func) else check_func
             return result
         except Exception as e:
             logger.error(f"❌ Check execution failed: {str(e)}")
-            return {'passed': False, 'message': str(e)}
+            return {"passed": False, "message": str(e)}
 
     def get_check_result(self, service_id: str, check_id: str) -> Optional[HealthCheckResult]:
         """Get latest result of a check"""
@@ -176,8 +179,9 @@ class HealthChecker:
             return self.check_results[key][-1]
         return None
 
-    def get_check_history(self, service_id: str, check_id: str, 
-                         limit: int = 100) -> List[HealthCheckResult]:
+    def get_check_history(
+        self, service_id: str, check_id: str, limit: int = 100
+    ) -> List[HealthCheckResult]:
         """Get check result history"""
         key = f"{service_id}:{check_id}"
         return self.check_results.get(key, [])[-limit:]
@@ -186,15 +190,17 @@ class HealthChecker:
         """Get all checks for a service"""
         result = []
         for key, check_info in self.checks.items():
-            if check_info['service_id'] == service_id:
-                latest_result = self.get_check_result(service_id, check_info['check_id'])
-                result.append({
-                    'check_id': check_info['check_id'],
-                    'check_type': check_info['check_type'].value,
-                    'last_run': check_info.get('last_run'),
-                    'last_passed': check_info.get('last_passed'),
-                    'latest_result': latest_result.to_dict() if latest_result else None,
-                })
+            if check_info["service_id"] == service_id:
+                latest_result = self.get_check_result(service_id, check_info["check_id"])
+                result.append(
+                    {
+                        "check_id": check_info["check_id"],
+                        "check_type": check_info["check_type"].value,
+                        "last_run": check_info.get("last_run"),
+                        "last_passed": check_info.get("last_passed"),
+                        "latest_result": latest_result.to_dict() if latest_result else None,
+                    }
+                )
         return result
 
 
@@ -208,9 +214,14 @@ class AlertManager:
         self.suppressed_alerts: Dict[str, datetime] = {}
         self.alert_suppression_duration = 300  # 5 minutes
 
-    def create_alert(self, service_id: str, severity: AlertSeverity, 
-                    title: str, description: str, 
-                    triggered_by: str = None) -> Alert:
+    def create_alert(
+        self,
+        service_id: str,
+        severity: AlertSeverity,
+        title: str,
+        description: str,
+        triggered_by: str = None,
+    ) -> Alert:
         """Create a new alert"""
         try:
             alert_id = f"{service_id}_{int(time.time() * 1000)}"
@@ -218,7 +229,9 @@ class AlertManager:
             # Check if alert is suppressed
             suppression_key = f"{service_id}:{title}"
             if suppression_key in self.suppressed_alerts:
-                if datetime.now() - self.suppressed_alerts[suppression_key] < timedelta(seconds=self.alert_suppression_duration):
+                if datetime.now() - self.suppressed_alerts[suppression_key] < timedelta(
+                    seconds=self.alert_suppression_duration
+                ):
                     logger.debug(f"⏭️ Alert suppressed: {title}")
                     return None
 
@@ -237,8 +250,9 @@ class AlertManager:
             # Limit alert count
             if len(self.alerts) > self.max_alerts:
                 # Remove oldest alerts
-                oldest_ids = sorted(self.alerts.keys(), 
-                                  key=lambda x: self.alerts[x].timestamp)[:100]
+                oldest_ids = sorted(self.alerts.keys(), key=lambda x: self.alerts[x].timestamp)[
+                    :100
+                ]
                 for old_id in oldest_ids:
                     del self.alerts[old_id]
 
@@ -308,8 +322,7 @@ class AlertManager:
         else:
             logger.info(f"ℹ️ INFO: {alert.title} - {alert.description}")
 
-    def suppress_alert_type(self, service_id: str, alert_title: str, 
-                           duration_seconds: int = None):
+    def suppress_alert_type(self, service_id: str, alert_title: str, duration_seconds: int = None):
         """Suppress specific alert type"""
         if duration_seconds:
             self.alert_suppression_duration = duration_seconds
@@ -325,18 +338,17 @@ class HealthCheckScheduler:
         self.health_checker = health_checker
         self.alert_manager = alert_manager
         self.schedules: Dict[str, Dict[str, Any]] = {}
-        self.scheduler_thread = None
+        self.scheduler_thread: threading.Thread | None = None
 
-    def schedule_check(self, service_id: str, check_id: str, 
-                      interval_seconds: int) -> bool:
+    def schedule_check(self, service_id: str, check_id: str, interval_seconds: int) -> bool:
         """Schedule a periodic health check"""
         try:
             key = f"{service_id}:{check_id}"
             self.schedules[key] = {
-                'service_id': service_id,
-                'check_id': check_id,
-                'interval': interval_seconds,
-                'next_run': datetime.now().isoformat(),
+                "service_id": service_id,
+                "check_id": check_id,
+                "interval": interval_seconds,
+                "next_run": datetime.now().isoformat(),
             }
             logger.info(f"✅ Scheduled check: {check_id} every {interval_seconds}s")
             return True
@@ -347,10 +359,7 @@ class HealthCheckScheduler:
     def start_scheduler(self):
         """Start the scheduler thread"""
         if self.scheduler_thread is None or not self.scheduler_thread.is_alive():
-            self.scheduler_thread = threading.Thread(
-                target=self._scheduler_loop,
-                daemon=True
-            )
+            self.scheduler_thread = threading.Thread(target=self._scheduler_loop, daemon=True)
             self.scheduler_thread.start()
             logger.info("✅ Health check scheduler started")
 
@@ -367,14 +376,18 @@ class HealthCheckScheduler:
                 now = datetime.now()
 
                 for key, schedule in self.schedules.items():
-                    next_run = datetime.fromisoformat(schedule['next_run'])
+                    next_run = datetime.fromisoformat(schedule["next_run"])
 
                     if now >= next_run:
                         # Run check in background
                         threading.Thread(
                             target=self._run_scheduled_check,
-                            args=(schedule['service_id'], schedule['check_id'], schedule['interval']),
-                            daemon=True
+                            args=(
+                                schedule["service_id"],
+                                schedule["check_id"],
+                                schedule["interval"],
+                            ),
+                            daemon=True,
                         ).start()
 
                 time.sleep(5)  # Check every 5 seconds
@@ -395,12 +408,12 @@ class HealthCheckScheduler:
                     severity=AlertSeverity.WARNING,
                     title=f"Health check failed: {check_id}",
                     description=result.message,
-                    triggered_by=check_id
+                    triggered_by=check_id,
                 )
 
             # Update next run time
             key = f"{service_id}:{check_id}"
-            self.schedules[key]['next_run'] = (
+            self.schedules[key]["next_run"] = (
                 datetime.now() + timedelta(seconds=interval)
             ).isoformat()
         except Exception as e:
@@ -416,31 +429,36 @@ class IntegratedHealthSystem:
         self.scheduler = HealthCheckScheduler(self.health_checker, self.alert_manager)
         self.scheduler.start_scheduler()
 
-    def register_service_check(self, service_id: str, check_id: str, 
-                              check_type: HealthCheckType, 
-                              check_func: Callable,
-                              interval_seconds: int = 60) -> bool:
+    def register_service_check(
+        self,
+        service_id: str,
+        check_id: str,
+        check_type: HealthCheckType,
+        check_func: Callable,
+        interval_seconds: int = 60,
+    ) -> bool:
         """Register and schedule a service health check"""
-        if self.health_checker.register_check(
-            service_id, check_id, check_type, check_func
-        ):
+        if self.health_checker.register_check(service_id, check_id, check_type, check_func):
             return self.scheduler.schedule_check(service_id, check_id, interval_seconds)
         return False
 
     def get_system_health_report(self) -> Dict[str, Any]:
         """Generate comprehensive health report"""
         return {
-            'timestamp': datetime.now().isoformat(),
-            'active_alerts': len(self.alert_manager.get_active_alerts()),
-            'critical_alerts': len(self.alert_manager.get_alerts_by_severity(AlertSeverity.CRITICAL)),
-            'warning_alerts': len(self.alert_manager.get_alerts_by_severity(AlertSeverity.WARNING)),
-            'checks_registered': len(self.health_checker.checks),
-            'recent_alerts': [a.to_dict() for a in self.alert_manager.get_active_alerts()[:10]],
+            "timestamp": datetime.now().isoformat(),
+            "active_alerts": len(self.alert_manager.get_active_alerts()),
+            "critical_alerts": len(
+                self.alert_manager.get_alerts_by_severity(AlertSeverity.CRITICAL)
+            ),
+            "warning_alerts": len(self.alert_manager.get_alerts_by_severity(AlertSeverity.WARNING)),
+            "checks_registered": len(self.health_checker.checks),
+            "recent_alerts": [a.to_dict() for a in self.alert_manager.get_active_alerts()[:10]],
         }
 
 
 # Global health system instance (lazy init — call init_health_system() explicitly)
 _health_system_instance = None
+
 
 def get_health_system() -> IntegratedHealthSystem:
     """Get or create the health system singleton"""
@@ -449,13 +467,17 @@ def get_health_system() -> IntegratedHealthSystem:
         _health_system_instance = IntegratedHealthSystem()
     return _health_system_instance
 
+
 def init_health_system() -> IntegratedHealthSystem:
     """Initialize and start the health system explicitly"""
     system = get_health_system()
     logger.info("✅ Health Checks and Alerting System initialized")
     return system
 
+
 # Backward-compatible alias
 health_system = None
 
-logger.info("✅ Health Checks and Alerting System module loaded (call init_health_system() to start)")
+logger.info(
+    "✅ Health Checks and Alerting System module loaded (call init_health_system() to start)"
+)

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 import numpy as np
@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 try:
     from scipy import stats as _stats
+
     _SCIPY_AVAILABLE = True
 except ImportError:
     _SCIPY_AVAILABLE = False
@@ -34,16 +35,17 @@ except ImportError:
 # Result types
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class ColumnDriftResult:
     column: str
     drift_detected: bool
-    drift_score: float       # 0.0 (none) → 1.0 (severe)
+    drift_score: float  # 0.0 (none) → 1.0 (severe)
     p_value: Optional[float]
     test_used: str
     reference_stats: Dict[str, Any]
     current_stats: Dict[str, Any]
-    severity: str            # "none" | "low" | "medium" | "high"
+    severity: str  # "none" | "low" | "medium" | "high"
 
 
 @dataclass
@@ -91,6 +93,7 @@ class DriftReport:
 # Detector
 # ---------------------------------------------------------------------------
 
+
 class DataDriftDetector:
     """
     Drift detector for a single model.
@@ -124,7 +127,9 @@ class DataDriftDetector:
         self._reference_stats = self._compute_stats(df)
         logger.info(
             "DriftDetector '%s': reference set (%d rows, %d cols)",
-            self.model_id, len(df), len(df.columns),
+            self.model_id,
+            len(df),
+            len(df.columns),
         )
 
     # ------------------------------------------------------------------
@@ -137,6 +142,7 @@ class DataDriftDetector:
             raise RuntimeError("Call fit_reference() before detect_drift()")
 
         from datetime import datetime
+
         t0 = time.perf_counter()
 
         common_cols = [c for c in self._reference_df.columns if c in current_df.columns]
@@ -167,7 +173,11 @@ class DataDriftDetector:
         self._last_report = report
         logger.info(
             "DriftDetector '%s': %d/%d cols drifted (score=%.3f) in %.1fms",
-            self.model_id, len(drifted), len(results), overall_score, elapsed_ms,
+            self.model_id,
+            len(drifted),
+            len(results),
+            overall_score,
+            elapsed_ms,
         )
         return report
 
@@ -214,18 +224,21 @@ class DataDriftDetector:
                 }
         return stats
 
-    def _test_column(
-        self, col: str, ref: pd.Series, cur: pd.Series
-    ) -> ColumnDriftResult:
+    def _test_column(self, col: str, ref: pd.Series, cur: pd.Series) -> ColumnDriftResult:
         ref_clean = ref.dropna()
         cur_clean = cur.dropna()
         ref_stats = self._reference_stats.get(col, {})
 
         if len(ref_clean) == 0 or len(cur_clean) == 0:
             return ColumnDriftResult(
-                column=col, drift_detected=False, drift_score=0.0,
-                p_value=None, test_used="skipped",
-                reference_stats=ref_stats, current_stats={}, severity="none",
+                column=col,
+                drift_detected=False,
+                drift_score=0.0,
+                p_value=None,
+                test_used="skipped",
+                reference_stats=ref_stats,
+                current_stats={},
+                severity="none",
             )
 
         if ref_stats.get("type") == "numeric" or pd.api.types.is_numeric_dtype(ref_clean):
@@ -244,14 +257,19 @@ class DataDriftDetector:
         drift_detected = p_value < self.significance_level
         severity = self._severity(float(ks_stat))
         cur_stats = {
-            "mean": float(cur.mean()), "std": float(cur.std()),
-            "min": float(cur.min()), "max": float(cur.max()),
+            "mean": float(cur.mean()),
+            "std": float(cur.std()),
+            "min": float(cur.min()),
+            "max": float(cur.max()),
         }
         return ColumnDriftResult(
-            column=col, drift_detected=drift_detected,
-            drift_score=float(ks_stat), p_value=float(p_value),
+            column=col,
+            drift_detected=drift_detected,
+            drift_score=float(ks_stat),
+            p_value=float(p_value),
             test_used="kolmogorov-smirnov",
-            reference_stats=ref_stats, current_stats=cur_stats,
+            reference_stats=ref_stats,
+            current_stats=cur_stats,
             severity=severity,
         )
 
@@ -265,9 +283,7 @@ class DataDriftDetector:
                 expected = ref_counts * (len(cur) / len(ref))
                 chi2, p_value = _stats.chisquare(cur_counts, f_exp=expected)
             else:
-                chi2 = float(
-                    ((cur_counts - ref_counts) ** 2 / (ref_counts + 1e-9)).sum()
-                )
+                chi2 = float(((cur_counts - ref_counts) ** 2 / (ref_counts + 1e-9)).sum())
                 p_value = 0.01 if chi2 > len(all_cats) else 0.5
 
             drift_score = min(float(chi2) / max(len(all_cats) * 10, 1), 1.0)
@@ -278,8 +294,10 @@ class DataDriftDetector:
             drift_detected, drift_score, p_value, severity = False, 0.0, 1.0, "none"
 
         return ColumnDriftResult(
-            column=col, drift_detected=drift_detected,
-            drift_score=drift_score, p_value=float(p_value),
+            column=col,
+            drift_detected=drift_detected,
+            drift_score=drift_score,
+            p_value=float(p_value),
             test_used="chi-squared",
             reference_stats=ref_stats,
             current_stats={"n_unique": int(cur.nunique())},
@@ -288,13 +306,18 @@ class DataDriftDetector:
 
     @staticmethod
     def _severity(score: float) -> str:
-        if score < 0.1:  return "none"
-        if score < 0.2:  return "low"
-        if score < 0.4:  return "medium"
+        if score < 0.1:
+            return "none"
+        if score < 0.2:
+            return "low"
+        if score < 0.4:
+            return "medium"
         return "high"
 
     @staticmethod
-    def _recommendations(results: List[ColumnDriftResult], overall_score: float) -> List[str]:  # noqa: C901
+    def _recommendations(
+        results: List[ColumnDriftResult], overall_score: float
+    ) -> List[str]:  # noqa: C901
         drifted = [r for r in results if r.drift_detected]
         if not drifted:
             return ["No significant data drift detected. Model should perform as expected."]
@@ -322,6 +345,7 @@ class DataDriftDetector:
 # Model-level performance drift
 # ---------------------------------------------------------------------------
 
+
 class ModelPerformanceDriftDetector:
     """
     Rolling-window model accuracy / score trend monitor.
@@ -344,7 +368,7 @@ class ModelPerformanceDriftDetector:
         self.model_id = model_id
         self.window = window
         self.threshold = threshold
-        self._scores: list = []   # (timestamp, score)
+        self._scores: list = []  # (timestamp, score)
 
     def record(self, score: float) -> None:
         """Record a new performance observation."""
@@ -376,10 +400,10 @@ class ModelPerformanceDriftDetector:
     def report(self) -> Dict[str, Any]:
         """Return a dict summary of the performance trend."""
         return {
-            "model_id":     self.model_id,
+            "model_id": self.model_id,
             "observations": len(self._scores),
-            "baseline":     round(self.baseline, 4) if self.baseline is not None else None,
-            "recent_mean":  round(self.recent_mean, 4) if self.recent_mean is not None else None,
-            "degraded":     self.is_degraded(),
-            "threshold":    self.threshold,
+            "baseline": round(self.baseline, 4) if self.baseline is not None else None,
+            "recent_mean": round(self.recent_mean, 4) if self.recent_mean is not None else None,
+            "degraded": self.is_degraded(),
+            "threshold": self.threshold,
         }

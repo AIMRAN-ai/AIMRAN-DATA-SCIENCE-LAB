@@ -1,6 +1,7 @@
 """
 4-zone permission model for AI agent operations in Aimran Data Science Lab.
 """
+
 from __future__ import annotations
 
 import enum
@@ -16,10 +17,10 @@ logger = logging.getLogger(__name__)
 class PermissionZone(str, enum.Enum):
     """Security zones governing AI agent tool execution."""
 
-    GREEN = "green"    # always allowed, no prompt
+    GREEN = "green"  # always allowed, no prompt
     YELLOW = "yellow"  # auto-snapshot then proceed without prompt
     ORANGE = "orange"  # requires explicit user confirmation
-    RED = "red"        # always denied
+    RED = "red"  # always denied
 
 
 class PermissionDeniedError(Exception):
@@ -27,9 +28,7 @@ class PermissionDeniedError(Exception):
 
     def __init__(self, operation: str, reason: str = "") -> None:
         """Initialise with the denied operation name and optional reason."""
-        super().__init__(
-            f"Operation '{operation}' is in RED zone and is always denied. {reason}"
-        )
+        super().__init__(f"Operation '{operation}' is in RED zone and is always denied. {reason}")
         self.operation = operation
 
 
@@ -50,32 +49,60 @@ class PermissionBoundary:
     """
 
     # Read-only shell command prefixes/patterns (GREEN zone)
-    _READ_ONLY_COMMANDS = frozenset([
-        "git status", "git log", "git diff", "git show", "git branch",
-        "ls", "dir", "cat", "type", "echo", "pwd", "which", "where",
-        "python --version", "python -c", "pip list", "pip show",
-        "pytest", "python -m pytest",
-    ])
+    _READ_ONLY_COMMANDS = frozenset(
+        [
+            "git status",
+            "git log",
+            "git diff",
+            "git show",
+            "git branch",
+            "ls",
+            "dir",
+            "cat",
+            "type",
+            "echo",
+            "pwd",
+            "which",
+            "where",
+            "python --version",
+            "python -c",
+            "pip list",
+            "pip show",
+            "pytest",
+            "python -m pytest",
+        ]
+    )
 
     # Dangerous shell fragments (RED zone — checked as substrings)
-    _DANGEROUS_FRAGMENTS = frozenset([
-        "rm -rf", "del /f", "format c", "DROP TABLE", "DROP DATABASE",
-        "git push --force", "git reset --hard", "> /dev/null", "rmdir /s",
-    ])
+    _DANGEROUS_FRAGMENTS = frozenset(
+        [
+            "rm -rf",
+            "del /f",
+            "format c",
+            "DROP TABLE",
+            "DROP DATABASE",
+            "git push --force",
+            "git reset --hard",
+            "> /dev/null",
+            "rmdir /s",
+        ]
+    )
 
-    _KNOWN_OPERATIONS = frozenset([
-        "file_read",
-        "file_write",
-        "file_delete",
-        "file_create",
-        "shell_read_only",
-        "shell_write",
-        "shell_dangerous",
-        "model_train",
-        "model_delete",
-        "model_promote",
-        "config_modify",
-    ])
+    _KNOWN_OPERATIONS = frozenset(
+        [
+            "file_read",
+            "file_write",
+            "file_delete",
+            "file_create",
+            "shell_read_only",
+            "shell_write",
+            "shell_dangerous",
+            "model_train",
+            "model_delete",
+            "model_promote",
+            "config_modify",
+        ]
+    )
 
     def __init__(self, config: AgentPermissionsConfig) -> None:
         """Initialise the boundary from an ``AgentPermissionsConfig`` instance."""
@@ -96,9 +123,7 @@ class PermissionBoundary:
             if op in self._KNOWN_OPERATIONS and hasattr(self._config, op):
                 raw_value = str(getattr(self._config, op))
                 return self._config_value_to_zone(raw_value)
-            logger.warning(
-                "Unrecognised operation %r; defaulting to ORANGE zone", operation
-            )
+            logger.warning("Unrecognised operation %r; defaulting to ORANGE zone", operation)
             return PermissionZone.ORANGE
         except Exception as exc:
             logger.warning("zone_for(%r) failed: %s", operation, exc)
@@ -132,9 +157,7 @@ class PermissionBoundary:
             logger.warning("classify_shell_command failed: %s", exc)
             return PermissionZone.ORANGE
 
-    def check(
-        self, operation: str, context: dict[str, Any] | None = None
-    ) -> PermissionZone:
+    def check(self, operation: str, context: dict[str, Any] | None = None) -> PermissionZone:
         """Return the zone for an operation, using context for shell commands."""
         try:
             if operation == "shell_exec" and context and "command" in context:

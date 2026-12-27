@@ -3,6 +3,7 @@ Network connectivity detection for the Aimran sync engine (Pillar B, Phase 2).
 
 Uses only Python stdlib so that the sync subsystem has zero extra dependencies.
 """
+
 from __future__ import annotations
 
 import logging
@@ -46,10 +47,14 @@ class ConnectivityDetector:
         """Return True if a TCP connection to ``probe_host:probe_port`` succeeds."""
         try:
             with socket.create_connection((self.probe_host, self.probe_port), timeout=self.timeout):
-                logger.debug("Connectivity probe to %s:%d succeeded.", self.probe_host, self.probe_port)
+                logger.debug(
+                    "Connectivity probe to %s:%d succeeded.", self.probe_host, self.probe_port
+                )
                 return True
         except Exception as exc:  # noqa: BLE001
-            logger.debug("Connectivity probe to %s:%d failed: %s", self.probe_host, self.probe_port, exc)
+            logger.debug(
+                "Connectivity probe to %s:%d failed: %s", self.probe_host, self.probe_port, exc
+            )
             return False
 
     def probe_url(self, url: str, timeout: float | None = None) -> bool:

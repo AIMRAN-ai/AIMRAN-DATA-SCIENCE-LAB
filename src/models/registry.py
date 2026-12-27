@@ -30,6 +30,7 @@ _DEFAULT_REGISTRY_PATH = "models/registry_index.json"
 # Public API
 # ---------------------------------------------------------------------------
 
+
 def register_model(name: str, model: object) -> None:
     """
     Add or overwrite a model in the in-process registry.
@@ -80,7 +81,7 @@ def save_model_registry(path: str = _DEFAULT_REGISTRY_PATH) -> None:
         try:
             # Delegate to BaseModel.save if available, else raw joblib dump.
             if hasattr(model, "save"):
-                model.save(str(pkl_path))          # type: ignore[union-attr]
+                model.save(str(pkl_path))  # type: ignore[union-attr]
             else:
                 joblib.dump(model, pkl_path, compress=3)
             index[name] = str(pkl_path)
@@ -125,15 +126,15 @@ def load_model_registry(path: str = _DEFAULT_REGISTRY_PATH) -> None:
             # Payload may be a raw dict (produced by BaseModel.save) or a model object.
             if isinstance(payload, dict) and "model" in payload:
                 from src.models.base_model import BaseModel
-                klass_name = payload.get("class", "BaseModel")
+
                 # Reconstruct from payload
                 obj = BaseModel.__new__(BaseModel)
-                obj.model        = payload["model"]
-                obj.model_type   = payload.get("model_type", "classifier")
-                obj.task         = payload.get("task", obj.model_type)
-                obj.is_trained   = payload.get("is_trained", True)
+                obj.model = payload["model"]
+                obj.model_type = payload.get("model_type", "classifier")
+                obj.task = payload.get("task", obj.model_type)
+                obj.is_trained = payload.get("is_trained", True)
                 obj.feature_names = payload.get("feature_names", [])
-                obj.metrics      = payload.get("metrics", {})
+                obj.metrics = payload.get("metrics", {})
                 MODEL_REGISTRY[name] = obj
             else:
                 MODEL_REGISTRY[name] = payload

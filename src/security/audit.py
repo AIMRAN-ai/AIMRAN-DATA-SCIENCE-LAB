@@ -28,15 +28,15 @@ def _entry(
     details: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     return {
-        "entry_id":     str(uuid.uuid4()),
-        "timestamp":    time.time(),
-        "action":       action,
-        "actor_id":     actor_id,
-        "actor_name":   actor_name,
+        "entry_id": str(uuid.uuid4()),
+        "timestamp": time.time(),
+        "action": action,
+        "actor_id": actor_id,
+        "actor_name": actor_name,
         "resource_type": resource_type,
-        "resource_id":  resource_id,
-        "outcome":      outcome,
-        "details":      details or {},
+        "resource_id": resource_id,
+        "outcome": outcome,
+        "details": details or {},
     }
 
 
@@ -51,130 +51,198 @@ class AuditLogger:
     # ------------------------------------------------------------------
 
     def login(self, username: str, success: bool, details: Optional[Dict] = None) -> None:
-        self._record(_entry(
-            action="auth.login",
-            actor_id="", actor_name=username,
-            resource_type="session", resource_id="",
-            outcome="success" if success else "failure",
-            details=details,
-        ))
+        self._record(
+            _entry(
+                action="auth.login",
+                actor_id="",
+                actor_name=username,
+                resource_type="session",
+                resource_id="",
+                outcome="success" if success else "failure",
+                details=details,
+            )
+        )
 
     def token_refresh(self, user_id: str, username: str, success: bool) -> None:
-        self._record(_entry(
-            action="auth.token_refresh",
-            actor_id=user_id, actor_name=username,
-            outcome="success" if success else "failure",
-        ))
+        self._record(
+            _entry(
+                action="auth.token_refresh",
+                actor_id=user_id,
+                actor_name=username,
+                outcome="success" if success else "failure",
+            )
+        )
 
     # ------------------------------------------------------------------
     # Model events
     # ------------------------------------------------------------------
 
     def model_registered(
-        self, user_id: str, username: str,
-        model_id: str, model_type: str, task: str,
+        self,
+        user_id: str,
+        username: str,
+        model_id: str,
+        model_type: str,
+        task: str,
     ) -> None:
-        self._record(_entry(
-            action="model.registered",
-            actor_id=user_id, actor_name=username,
-            resource_type="model", resource_id=model_id,
-            details={"model_type": model_type, "task": task},
-        ))
+        self._record(
+            _entry(
+                action="model.registered",
+                actor_id=user_id,
+                actor_name=username,
+                resource_type="model",
+                resource_id=model_id,
+                details={"model_type": model_type, "task": task},
+            )
+        )
 
     def model_trained(
-        self, user_id: str, username: str,
-        model_id: str, rows: int, features: int,
+        self,
+        user_id: str,
+        username: str,
+        model_id: str,
+        rows: int,
+        features: int,
         metrics: Dict[str, float],
     ) -> None:
-        self._record(_entry(
-            action="model.trained",
-            actor_id=user_id, actor_name=username,
-            resource_type="model", resource_id=model_id,
-            details={"rows": rows, "features": features, "metrics": metrics},
-        ))
+        self._record(
+            _entry(
+                action="model.trained",
+                actor_id=user_id,
+                actor_name=username,
+                resource_type="model",
+                resource_id=model_id,
+                details={"rows": rows, "features": features, "metrics": metrics},
+            )
+        )
 
     def model_deleted(self, user_id: str, username: str, model_id: str) -> None:
-        self._record(_entry(
-            action="model.deleted",
-            actor_id=user_id, actor_name=username,
-            resource_type="model", resource_id=model_id,
-        ))
+        self._record(
+            _entry(
+                action="model.deleted",
+                actor_id=user_id,
+                actor_name=username,
+                resource_type="model",
+                resource_id=model_id,
+            )
+        )
 
     def champion_promoted(
-        self, user_id: str, username: str,
-        model_id: str, version_info: Dict[str, Any],
+        self,
+        user_id: str,
+        username: str,
+        model_id: str,
+        version_info: Dict[str, Any],
     ) -> None:
-        self._record(_entry(
-            action="model.champion_promoted",
-            actor_id=user_id, actor_name=username,
-            resource_type="model", resource_id=model_id,
-            details={"version_info": version_info},
-        ))
+        self._record(
+            _entry(
+                action="model.champion_promoted",
+                actor_id=user_id,
+                actor_name=username,
+                resource_type="model",
+                resource_id=model_id,
+                details={"version_info": version_info},
+            )
+        )
 
     # ------------------------------------------------------------------
     # AutoML events
     # ------------------------------------------------------------------
 
     def automl_run(
-        self, user_id: str, username: str,
-        job_id: str, task: str, outcome: str,
+        self,
+        user_id: str,
+        username: str,
+        job_id: str,
+        task: str,
+        outcome: str,
         details: Optional[Dict] = None,
     ) -> None:
-        self._record(_entry(
-            action="automl.run",
-            actor_id=user_id, actor_name=username,
-            resource_type="automl_job", resource_id=job_id,
-            outcome=outcome,
-            details={"task": task, **(details or {})},
-        ))
+        self._record(
+            _entry(
+                action="automl.run",
+                actor_id=user_id,
+                actor_name=username,
+                resource_type="automl_job",
+                resource_id=job_id,
+                outcome=outcome,
+                details={"task": task, **(details or {})},
+            )
+        )
 
     # ------------------------------------------------------------------
     # Experiment events
     # ------------------------------------------------------------------
 
     def experiment_created(
-        self, user_id: str, username: str,
-        experiment_id: str, name: str,
+        self,
+        user_id: str,
+        username: str,
+        experiment_id: str,
+        name: str,
     ) -> None:
-        self._record(_entry(
-            action="experiment.created",
-            actor_id=user_id, actor_name=username,
-            resource_type="experiment", resource_id=experiment_id,
-            details={"name": name},
-        ))
+        self._record(
+            _entry(
+                action="experiment.created",
+                actor_id=user_id,
+                actor_name=username,
+                resource_type="experiment",
+                resource_id=experiment_id,
+                details={"name": name},
+            )
+        )
 
     def run_started(
-        self, user_id: str, username: str,
-        experiment_id: str, run_id: str,
+        self,
+        user_id: str,
+        username: str,
+        experiment_id: str,
+        run_id: str,
     ) -> None:
-        self._record(_entry(
-            action="experiment.run_started",
-            actor_id=user_id, actor_name=username,
-            resource_type="run", resource_id=run_id,
-            details={"experiment_id": experiment_id},
-        ))
+        self._record(
+            _entry(
+                action="experiment.run_started",
+                actor_id=user_id,
+                actor_name=username,
+                resource_type="run",
+                resource_id=run_id,
+                details={"experiment_id": experiment_id},
+            )
+        )
 
     # ------------------------------------------------------------------
     # User management events
     # ------------------------------------------------------------------
 
     def user_created(
-        self, actor_id: str, actor_name: str,
-        user_id: str, username: str, role: str,
+        self,
+        actor_id: str,
+        actor_name: str,
+        user_id: str,
+        username: str,
+        role: str,
     ) -> None:
-        self._record(_entry(
-            action="user.created",
-            actor_id=actor_id, actor_name=actor_name,
-            resource_type="user", resource_id=user_id,
-            details={"username": username, "role": role},
-        ))
+        self._record(
+            _entry(
+                action="user.created",
+                actor_id=actor_id,
+                actor_name=actor_name,
+                resource_type="user",
+                resource_id=user_id,
+                details={"username": username, "role": role},
+            )
+        )
 
     def user_deactivated(self, actor_id: str, actor_name: str, user_id: str) -> None:
-        self._record(_entry(
-            action="user.deactivated",
-            actor_id=actor_id, actor_name=actor_name,
-            resource_type="user", resource_id=user_id,
-        ))
+        self._record(
+            _entry(
+                action="user.deactivated",
+                actor_id=actor_id,
+                actor_name=actor_name,
+                resource_type="user",
+                resource_id=user_id,
+            )
+        )
 
     # ------------------------------------------------------------------
     # Generic
@@ -182,19 +250,25 @@ class AuditLogger:
 
     def custom(
         self,
-        actor_id: str, actor_name: str,
+        actor_id: str,
+        actor_name: str,
         action: str,
         resource_type: str = "",
         resource_id: str = "",
         outcome: str = "success",
         details: Optional[Dict] = None,
     ) -> None:
-        self._record(_entry(
-            action=action,
-            actor_id=actor_id, actor_name=actor_name,
-            resource_type=resource_type, resource_id=resource_id,
-            outcome=outcome, details=details,
-        ))
+        self._record(
+            _entry(
+                action=action,
+                actor_id=actor_id,
+                actor_name=actor_name,
+                resource_type=resource_type,
+                resource_id=resource_id,
+                outcome=outcome,
+                details=details,
+            )
+        )
 
     # ------------------------------------------------------------------
     # Query

@@ -5,11 +5,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import typing
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from src.extensions.permissions import ExtensionPermissionError, normalize_permissions
+from src.extensions.permissions import normalize_permissions
 
 
 class ManifestValidationError(ValueError):
@@ -126,13 +127,19 @@ class ExtensionManifest:
         modes = tuple(str(item).lower() for item in compatibility.get("modes", _MODES))
         invalid_modes = set(modes) - _MODES
         if invalid_modes:
-            raise ManifestValidationError(f"Unknown compatibility modes: {', '.join(sorted(invalid_modes))}")
+            raise ManifestValidationError(
+                f"Unknown compatibility modes: {', '.join(sorted(invalid_modes))}"
+            )
 
         entrypoints = raw.get("entrypoints") or {}
         if not isinstance(entrypoints, dict):
             raise ManifestValidationError("entrypoints must be an object")
-        host_assembly = _safe_relative_path(entrypoints.get("hostAssembly"), "entrypoints.hostAssembly")
-        python_module = _safe_relative_path(entrypoints.get("pythonModule"), "entrypoints.pythonModule")
+        host_assembly = _safe_relative_path(
+            entrypoints.get("hostAssembly"), "entrypoints.hostAssembly"
+        )
+        python_module = _safe_relative_path(
+            entrypoints.get("pythonModule"), "entrypoints.pythonModule"
+        )
         if not host_assembly and not python_module:
             raise ManifestValidationError("Manifest must declare hostAssembly or pythonModule")
 
@@ -193,7 +200,9 @@ class ExtensionManifest:
             settings_schema=settings_schema,
             permissions=permissions,
             activation=activation,
-            health_endpoint=(str(lifecycle["healthEndpoint"]) if lifecycle.get("healthEndpoint") else None),
+            health_endpoint=(
+                str(lifecycle["healthEndpoint"]) if lifecycle.get("healthEndpoint") else None
+            ),
             migration=migration,
             preserve_data_on_uninstall=bool(lifecycle.get("preserveDataOnUninstall", True)),
             integrity={str(k): str(v) for k, v in integrity.items()},
@@ -203,7 +212,7 @@ class ExtensionManifest:
     def to_dict(self) -> dict[str, Any]:
         """Return canonical manifest data suitable for persistence or display."""
         if self.raw:
-            return json.loads(json.dumps(self.raw))
+            return typing.cast(dict[str, Any], json.loads(json.dumps(self.raw)))
         return {
             "schemaVersion": 2,
             "id": self.id,
@@ -239,10 +248,15 @@ def _migrate_legacy(source: dict[str, Any]) -> dict[str, Any]:
     if "entryAssembly" in migrated and "entrypoints" not in migrated:
         migrated["entrypoints"] = {"hostAssembly": migrated.pop("entryAssembly")}
     if "minIdeVersion" in migrated and "compatibility" not in migrated:
-        migrated["compatibility"] = {"labApi": ">=3.1 <4.0", "modes": ["solo", "offline_online", "production"]}
+        migrated["compatibility"] = {
+            "labApi": ">=3.1 <4.0",
+            "modes": ["solo", "offline_online", "production"],
+        }
     migrated.pop("minIdeVersion", None)
     migrated.pop("iconPath", None)
-    migrated.setdefault("compatibility", {"labApi": ">=3.1 <4.0", "modes": ["solo", "offline_online", "production"]})
+    migrated.setdefault(
+        "compatibility", {"labApi": ">=3.1 <4.0", "modes": ["solo", "offline_online", "production"]}
+    )
     migrated.setdefault("lifecycle", {"activation": "restart", "preserveDataOnUninstall": True})
     migrated.setdefault("permissions", [])
     migrated.setdefault("components", [])

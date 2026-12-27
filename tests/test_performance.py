@@ -1,11 +1,12 @@
 """Performance benchmarking tests"""
 
-import pytest
 import time
+
 import numpy as np
 import pandas as pd
-from src.performance import PerformanceProfiler, PerformanceOptimizer, CacheOptimizer
-from src.data.loaders import DataLoader, Preprocessor
+
+from src.data.loaders import Preprocessor
+from src.performance import CacheOptimizer, PerformanceOptimizer, PerformanceProfiler
 
 
 class TestPerformanceProfiler:
@@ -26,7 +27,7 @@ class TestPerformanceProfiler:
         # Check that profile was recorded
         assert "slow_function" in profiler.results
         profile = profiler.results["slow_function"]
-        assert profile['execution_time_ms'] >= 100  # At least 100ms
+        assert profile["execution_time_ms"] >= 100  # At least 100ms
 
 
 class TestPerformanceOptimizer:
@@ -37,21 +38,19 @@ class TestPerformanceOptimizer:
         data = np.arange(1000)
 
         def slow_operation(x):
-            return np.sum(x ** 2)
+            return np.sum(x**2)
 
         # Sequential
-        start_seq = time.perf_counter()
+
         result_seq = [slow_operation(np.array([x])) for x in data]
-        time_seq = time.perf_counter() - start_seq
 
         # Parallel
-        start_par = time.perf_counter()
-        result_par = PerformanceOptimizer.parallel_process(data, lambda x: slow_operation(np.array([x])), n_jobs=4)
-        time_par = time.perf_counter() - start_par
 
-        # Parallel can be slower for trivial payloads due to joblib process-spawn overhead;
-        # we just ensure it doesn't error out and produces the same result count.
-        assert len(result_par) == len(result_seq)
+        result_par = PerformanceOptimizer.parallel_process(
+            data, lambda x: slow_operation(np.array([x])), n_jobs=4
+        )
+
+        np.testing.assert_array_equal(result_par, result_seq)
 
     def test_caching_performance(self):
         """Test that caching improves repeated access"""
@@ -67,13 +66,8 @@ class TestPerformanceOptimizer:
             cached = cache.get_cached("test_key")
         cache_time = time.perf_counter() - start
 
-        # Direct access
-        start = time.perf_counter()
-        for _ in range(1000):
-            direct = result
-        direct_time = time.perf_counter() - start
+        assert cached == result
 
-        # Both should be very fast
         assert cache_time < 1.0  # Less than 1 second for 1000 accesses
 
 
@@ -84,17 +78,16 @@ class TestDataLoadingPerformance:
         """Test that chunked loading uses less memory"""
         # Create test file
         test_file = tmp_path / "large_data.csv"
-        df = pd.DataFrame({
-            'col1': np.random.randn(10000),
-            'col2': np.random.randn(10000),
-            'col3': np.random.randn(10000),
-        })
+        df = pd.DataFrame(
+            {
+                "col1": np.random.randn(10000),
+                "col2": np.random.randn(10000),
+                "col3": np.random.randn(10000),
+            }
+        )
         df.to_csv(test_file, index=False)
 
-        # Test loading time
-        start = time.perf_counter()
         result_df = pd.read_csv(test_file)
-        direct_time = time.perf_counter() - start
 
         # Chunked loading
         start = time.perf_counter()
@@ -116,11 +109,13 @@ class TestDataPreprocessingPerformance:
 
     def test_cleaning_performance(self):
         """Test data cleaning performance"""
-        df = pd.DataFrame({
-            'col1': np.random.randn(10000),
-            'col2': np.random.randn(10000),
-            'col3': np.random.randn(10000),
-        })
+        df = pd.DataFrame(
+            {
+                "col1": np.random.randn(10000),
+                "col2": np.random.randn(10000),
+                "col3": np.random.randn(10000),
+            }
+        )
 
         start = time.perf_counter()
         cleaned = Preprocessor.clean_data(df, drop_na=False)
@@ -132,14 +127,16 @@ class TestDataPreprocessingPerformance:
 
     def test_scaling_performance(self):
         """Test feature scaling performance"""
-        df = pd.DataFrame({
-            'col1': np.random.randn(10000),
-            'col2': np.random.randn(10000),
-            'col3': np.random.randn(10000),
-        })
+        df = pd.DataFrame(
+            {
+                "col1": np.random.randn(10000),
+                "col2": np.random.randn(10000),
+                "col3": np.random.randn(10000),
+            }
+        )
 
         start = time.perf_counter()
-        scaled, scaler = Preprocessor.scale_features(df, columns=['col1', 'col2', 'col3'])
+        scaled, scaler = Preprocessor.scale_features(df, columns=["col1", "col2", "col3"])
         elapsed = time.perf_counter() - start
 
         # Should complete in reasonable time
@@ -152,15 +149,13 @@ class TestAPIPerformance:
 
     def test_prediction_speed(self):
         """Test prediction endpoint performance"""
-        from src.api.main import app
         from fastapi.testclient import TestClient
+
+        from src.api.main import app
 
         client = TestClient(app)
 
-        payload = {
-            "features": [1.0, 2.0, 3.0, 4.0],
-            "model_id": "default"
-        }
+        payload = {"features": [1.0, 2.0, 3.0, 4.0], "model_id": "default"}
 
         start = time.perf_counter()
         response = client.post("/predict", json=payload)
@@ -187,11 +182,10 @@ class TestBatchProcessing:
 
         # Batch
         from src.performance import QueryOptimizer
+
         start = time.perf_counter()
         result_batch = QueryOptimizer.batch_query(
-            lambda batch: [process_item(x) for x in batch],
-            items,
-            batch_size=100
+            lambda batch: [process_item(x) for x in batch], items, batch_size=100
         )
         time_batch = time.perf_counter() - start
 
@@ -207,11 +201,13 @@ class TestMemoryUsage:
 
     def test_dataframe_memory_optimization(self):
         """Test DataFrame memory optimization"""
-        df = pd.DataFrame({
-            'col1': np.random.randn(10000),
-            'col2': np.random.randn(10000),
-            'col3': np.random.randn(10000),
-        })
+        df = pd.DataFrame(
+            {
+                "col1": np.random.randn(10000),
+                "col2": np.random.randn(10000),
+                "col3": np.random.randn(10000),
+            }
+        )
 
         original_memory = df.memory_usage(deep=True).sum() / 1024**2
 
@@ -242,11 +238,7 @@ class TestCachingEffectiveness:
             cached_result = cache.get_cached("large_result")
         cache_time = time.perf_counter() - start
 
-        # Direct access (no cache)
-        start = time.perf_counter()
-        for _ in range(100):
-            direct_result = result
-        direct_time = time.perf_counter() - start
+        np.testing.assert_array_equal(cached_result, result)
 
         # Cache lookup involves a dict get + time check; absolute bound is sufficient.
         assert cache_time < 1.0  # 100 iters of a 1 M-element array in under 1s
@@ -255,11 +247,11 @@ class TestCachingEffectiveness:
 def test_overall_performance_summary():
     """Summary of performance metrics"""
     metrics = {
-        'data_loading': 'Fast',
-        'preprocessing': 'Optimized',
-        'caching': 'Enabled',
-        'async_api': 'Active',
-        'parallel_processing': 'Available',
+        "data_loading": "Fast",
+        "preprocessing": "Optimized",
+        "caching": "Enabled",
+        "async_api": "Active",
+        "parallel_processing": "Available",
     }
 
     for metric, status in metrics.items():

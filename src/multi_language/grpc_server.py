@@ -25,7 +25,7 @@ import time
 import uuid
 from concurrent import futures
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional
+from typing import Dict, Iterator, List
 
 import grpc
 
@@ -51,6 +51,7 @@ except ImportError as exc:  # pragma: no cover
 
 # ── ServiceRegistry ───────────────────────────────────────────────────────────
 
+
 class ServiceRegistryServicer(pb2_grpc.ServiceRegistryServicer):
     """In-memory service registry with status, metrics and log tracking."""
 
@@ -71,16 +72,20 @@ class ServiceRegistryServicer(pb2_grpc.ServiceRegistryServicer):
         with self._lock:
             self._logs.append(entry)
             if len(self._logs) > self._max_logs:
-                self._logs = self._logs[-self._max_logs:]
+                self._logs = self._logs[-self._max_logs :]
 
     def RegisterService(self, request, context) -> pb2.ServiceResponse:
         with self._lock:
             self._services[request.service_id] = request
             self._start_times.setdefault(request.service_id, time.time())
-            self._request_counts[request.service_id] = self._request_counts.get(request.service_id, 0) + 1
+            self._request_counts[request.service_id] = (
+                self._request_counts.get(request.service_id, 0) + 1
+            )
         self._record_log("INFO", f"Service registered: {request.service_id}")
         logger.info("gRPC: registered service %s (%s)", request.service_id, request.language)
-        return pb2.ServiceResponse(success=True, message=f"Service '{request.service_id}' registered")
+        return pb2.ServiceResponse(
+            success=True, message=f"Service '{request.service_id}' registered"
+        )
 
     def DeregisterService(self, request, context) -> pb2.ServiceResponse:
         with self._lock:
@@ -88,9 +93,14 @@ class ServiceRegistryServicer(pb2_grpc.ServiceRegistryServicer):
             self._start_times.pop(request.service_id, None)
             if removed:
                 self._record_log("INFO", f"Service deregistered: {request.service_id}")
-                return pb2.ServiceResponse(success=True, message=f"Service '{request.service_id}' deregistered")
-        return pb2.ServiceResponse(success=False, message=f"Service '{request.service_id}' not found",
-                                   error_code="NOT_FOUND")
+                return pb2.ServiceResponse(
+                    success=True, message=f"Service '{request.service_id}' deregistered"
+                )
+        return pb2.ServiceResponse(
+            success=False,
+            message=f"Service '{request.service_id}' not found",
+            error_code="NOT_FOUND",
+        )
 
     def GetService(self, request, context) -> pb2.ServiceInfo:
         with self._lock:
@@ -126,19 +136,27 @@ class ServiceRegistryServicer(pb2_grpc.ServiceRegistryServicer):
     def ControlService(self, request, context) -> pb2.ServiceResponse:
         action = (request.action or "").lower()
         if action not in {"start", "stop", "restart", "reload"}:
-            return pb2.ServiceResponse(success=False, message=f"Unknown action '{request.action}'",
-                                       error_code="INVALID_ACTION")
+            return pb2.ServiceResponse(
+                success=False,
+                message=f"Unknown action '{request.action}'",
+                error_code="INVALID_ACTION",
+            )
         with self._lock:
             service = self._services.get(request.service_id)
             if service is None:
-                return pb2.ServiceResponse(success=False, message=f"Service '{request.service_id}' not found",
-                                           error_code="NOT_FOUND")
+                return pb2.ServiceResponse(
+                    success=False,
+                    message=f"Service '{request.service_id}' not found",
+                    error_code="NOT_FOUND",
+                )
             service.status = "running" if action == "start" else "stopped"
             if action == "restart":
                 service.status = "running"
             self._record_log("INFO", f"Service {request.service_id} {action} requested")
         logger.info("gRPC: control %s -> %s", request.service_id, action)
-        return pb2.ServiceResponse(success=True, message=f"Service '{request.service_id}' {action} requested")
+        return pb2.ServiceResponse(
+            success=True, message=f"Service '{request.service_id}' {action} requested"
+        )
 
     def StreamMetrics(self, request, context) -> Iterator[pb2.ServiceMetrics]:
         while context.is_active():
@@ -155,14 +173,19 @@ class ServiceRegistryServicer(pb2_grpc.ServiceRegistryServicer):
 
     def GetLogs(self, request, context) -> pb2.LogResponse:
         with self._lock:
-            entries = [e for e in self._logs if (not request.level or e.level == request.level)
-                       and (request.since_timestamp == 0 or e.timestamp >= request.since_timestamp)]
+            entries = [
+                e
+                for e in self._logs
+                if (not request.level or e.level == request.level)
+                and (request.since_timestamp == 0 or e.timestamp >= request.since_timestamp)
+            ]
             if request.limit > 0:
-                entries = entries[-request.limit:]
+                entries = entries[-request.limit :]
         return pb2.LogResponse(entries=entries)
 
 
 # ── ServiceBroker ─────────────────────────────────────────────────────────────
+
 
 class ServiceBrokerServicer(pb2_grpc.ServiceBrokerServicer):
     """In-memory pub/sub broker + cross-service function execution."""
@@ -236,7 +259,8 @@ class ServiceBrokerServicer(pb2_grpc.ServiceBrokerServicer):
             args = json.loads(request.arguments) if request.arguments else {}
         except json.JSONDecodeError as exc:
             return pb2.FunctionResult(
-                call_id=call_id, success=False,
+                call_id=call_id,
+                success=False,
                 error_message=f"Invalid JSON arguments: {exc}",
                 execution_time_ms=int((time.time() - started) * 1000),
             )
@@ -247,13 +271,15 @@ class ServiceBrokerServicer(pb2_grpc.ServiceBrokerServicer):
         except Exception as exc:
             logger.error("gRPC: ExecuteFunction failed: %s", exc)
             return pb2.FunctionResult(
-                call_id=call_id, success=False,
+                call_id=call_id,
+                success=False,
                 error_message=str(exc),
                 execution_time_ms=int((time.time() - started) * 1000),
             )
         if result is None:
             return pb2.FunctionResult(
-                call_id=call_id, success=False,
+                call_id=call_id,
+                success=False,
                 error_message=f"Service '{request.target_service}' not found",
                 execution_time_ms=int((time.time() - started) * 1000),
             )
@@ -267,6 +293,7 @@ class ServiceBrokerServicer(pb2_grpc.ServiceBrokerServicer):
 
 
 # ── ServiceHeartbeat ──────────────────────────────────────────────────────────
+
 
 class ServiceHeartbeatServicer(pb2_grpc.ServiceHeartbeatServicer):
     """Ping and health-check endpoints."""
@@ -293,6 +320,7 @@ class ServiceHeartbeatServicer(pb2_grpc.ServiceHeartbeatServicer):
 
 
 # ── Server ────────────────────────────────────────────────────────────────────
+
 
 class GrpcServer:
     """gRPC server exposing the three services from ``proto/services.proto``."""
@@ -324,6 +352,7 @@ class GrpcServer:
 
 def main() -> None:
     import argparse
+
     parser = argparse.ArgumentParser(description="Aimran gRPC server")
     parser.add_argument("--port", type=int, default=50051, help="Listen port (default: 50051)")
     parser.add_argument("--workers", type=int, default=10, help="Thread pool size (default: 10)")

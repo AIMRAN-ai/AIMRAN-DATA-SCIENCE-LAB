@@ -20,13 +20,13 @@ import asyncio
 import logging
 import os
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 import psutil
 
+from src.models.registry import list_models
 from src.storage.model_registry_db import is_db_available as _db_available
 from src.storage.redis_client import RedisClient
-from src.models.registry import list_models
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +47,11 @@ class HealthManager:
         return {
             "status": "ok" if ok else "unavailable",
             "latency_ms": round(elapsed_ms, 2),
-            "detail": "Redis connection established" if ok else "Redis not reachable (in-memory fallback active)",
+            "detail": (
+                "Redis connection established"
+                if ok
+                else "Redis not reachable (in-memory fallback active)"
+            ),
         }
 
     def check_database(self) -> Dict[str, Any]:
@@ -58,7 +62,9 @@ class HealthManager:
         return {
             "status": "ok" if ok else "unavailable",
             "latency_ms": round(elapsed_ms, 2),
-            "detail": "PostgreSQL connected" if ok else "Database unavailable (in-memory fallback active)",
+            "detail": (
+                "PostgreSQL connected" if ok else "Database unavailable (in-memory fallback active)"
+            ),
         }
 
     def check_api(self) -> Dict[str, Any]:
@@ -66,6 +72,7 @@ class HealthManager:
         start = time.perf_counter()
         try:
             import requests as _req
+
             base = os.getenv("API_BASE", "http://localhost:8000")
             r = _req.get(f"{base}/health", timeout=5)
             elapsed_ms = (time.perf_counter() - start) * 1000
@@ -96,8 +103,8 @@ class HealthManager:
         try:
             usage = psutil.disk_usage("/")
             pct = usage.percent
-            free_gb = usage.free / (1024 ** 3)
-            total_gb = usage.total / (1024 ** 3)
+            free_gb = usage.free / (1024**3)
+            total_gb = usage.total / (1024**3)
             return {
                 "status": "ok" if pct < 90 else "warning",
                 "percent": round(pct, 1),

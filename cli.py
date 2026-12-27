@@ -14,7 +14,6 @@ from pathlib import Path
 import click
 from tabulate import tabulate
 
-from src.performance import PerformanceProfiler, PerformanceOptimizer
 from src.health_check import health_manager
 
 # Windows consoles default to cp1252 and crash on emoji output; force UTF-8.
@@ -31,20 +30,22 @@ PLATFORM_VERSION = "1.0.0"
 
 # ── helpers ──────────────────────────────────────────────────────────────────
 
+
 def _api_get(path: str, timeout: int = 8):
     import requests as _req
+
     return _req.get(f"{API_BASE}{path}", timeout=timeout)
 
 
 def _api_post(path: str, payload: dict, timeout: int = 60):
     import requests as _req
+
     return _req.post(f"{API_BASE}{path}", json=payload, timeout=timeout)
 
 
 def _connection_error(cmd_name: str):
     click.secho(
-        f"❌ Cannot reach API at {API_BASE}. "
-        "Start the server with:  python cli.py serve",
+        f"❌ Cannot reach API at {API_BASE}. " "Start the server with:  python cli.py serve",
         fg="red",
     )
 
@@ -52,6 +53,7 @@ def _connection_error(cmd_name: str):
 # ════════════════════════════════════════════════════════════════════════════
 #  CLI GROUP
 # ════════════════════════════════════════════════════════════════════════════
+
 
 @click.group()
 def cli():
@@ -61,10 +63,12 @@ def cli():
 
 # ── version ──────────────────────────────────────────────────────────────────
 
+
 @cli.command()
 def version():
     """Show platform version information."""
     import platform as _plat
+
     rows = [
         ["Platform", f"Aimran Data Science Lab v{PLATFORM_VERSION}"],
         ["Python", sys.version.split()[0]],
@@ -76,6 +80,7 @@ def version():
 
 
 # ── health ───────────────────────────────────────────────────────────────────
+
 
 @cli.command()
 @click.option("--quick", is_flag=True, help="Quick single-endpoint check only")
@@ -89,7 +94,7 @@ def health(quick):
                 click.secho("✅ API is healthy", fg="green")
             else:
                 click.secho(f"⚠️  API returned HTTP {r.status_code}", fg="yellow")
-        except Exception as exc:
+        except Exception:
             _connection_error("health")
         return
 
@@ -117,7 +122,9 @@ def health(quick):
         latency = c.get("latency_ms")
         detail_str = f"{detail}  ({latency}ms)" if latency is not None else detail
         svc_rows.append([label, detail_str, status_icon])
-    click.echo(tabulate(svc_rows, headers=["Service", "Detail", "Status"], tablefmt="rounded_outline"))
+    click.echo(
+        tabulate(svc_rows, headers=["Service", "Detail", "Status"], tablefmt="rounded_outline")
+    )
 
     click.secho("\n📦 Model Registry:", bold=True)
     mc = checks.get("model_registry", {})
@@ -130,10 +137,15 @@ def health(quick):
 
     overall = report["overall"]
     colour = "green" if overall == "healthy" else "yellow"
-    click.secho(f"\n{'✅' if overall == 'healthy' else '⚠️'} Overall: {overall.upper()}", fg=colour, bold=True)
+    click.secho(
+        f"\n{'✅' if overall == 'healthy' else '⚠️'} Overall: {overall.upper()}",
+        fg=colour,
+        bold=True,
+    )
 
 
 # ── status ───────────────────────────────────────────────────────────────────
+
 
 @cli.command()
 @click.option(
@@ -154,8 +166,8 @@ def status(fmt):
         else:
             sys_d = data.get("system", {})
             rows = [
-                ["CPU",       f"{sys_d.get('cpu_percent', 'N/A')}%"],
-                ["Memory",    f"{sys_d.get('memory_mb', 'N/A')} MB"],
+                ["CPU", f"{sys_d.get('cpu_percent', 'N/A')}%"],
+                ["Memory", f"{sys_d.get('memory_mb', 'N/A')} MB"],
                 ["Processes", sys_d.get("processes", "N/A")],
             ]
             click.echo(tabulate(rows, headers=["Metric", "Value"], tablefmt="rounded_outline"))
@@ -166,6 +178,7 @@ def status(fmt):
 
 
 # ── explore ──────────────────────────────────────────────────────────────────
+
 
 @cli.command()
 @click.option("--file", "filepath", required=True, help="Path to CSV/Parquet file")
@@ -188,10 +201,10 @@ def explore(filepath, rows):
         sys.exit(1)
 
     summary = [
-        ["Rows",    f"{len(df):,}"],
+        ["Rows", f"{len(df):,}"],
         ["Columns", len(df.columns)],
-        ["Memory",  f"{df.memory_usage(deep=True).sum() / 1024**2:.2f} MB"],
-        ["Dtypes",  ", ".join(df.dtypes.astype(str).unique())],
+        ["Memory", f"{df.memory_usage(deep=True).sum() / 1024**2:.2f} MB"],
+        ["Dtypes", ", ".join(df.dtypes.astype(str).unique())],
     ]
     click.echo(tabulate(summary, headers=["Metric", "Value"], tablefmt="rounded_outline"))
 
@@ -201,19 +214,26 @@ def explore(filepath, rows):
     # Column types
     click.secho("\n🗂️  Column types:", bold=True)
     type_rows = [(c, str(df[c].dtype), df[c].nunique()) for c in df.columns]
-    click.echo(tabulate(type_rows, headers=["Column", "Type", "Unique"], tablefmt="rounded_outline"))
+    click.echo(
+        tabulate(type_rows, headers=["Column", "Type", "Unique"], tablefmt="rounded_outline")
+    )
 
     # Missing values
     missing = df.isnull().sum()
     if missing.sum() > 0:
         click.secho("\n⚠️  Missing values:", fg="yellow", bold=True)
-        miss_rows = [(c, int(cnt), f"{cnt/len(df)*100:.1f}%") for c, cnt in missing[missing > 0].items()]
-        click.echo(tabulate(miss_rows, headers=["Column", "Count", "%"], tablefmt="rounded_outline"))
+        miss_rows = [
+            (c, int(cnt), f"{cnt/len(df)*100:.1f}%") for c, cnt in missing[missing > 0].items()
+        ]
+        click.echo(
+            tabulate(miss_rows, headers=["Column", "Count", "%"], tablefmt="rounded_outline")
+        )
     else:
         click.secho("\n✅ No missing values", fg="green")
 
     # Basic stats for numeric cols
     import numpy as np
+
     num_cols = df.select_dtypes(include=np.number).columns
     if len(num_cols):
         click.secho("\n📈 Numeric summary:", bold=True)
@@ -222,6 +242,7 @@ def explore(filepath, rows):
 
 # ── serve ────────────────────────────────────────────────────────────────────
 
+
 @cli.command()
 @click.option("--host", default="0.0.0.0", show_default=True, help="Bind host")
 @click.option("--port", default=8000, show_default=True, type=int, help="Bind port")
@@ -229,12 +250,20 @@ def explore(filepath, rows):
 @click.option("--reload", "hot_reload", is_flag=True, help="Enable hot reload (dev mode)")
 def serve(host, port, workers, hot_reload):
     """Start the FastAPI server with Uvicorn."""
-    click.secho(f"🚀 Starting API server on http://{host}:{port}  (workers={workers})\n", fg="cyan", bold=True)
+    click.secho(
+        f"🚀 Starting API server on http://{host}:{port}  (workers={workers})\n",
+        fg="cyan",
+        bold=True,
+    )
     cmd = [
-        "uvicorn", "src.api.main:app",
-        "--host", host,
-        "--port", str(port),
-        "--workers", str(workers),
+        "uvicorn",
+        "src.api.main:app",
+        "--host",
+        host,
+        "--port",
+        str(port),
+        "--workers",
+        str(workers),
     ]
     if hot_reload:
         cmd.append("--reload")
@@ -248,6 +277,7 @@ def serve(host, port, workers, hot_reload):
 
 
 # ── serve-grpc ────────────────────────────────────────────────────────────────
+
 
 @cli.command("serve-grpc")
 @click.option("--port", default=50051, show_default=True, type=int, help="gRPC listen port")
@@ -272,6 +302,7 @@ def serve_grpc(port, workers):
 
 # ── dashboard ────────────────────────────────────────────────────────────────
 
+
 @cli.command()
 def dashboard():
     """Launch the Streamlit dashboard."""
@@ -285,6 +316,7 @@ def dashboard():
 
 
 # ── test ─────────────────────────────────────────────────────────────────────
+
 
 @cli.command()
 @click.option("--test", "test_path", default=None, help="Specific test file or directory")
@@ -319,9 +351,15 @@ def test(test_path, verbose, coverage):
 
 # ── benchmark ────────────────────────────────────────────────────────────────
 
+
 @cli.command()
-@click.option("--duration", type=int, default=10, show_default=True,
-              help="Target benchmark duration (informational)")
+@click.option(
+    "--duration",
+    type=int,
+    default=10,
+    show_default=True,
+    help="Target benchmark duration (informational)",
+)
 def benchmark(duration):
     """Run CPU and memory performance benchmarks."""
     import numpy as np
@@ -337,8 +375,9 @@ def benchmark(duration):
         np.dot(np.random.randn(100, 100), np.random.randn(100, 100))
     cpu_time = time.perf_counter() - t0
     click.secho(f"  done ({cpu_time:.3f}s)", fg="green")
-    results.append(["CPU matmul ×{:,}".format(iters), f"{cpu_time:.3f}s",
-                    f"{iters / cpu_time:.0f} ops/s"])
+    results.append(
+        ["CPU matmul ×{:,}".format(iters), f"{cpu_time:.3f}s", f"{iters / cpu_time:.0f} ops/s"]
+    )
 
     # Memory
     click.echo("2️⃣  Memory — large array operations…", nl=False)
@@ -351,11 +390,13 @@ def benchmark(duration):
     del arr
 
     click.secho("\n📊 Benchmark Results:", bold=True)
-    click.echo(tabulate(results, headers=["Test", "Time", "Throughput"],
-                        tablefmt="rounded_outline"))
+    click.echo(
+        tabulate(results, headers=["Test", "Time", "Throughput"], tablefmt="rounded_outline")
+    )
 
 
 # ── setup ────────────────────────────────────────────────────────────────────
+
 
 @cli.command()
 def setup():
@@ -363,11 +404,11 @@ def setup():
     click.secho("🔧 Setting up Aimran Data Science Lab…\n", fg="cyan", bold=True)
 
     steps = [
-        ("data/raw",         lambda: Path("data/raw").mkdir(parents=True, exist_ok=True)),
-        ("data/processed",   lambda: Path("data/processed").mkdir(parents=True, exist_ok=True)),
-        ("models",           lambda: Path("models").mkdir(parents=True, exist_ok=True)),
-        ("logs",             lambda: Path("logs").mkdir(parents=True, exist_ok=True)),
-        ("notebooks",        lambda: Path("notebooks").mkdir(parents=True, exist_ok=True)),
+        ("data/raw", lambda: Path("data/raw").mkdir(parents=True, exist_ok=True)),
+        ("data/processed", lambda: Path("data/processed").mkdir(parents=True, exist_ok=True)),
+        ("models", lambda: Path("models").mkdir(parents=True, exist_ok=True)),
+        ("logs", lambda: Path("logs").mkdir(parents=True, exist_ok=True)),
+        ("notebooks", lambda: Path("notebooks").mkdir(parents=True, exist_ok=True)),
     ]
 
     for label, fn in steps:
@@ -401,8 +442,11 @@ def setup():
 
 # ── logs ─────────────────────────────────────────────────────────────────────
 
+
 @cli.command()
-@click.option("--tail", type=int, default=20, show_default=True, help="Number of last lines to show")
+@click.option(
+    "--tail", type=int, default=20, show_default=True, help="Number of last lines to show"
+)
 @click.option("--follow", "-f", is_flag=True, help="Follow log file in real time")
 def logs(tail, follow):
     """View application logs."""
@@ -452,11 +496,16 @@ def _coloured_log_line(line: str):
 
 # ── automl ───────────────────────────────────────────────────────────────────
 
+
 @cli.command()
 @click.option("--file", "filepath", required=True, help="Path to training CSV")
 @click.option("--target", required=True, help="Target column name")
-@click.option("--task", type=click.Choice(["classification", "regression"]),
-              default="classification", show_default=True)
+@click.option(
+    "--task",
+    type=click.Choice(["classification", "regression"]),
+    default="classification",
+    show_default=True,
+)
 @click.option("--budget", type=int, default=60, show_default=True, help="Time budget (seconds)")
 @click.option("--trials", type=int, default=20, show_default=True, help="Max trials")
 def automl(filepath, target, task, budget, trials):
@@ -548,8 +597,11 @@ def automl(filepath, target, task, budget, trials):
 
     best = data.get("best_model", {})
     if best:
-        click.secho(f"\n🥇 Best Model: {best.get('name', '—')}  (score={best.get('score', '—')})",
-                    fg="green", bold=True)
+        click.secho(
+            f"\n🥇 Best Model: {best.get('name', '—')}  (score={best.get('score', '—')})",
+            fg="green",
+            bold=True,
+        )
         click.echo(json.dumps(best.get("params", {}), indent=2))
     else:
         click.secho("\nℹ️  No best-model summary in the response.", fg="yellow")
@@ -557,18 +609,30 @@ def automl(filepath, target, task, budget, trials):
 
 # ── train ────────────────────────────────────────────────────────────────────
 
+
 @cli.command()
 @click.option("--file", "filepath", required=True, help="Path to training CSV")
-@click.option("--model", "model_type", required=True,
-              type=click.Choice(["random_forest", "gradient_boosting", "neural_network", "logistic_regression"]),
-              help="Model type")
+@click.option(
+    "--model",
+    "model_type",
+    required=True,
+    type=click.Choice(
+        ["random_forest", "gradient_boosting", "neural_network", "logistic_regression"]
+    ),
+    help="Model type",
+)
 @click.option("--model-id", default=None, help="Custom model ID (auto-generated if omitted)")
-@click.option("--task", type=click.Choice(["classification", "regression"]),
-              default="classification", show_default=True)
+@click.option(
+    "--task",
+    type=click.Choice(["classification", "regression"]),
+    default="classification",
+    show_default=True,
+)
 def train(filepath, model_type, model_id, task):
     """Quickly train a model via the REST API."""
-    import pandas as pd
     from datetime import datetime
+
+    import pandas as pd
 
     path = Path(filepath)
     if not path.exists():
@@ -605,7 +669,9 @@ def train(filepath, model_type, model_id, task):
 
     if r.status_code == 200:
         data = r.json()
-        click.secho(f"\n✅ Model trained!  ID: {data.get('model_id', model_id)}", fg="green", bold=True)
+        click.secho(
+            f"\n✅ Model trained!  ID: {data.get('model_id', model_id)}", fg="green", bold=True
+        )
         metrics = data.get("metrics", {})
         if metrics:
             rows = [(k, v) for k, v in metrics.items()]
@@ -617,10 +683,12 @@ def train(filepath, model_type, model_id, task):
 
 # ── predict ──────────────────────────────────────────────────────────────────
 
+
 @cli.command()
 @click.option("--model-id", required=True, help="Model ID to use for prediction")
-@click.option("--features", required=True,
-              help='Comma-separated feature values, e.g. "1.0,2.5,0.3"')
+@click.option(
+    "--features", required=True, help='Comma-separated feature values, e.g. "1.0,2.5,0.3"'
+)
 def predict(model_id, features):
     """Run a quick prediction via the REST API."""
     click.secho(f"\n🔮 Predicting with model: {model_id}", fg="cyan", bold=True)
@@ -652,6 +720,7 @@ def predict(model_id, features):
 
 
 # ── drift ────────────────────────────────────────────────────────────────────
+
 
 @cli.command()
 @click.option("--reference", "ref_path", required=True, help="Path to reference CSV")
@@ -699,16 +768,22 @@ def drift(ref_path, cur_path):
     features = data.get("features", {})
     if features:
         rows = []
-        for feat, info in sorted(features.items(), key=lambda x: x[1].get("score", 0), reverse=True):
+        for feat, info in sorted(
+            features.items(), key=lambda x: x[1].get("score", 0), reverse=True
+        ):
             score = info.get("score", 0)
             drifted = info.get("drifted", score > 0.5)
             flag = "🔴 YES" if drifted else "🟢 NO"
             rows.append([feat, f"{score:.4f}", flag])
-        click.echo(tabulate(rows, headers=["Feature", "Drift Score", "Drifted"],
-                            tablefmt="rounded_outline"))
+        click.echo(
+            tabulate(
+                rows, headers=["Feature", "Drift Score", "Drifted"], tablefmt="rounded_outline"
+            )
+        )
 
 
 # ── admin create-user ────────────────────────────────────────────────────────
+
 
 @cli.group()
 def admin():
@@ -719,9 +794,13 @@ def admin():
 @admin.command("create-user")
 @click.option("--username", required=True, help="Username")
 @click.option("--email", required=True, help="Email address")
-@click.option("--role", default="analyst", show_default=True,
-              type=click.Choice(["admin", "analyst", "viewer"]),
-              help="User role")
+@click.option(
+    "--role",
+    default="analyst",
+    show_default=True,
+    type=click.Choice(["admin", "analyst", "viewer"]),
+    help="User role",
+)
 def create_user(username, email, role):
     """Create a new platform user and print the generated API key."""
     click.secho(f"\n👤 Creating user: {username} ({role})", fg="cyan", bold=True)
@@ -740,9 +819,9 @@ def create_user(username, email, role):
         click.secho("\n✅ User created successfully!", fg="green", bold=True)
         rows = [
             ["Username", data.get("username", username)],
-            ["Email",    data.get("email", email)],
-            ["Role",     data.get("role", role)],
-            ["User ID",  data.get("user_id", "—")],
+            ["Email", data.get("email", email)],
+            ["Role", data.get("role", role)],
+            ["User ID", data.get("user_id", "—")],
         ]
         click.echo(tabulate(rows, tablefmt="rounded_outline"))
         click.secho(f"\n🔑 API Key: {api_key}", fg="yellow", bold=True)
@@ -766,6 +845,7 @@ def _load_aimran_config():
     """Load AimranConfig, printing a friendly error if aimran.toml is missing."""
     try:
         from src.aimran_config import load_config
+
         return load_config()
     except Exception as exc:
         click.secho(f"\u274c Failed to load aimran.toml: {exc}", fg="red")
@@ -776,7 +856,9 @@ def _load_aimran_config():
 def _print_lab_banner(cfg) -> None:
     """Print the canonical v3.1 startup banner."""
     mode_colour = _MODE_COLOURS.get(cfg.mode, "white")
-    click.secho(f"\n  \U0001f52c Aimran Data Science Lab v{cfg.platform.version}", fg="cyan", bold=True)
+    click.secho(
+        f"\n  \U0001f52c Aimran Data Science Lab v{cfg.platform.version}", fg="cyan", bold=True
+    )
     click.secho("  " + "─" * 43, fg="white")
     click.secho("  Mode:      ", nl=False)
     click.secho(f"{cfg.mode}", fg=mode_colour, bold=True)
@@ -789,6 +871,7 @@ def _print_lab_banner(cfg) -> None:
 
 
 # ── lab ────────────────────────────────────────────────────────────────────────
+
 
 @cli.command()
 @click.option(
@@ -806,7 +889,9 @@ def _print_lab_banner(cfg) -> None:
 )
 @click.option("--host", default=None, help="Override server.host from aimran.toml.")
 @click.option("--port", default=None, type=int, help="Override server.port from aimran.toml.")
-@click.option("--no-reload", "no_reload", is_flag=True, help="Disable hot-reload regardless of profile.")
+@click.option(
+    "--no-reload", "no_reload", is_flag=True, help="Disable hot-reload regardless of profile."
+)
 def lab(profile, platform_mode, host, port, no_reload):
     """
     Boot the full Aimran Data Science Lab (v3.0 one-command start).
@@ -847,6 +932,7 @@ def lab(profile, platform_mode, host, port, no_reload):
     click.echo("  Initialising storage...", nl=False)
     try:
         from src.db.sqlite_schema import init_sqlite
+
         init_sqlite(cfg.storage.sqlite_path, wal=cfg.storage.sqlite_wal)
         click.secho("  \u2713 SQLite ready", fg="green")
     except Exception as exc:
@@ -871,6 +957,7 @@ def lab(profile, platform_mode, host, port, no_reload):
     click.echo("  Loading repositories...", nl=False)
     try:
         from src.repositories.factory import create_repositories
+
         repos = create_repositories(cfg)
         model_count = repos.models.count()
         exp_count = repos.experiments.count()
@@ -893,11 +980,16 @@ def lab(profile, platform_mode, host, port, no_reload):
 
     # ── Step 4: launch uvicorn ─────────────────────────────────────────────
     cmd = [
-        "uvicorn", "src.api.main:app",
-        "--host", cfg.server.host,
-        "--port", str(cfg.server.port),
-        "--workers", str(cfg.server.workers),
-        "--log-level", cfg.observability.log_level.lower(),
+        "uvicorn",
+        "src.api.main:app",
+        "--host",
+        cfg.server.host,
+        "--port",
+        str(cfg.server.port),
+        "--workers",
+        str(cfg.server.workers),
+        "--log-level",
+        cfg.observability.log_level.lower(),
     ]
     if cfg.server.reload:
         cmd.append("--reload")
@@ -912,15 +1004,28 @@ def lab(profile, platform_mode, host, port, no_reload):
 
 # ── config ────────────────────────────────────────────────────────────────────
 
+
 @cli.command("config")
-@click.option("--set-profile", "set_profile",
-              type=click.Choice(["solo", "dev", "production"]),
-              default=None, help="Request a persistent mode using the legacy profile alias.")
-@click.option("--set-mode", "set_mode",
-              type=click.Choice(["solo", "offline_online", "production"]),
-              default=None, help="Request a persistent canonical platform mode.")
-@click.option("--init", "do_init", is_flag=True,
-              help="Print the default aimran.toml content (for bootstrapping).")
+@click.option(
+    "--set-profile",
+    "set_profile",
+    type=click.Choice(["solo", "dev", "production"]),
+    default=None,
+    help="Request a persistent mode using the legacy profile alias.",
+)
+@click.option(
+    "--set-mode",
+    "set_mode",
+    type=click.Choice(["solo", "offline_online", "production"]),
+    default=None,
+    help="Request a persistent canonical platform mode.",
+)
+@click.option(
+    "--init",
+    "do_init",
+    is_flag=True,
+    help="Print the default aimran.toml content (for bootstrapping).",
+)
 def config_cmd(set_profile, set_mode, do_init):
     """
     Show or modify aimran.toml configuration.
@@ -935,8 +1040,11 @@ def config_cmd(set_profile, set_mode, do_init):
 
     if do_init:
         click.secho("\n\U0001f4cb Default aimran.toml content:", fg="cyan", bold=True)
-        click.echo("\n  (This file already exists at: aimran.toml)\n" if toml_path.exists()
-                   else "\n  Paste this into aimran.toml at your project root:\n")
+        click.echo(
+            "\n  (This file already exists at: aimran.toml)\n"
+            if toml_path.exists()
+            else "\n  Paste this into aimran.toml at your project root:\n"
+        )
         if toml_path.exists():
             click.echo(toml_path.read_text(encoding="utf-8"))
         return
@@ -956,7 +1064,7 @@ def config_cmd(set_profile, set_mode, do_init):
             bold=True,
         )
         click.secho(
-            f"  Apply with: python cli.py mode status  |  restart with: python cli.py lab",
+            "  Apply with: python cli.py mode status  |  restart with: python cli.py lab",
             fg="yellow",
         )
         return
@@ -969,40 +1077,58 @@ def config_cmd(set_profile, set_mode, do_init):
     click.secho("─" * 44, fg="white")
 
     sections = [
-        ("Platform", [
-            ("Name",    cfg.platform.name),
-            ("Version", cfg.platform.version),
-            ("Mode",    cfg.mode),
-            ("Profile", cfg.profile),
-        ]),
-        ("Server", [
-            ("Host",    cfg.server.host),
-            ("Port",    str(cfg.server.port)),
-            ("Workers", str(cfg.server.workers)),
-            ("Reload",  str(cfg.server.reload)),
-        ]),
-        ("Storage", [
-            ("Primary",     cfg.storage.primary),
-            ("SQLite path", cfg.storage.sqlite_path),
-            ("SQLite WAL",  str(cfg.storage.sqlite_wal)),
-            ("Redis",       "enabled" if cfg.storage.redis.enabled else "disabled"),
-            ("PostgreSQL",  "enabled" if cfg.storage.postgres.enabled else "disabled"),
-            ("Cloud sync",  "enabled" if cfg.storage.cloud_sync.enabled else "disabled"),
-        ]),
-        ("Security", [
-            ("Auth required", str(cfg.security.require_auth)),
-        ]),
-        ("AI Agent", [
-            ("Enabled",    str(cfg.ai_agent.enabled)),
-            ("Provider",   cfg.ai_agent.default_provider),
-            ("Model",      cfg.ai_agent.default_model),
-            ("MCP port",   str(cfg.ai_agent.mcp_server_port)),
-        ]),
-        ("Observability", [
-            ("Metrics",    cfg.observability.metrics_backend),
-            ("Log format", cfg.observability.log_format),
-            ("Log level",  cfg.observability.log_level),
-        ]),
+        (
+            "Platform",
+            [
+                ("Name", cfg.platform.name),
+                ("Version", cfg.platform.version),
+                ("Mode", cfg.mode),
+                ("Profile", cfg.profile),
+            ],
+        ),
+        (
+            "Server",
+            [
+                ("Host", cfg.server.host),
+                ("Port", str(cfg.server.port)),
+                ("Workers", str(cfg.server.workers)),
+                ("Reload", str(cfg.server.reload)),
+            ],
+        ),
+        (
+            "Storage",
+            [
+                ("Primary", cfg.storage.primary),
+                ("SQLite path", cfg.storage.sqlite_path),
+                ("SQLite WAL", str(cfg.storage.sqlite_wal)),
+                ("Redis", "enabled" if cfg.storage.redis.enabled else "disabled"),
+                ("PostgreSQL", "enabled" if cfg.storage.postgres.enabled else "disabled"),
+                ("Cloud sync", "enabled" if cfg.storage.cloud_sync.enabled else "disabled"),
+            ],
+        ),
+        (
+            "Security",
+            [
+                ("Auth required", str(cfg.security.require_auth)),
+            ],
+        ),
+        (
+            "AI Agent",
+            [
+                ("Enabled", str(cfg.ai_agent.enabled)),
+                ("Provider", cfg.ai_agent.default_provider),
+                ("Model", cfg.ai_agent.default_model),
+                ("MCP port", str(cfg.ai_agent.mcp_server_port)),
+            ],
+        ),
+        (
+            "Observability",
+            [
+                ("Metrics", cfg.observability.metrics_backend),
+                ("Log format", cfg.observability.log_format),
+                ("Log level", cfg.observability.log_level),
+            ],
+        ),
     ]
 
     for section_name, rows in sections:
@@ -1020,6 +1146,7 @@ def config_cmd(set_profile, set_mode, do_init):
 
 
 # ── mode (v3.1 control plane) ────────────────────────────────────────────────
+
 
 @cli.group("mode")
 def mode_group():
@@ -1043,11 +1170,17 @@ def mode_list():
             ]
         )
     click.secho("\n⚙ Platform Modes", fg="cyan", bold=True)
-    click.echo(tabulate(rows, headers=["ID", "Display name", "Network", "Defaults"], tablefmt="rounded_outline"))
+    click.echo(
+        tabulate(
+            rows, headers=["ID", "Display name", "Network", "Defaults"], tablefmt="rounded_outline"
+        )
+    )
 
 
 @mode_group.command("plan")
-@click.argument("mode_id", required=False, type=click.Choice(["solo", "offline_online", "production"]))
+@click.argument(
+    "mode_id", required=False, type=click.Choice(["solo", "offline_online", "production"])
+)
 @click.option("--json", "as_json", is_flag=True, help="Print the plan as JSON.")
 def mode_plan(mode_id, as_json):
     """Show the effective plan for the current or requested mode."""
@@ -1077,16 +1210,23 @@ def mode_plan(mode_id, as_json):
     click.echo(tabulate(rows, tablefmt="rounded_outline"))
     if preflight.issues:
         click.secho("\nPreflight issues", fg="yellow", bold=True)
-        click.echo(tabulate(
-            [[issue.code, issue.severity, issue.component, issue.message] for issue in preflight.issues],
-            headers=["Code", "Severity", "Component", "Message"],
-            tablefmt="rounded_outline",
-        ))
+        click.echo(
+            tabulate(
+                [
+                    [issue.code, issue.severity, issue.component, issue.message]
+                    for issue in preflight.issues
+                ],
+                headers=["Code", "Severity", "Component", "Message"],
+                tablefmt="rounded_outline",
+            )
+        )
 
 
 @mode_group.command("apply")
 @click.argument("mode_id", type=click.Choice(["solo", "offline_online", "production"]))
-@click.option("--activate", is_flag=True, help="Commit immediately after validation (supervised startup).")
+@click.option(
+    "--activate", is_flag=True, help="Commit immediately after validation (supervised startup)."
+)
 def mode_apply(mode_id, activate):
     """Persist a desired mode as one restart-safe transaction."""
     cfg = _load_aimran_config()
@@ -1155,6 +1295,7 @@ def mode_rollback():
 
 # ── package (v3.1 managed package control plane) ──────────────────────────────
 
+
 @cli.group("package")
 def package_group():
     """Plan and manage exact, cached package artifacts."""
@@ -1201,11 +1342,19 @@ def package_list(status):
         [record.manager, record.name, record.version, record.status, ", ".join(record.owners)]
         for record in records
     ]
-    click.echo(tabulate(rows, headers=["Manager", "Name", "Version", "State", "Owners"], tablefmt="rounded_outline"))
+    click.echo(
+        tabulate(
+            rows,
+            headers=["Manager", "Name", "Version", "State", "Owners"],
+            tablefmt="rounded_outline",
+        )
+    )
 
 
 @package_group.command("cache")
-@click.argument("manager", type=click.Choice(["python", "rust", "r", "system", "container", "model"]))
+@click.argument(
+    "manager", type=click.Choice(["python", "rust", "r", "system", "container", "model"])
+)
 @click.argument("name")
 @click.argument("version")
 @click.argument("artifact", type=click.Path(exists=True, dir_okay=False, path_type=Path))
@@ -1214,7 +1363,9 @@ def package_list(status):
 def package_cache(manager, name, version, artifact, owner, sha256):
     """Cache and hash-verify a local artifact without executing it."""
     requirement = _package_requirements([f"{manager}:{name}:{version}"], owner)[0]
-    record = _package_manager().cache_artifact(requirement, artifact, expected_sha256=sha256 or None)
+    record = _package_manager().cache_artifact(
+        requirement, artifact, expected_sha256=sha256 or None
+    )
     click.secho(f"✓ Cached {record.manager}:{record.name}@{record.version}", fg="green", bold=True)
     click.echo(f"  SHA-256: {record.sha256}")
 
@@ -1229,13 +1380,30 @@ def package_plan(specs, owner, as_json):
     if as_json:
         click.echo(json.dumps(plan.as_dict(), indent=2))
         return
-    click.echo(tabulate([
-        ["Can apply", plan.can_apply],
-        ["Install", ", ".join(f"{item.manager}:{item.name}@{item.version}" for item in plan.install) or "—"],
-        ["Retain", ", ".join(f"{item.manager}:{item.name}@{item.version}" for item in plan.retain) or "—"],
-        ["Missing", ", ".join(f"{item.manager}:{item.name}@{item.version}" for item in plan.missing) or "—"],
-        ["Conflicts", "; ".join(plan.conflicts) or "—"],
-    ], tablefmt="rounded_outline"))
+    click.echo(
+        tabulate(
+            [
+                ["Can apply", plan.can_apply],
+                [
+                    "Install",
+                    ", ".join(f"{item.manager}:{item.name}@{item.version}" for item in plan.install)
+                    or "—",
+                ],
+                [
+                    "Retain",
+                    ", ".join(f"{item.manager}:{item.name}@{item.version}" for item in plan.retain)
+                    or "—",
+                ],
+                [
+                    "Missing",
+                    ", ".join(f"{item.manager}:{item.name}@{item.version}" for item in plan.missing)
+                    or "—",
+                ],
+                ["Conflicts", "; ".join(plan.conflicts) or "—"],
+            ],
+            tablefmt="rounded_outline",
+        )
+    )
 
 
 @package_group.command("apply")
@@ -1252,7 +1420,9 @@ def package_apply(specs, owner):
 
 
 @package_group.command("release")
-@click.argument("manager", type=click.Choice(["python", "rust", "r", "system", "container", "model"]))
+@click.argument(
+    "manager", type=click.Choice(["python", "rust", "r", "system", "container", "model"])
+)
 @click.argument("name")
 @click.argument("version")
 @click.option("--owner", required=True, help="Owner to release; other owners remain intact.")
@@ -1261,18 +1431,36 @@ def package_release(manager, name, version, owner):
     record = _package_manager().release(manager, name, version, owner=owner)
     if record is None:
         raise click.ClickException("Package record not found")
-    click.echo(f"✓ {record.manager}:{record.name}@{record.version} is {record.status}; owners: {', '.join(record.owners) or 'none'}")
+    click.echo(
+        f"✓ {record.manager}:{record.name}@{record.version} is "
+        f"{record.status}; owners: {', '.join(record.owners) or 'none'}"
+    )
 
 
 @package_group.command("runtimes")
 def package_runtimes():
     """Detect supported runtimes without installing anything."""
     runtimes = _package_manager().detect_runtimes()
-    rows = [[item.manager, item.executable, "available" if item.available else "missing", item.version or item.detail] for item in runtimes]
-    click.echo(tabulate(rows, headers=["Runtime", "Executable", "State", "Version/detail"], tablefmt="rounded_outline"))
+    rows = [
+        [
+            item.manager,
+            item.executable,
+            "available" if item.available else "missing",
+            item.version or item.detail,
+        ]
+        for item in runtimes
+    ]
+    click.echo(
+        tabulate(
+            rows,
+            headers=["Runtime", "Executable", "State", "Version/detail"],
+            tablefmt="rounded_outline",
+        )
+    )
 
 
 # ── sync ──────────────────────────────────────────────────────────────────────
+
 
 @cli.group()
 def sync():
@@ -1290,6 +1478,7 @@ def sync_status():
     cfg = _load_aimran_config()
     try:
         from src.db.sqlite_schema import get_connection
+
         conn = get_connection(cfg.storage.sqlite_path)
         rows = conn.execute(
             "SELECT entity_type, entity_id, operation, created_at "
@@ -1309,9 +1498,11 @@ def sync_status():
         [r["entity_type"], r["entity_id"][:12] + "...", r["operation"], r["created_at"]]
         for r in rows
     ]
-    click.echo(tabulate(table_rows,
-                        headers=["Type", "Entity ID", "Op", "Queued at"],
-                        tablefmt="rounded_outline"))
+    click.echo(
+        tabulate(
+            table_rows, headers=["Type", "Entity ID", "Op", "Queued at"], tablefmt="rounded_outline"
+        )
+    )
 
 
 @sync.command("push")
@@ -1326,7 +1517,6 @@ def sync_push(dry_run):
     cfg = _load_aimran_config()
 
     from src.sync.engine import SyncEngine
-    import time
 
     engine = SyncEngine(cfg)
     stat = engine.status()
@@ -1342,7 +1532,8 @@ def sync_push(dry_run):
             fg="yellow",
         )
         click.secho(
-            f"  \u2139\ufe0f  {stat['pending_count']} entr{'y' if stat['pending_count'] == 1 else 'ies'} "
+            f"  \u2139\ufe0f  {stat['pending_count']} "
+            f"entr{'y' if stat['pending_count'] == 1 else 'ies'} "
             "queued and will push automatically when remote is configured.",
             fg="cyan",
         )
@@ -1358,7 +1549,8 @@ def sync_push(dry_run):
 
     click.secho(
         f"  {'[DRY RUN] ' if dry_run else ''}"
-        f"Pushing {stat['pending_count']} pending entr{'y' if stat['pending_count'] == 1 else 'ies'}...",
+        f"Pushing {stat['pending_count']} pending "
+        f"entr{'y' if stat['pending_count'] == 1 else 'ies'}...",
         fg="cyan",
     )
 
@@ -1369,7 +1561,11 @@ def sync_push(dry_run):
     if result.conflict_records:
         click.secho(f"\n  \u26a0\ufe0f  {result.conflicts} conflict(s) detected:", fg="yellow")
         for cr in result.conflict_records:
-            click.secho(f"     {cr.entity_type}/{cr.entity_id[:12]}... (local v{cr.local_version} vs remote v{cr.remote_version})", fg="yellow")
+            click.secho(
+                f"     {cr.entity_type}/{cr.entity_id[:12]}... (local "
+                f"v{cr.local_version} vs remote v{cr.remote_version})",
+                fg="yellow",
+            )
 
     if result.error_messages:
         click.secho("\n  Errors:", fg="red")
@@ -1407,6 +1603,7 @@ def sync_pull():
 
 # ── marketplace ───────────────────────────────────────────────────────────────
 
+
 @cli.group("marketplace")
 def marketplace_group():
     """Search and configure federated marketplace sources."""
@@ -1427,8 +1624,23 @@ def _marketplace_service():
 def marketplace_sources():
     """List available catalog sources and their enabled state."""
     sources = _marketplace_service().sources()
-    rows = [[source.id, source.name, "enabled" if source.enabled else "disabled", source.kind, source.last_error or ""] for source in sources]
-    click.echo(tabulate(rows, headers=["ID", "Source", "State", "Adapter", "Last error"], tablefmt="rounded_outline"))
+    rows = [
+        [
+            source.id,
+            source.name,
+            "enabled" if source.enabled else "disabled",
+            source.kind,
+            source.last_error or "",
+        ]
+        for source in sources
+    ]
+    click.echo(
+        tabulate(
+            rows,
+            headers=["ID", "Source", "State", "Adapter", "Last error"],
+            tablefmt="rounded_outline",
+        )
+    )
 
 
 @marketplace_group.command("enable")
@@ -1449,22 +1661,49 @@ def marketplace_disable(source_id):
 
 @marketplace_group.command("search")
 @click.argument("query", required=False, default="")
-@click.option("--source", "source_ids", multiple=True, help="Limit search to one or more source IDs.")
+@click.option(
+    "--source", "source_ids", multiple=True, help="Limit search to one or more source IDs."
+)
 @click.option("--refresh", is_flag=True, help="Refresh selected online sources before searching.")
 @click.option("--limit", default=20, type=click.IntRange(1, 200), show_default=True)
 def marketplace_search(query, source_ids, refresh, limit):
     """Search the federated catalog; without --refresh this is offline-only."""
-    result = _marketplace_service().search(query, source_ids=source_ids, refresh=refresh, limit=limit)
-    rows = [[item["name"], item["version"], item["source_id"], item["item_kind"], "installable" if item["installable"] else "metadata"] for item in result["results"]]
+    result = _marketplace_service().search(
+        query, source_ids=source_ids, refresh=refresh, limit=limit
+    )
+    rows = [
+        [
+            item["name"],
+            item["version"],
+            item["source_id"],
+            item["item_kind"],
+            "installable" if item["installable"] else "metadata",
+        ]
+        for item in result["results"]
+    ]
     if rows:
-        click.echo(tabulate(rows, headers=["Name", "Version", "Source", "Type", "Use"], tablefmt="rounded_outline"))
+        click.echo(
+            tabulate(
+                rows,
+                headers=["Name", "Version", "Source", "Type", "Use"],
+                tablefmt="rounded_outline",
+            )
+        )
     else:
-        click.secho("No cached results. Use --refresh with a query to contact selected sources.", fg="yellow")
+        click.secho(
+            "No cached results. Use --refresh with a query to contact selected sources.",
+            fg="yellow",
+        )
     if result["errors"]:
-        click.secho("Source errors: " + "; ".join(f"{key}: {value}" for key, value in result["errors"].items()), fg="yellow")
+        click.secho(
+            "Source errors: "
+            + "; ".join(f"{key}: {value}" for key, value in result["errors"].items()),
+            fg="yellow",
+        )
 
 
 # ── plugin ──────────────────────────────────────────────────────────────────
+
 
 @cli.group("extension")
 def extension_group():
@@ -1502,7 +1741,13 @@ def extension_catalog():
         ]
         for entry in entries
     ]
-    click.echo(tabulate(rows, headers=["ID", "Version", "Name", "Source", "Trust", "Modes"], tablefmt="rounded_outline"))
+    click.echo(
+        tabulate(
+            rows,
+            headers=["ID", "Version", "Name", "Source", "Trust", "Modes"],
+            tablefmt="rounded_outline",
+        )
+    )
 
 
 @extension_group.command("list")
@@ -1523,7 +1768,13 @@ def extension_list():
         ]
         for state in states
     ]
-    click.echo(tabulate(rows, headers=["ID", "Version", "Installed", "Desired", "Active", "Trust"], tablefmt="rounded_outline"))
+    click.echo(
+        tabulate(
+            rows,
+            headers=["ID", "Version", "Installed", "Desired", "Active", "Trust"],
+            tablefmt="rounded_outline",
+        )
+    )
 
 
 @extension_group.command("install")
@@ -1535,7 +1786,9 @@ def extension_install(source_path):
     except Exception as exc:
         click.secho(f"✗ Extension install failed: {exc}", fg="red")
         raise SystemExit(1)
-    click.secho(f"✓ Installed {result.extension.id} {result.extension.version}.", fg="green", bold=True)
+    click.secho(
+        f"✓ Installed {result.extension.id} {result.extension.version}.", fg="green", bold=True
+    )
     click.echo(f"  Trust:   {result.extension.trust}")
     click.echo(f"  Status:  {result.effective_status}")
     click.echo(f"  Apply:   python cli.py extension enable {result.extension.id}")
@@ -1576,7 +1829,9 @@ def extension_apply(extension_id):
     if not results:
         click.secho("No installed extension changes to apply.", fg="yellow")
         return
-    rows = [[item.extension.id, item.effective_status, item.extension.error or ""] for item in results]
+    rows = [
+        [item.extension.id, item.effective_status, item.extension.error or ""] for item in results
+    ]
     click.echo(tabulate(rows, headers=["ID", "Status", "Diagnostics"], tablefmt="rounded_outline"))
     if any(item.effective_status == "error" for item in results):
         raise SystemExit(1)
@@ -1612,7 +1867,12 @@ def extension_uninstall(extension_id):
     except Exception as exc:
         click.secho(f"✗ Extension uninstall failed: {exc}", fg="red")
         raise SystemExit(1)
-    click.secho(f"✓ {extension_id} uninstalled; data retained at {result.extension.data_path}.", fg="green", bold=True)
+    click.secho(
+        f"✓ {extension_id} uninstalled; data retained at {result.extension.data_path}.",
+        fg="green",
+        bold=True,
+    )
+
 
 PLUGIN_DIR = Path("plugins")
 
@@ -1661,7 +1921,8 @@ def plugin_list():
 
     if not plugins:
         click.secho(
-            "\u26a0\ufe0f  No plugins found.  Create plugins/ directory with *.plugin.toml manifests.",
+            "\u26a0\ufe0f  No plugins found.  Create plugins/ "
+            "directory with *.plugin.toml manifests.",
             fg="yellow",
         )
         return
@@ -1670,19 +1931,25 @@ def plugin_list():
     for p in plugins:
         enabled = p.get("_enabled", False)
         icon = "\u2705" if enabled else "\u25ab\ufe0f "
-        rows.append([
-            icon,
-            p.get("id", p.get("name", "?")),
-            p.get("name", ""),
-            p.get("version", ""),
-            p.get("category", ""),
-            p.get("description", "")[:55],
-        ])
+        rows.append(
+            [
+                icon,
+                p.get("id", p.get("name", "?")),
+                p.get("name", ""),
+                p.get("version", ""),
+                p.get("category", ""),
+                p.get("description", "")[:55],
+            ]
+        )
 
     click.secho("\n\U0001f9e9 Available Plugins", fg="cyan", bold=True)
-    click.echo(tabulate(rows,
-                        headers=["  ", "ID", "Name", "Ver", "Category", "Description"],
-                        tablefmt="rounded_outline"))
+    click.echo(
+        tabulate(
+            rows,
+            headers=["  ", "ID", "Name", "Ver", "Category", "Description"],
+            tablefmt="rounded_outline",
+        )
+    )
 
 
 @plugin.command("enable")
@@ -1692,7 +1959,9 @@ def plugin_enable(plugin_id):
     plugins = _discover_plugins()
     match = next((p for p in plugins if p.get("id") == plugin_id), None)
     if match is None:
-        click.secho(f"\u274c Plugin '{plugin_id}' not found. Run `python cli.py plugin list`.", fg="red")
+        click.secho(
+            f"\u274c Plugin '{plugin_id}' not found. Run `python cli.py plugin list`.", fg="red"
+        )
         raise SystemExit(1)
     marker = Path(match["_path"].replace(".plugin.toml", ".enabled"))
     marker.touch()
@@ -1730,12 +1999,12 @@ def plugin_info(plugin_id):
     enabled = match.get("_enabled", False)
     click.secho(f"\n\U0001f9e9 Plugin: {match.get('name', plugin_id)}", fg="cyan", bold=True)
     rows = [
-        ["ID",          match.get("id", "")],
-        ["Version",     match.get("version", "")],
-        ["Category",    match.get("category", "")],
+        ["ID", match.get("id", "")],
+        ["Version", match.get("version", "")],
+        ["Category", match.get("category", "")],
         ["Description", match.get("description", "")],
-        ["Manifest",    match["_path"]],
-        ["Status",      "\u2705 enabled" if enabled else "\u25ab\ufe0f  disabled"],
+        ["Manifest", match["_path"]],
+        ["Status", "\u2705 enabled" if enabled else "\u25ab\ufe0f  disabled"],
     ]
     click.echo(tabulate(rows, tablefmt="rounded_outline"))
     if match.get("requirements"):

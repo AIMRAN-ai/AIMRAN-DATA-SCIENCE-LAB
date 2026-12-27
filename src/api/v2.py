@@ -10,10 +10,8 @@ import logging
 import uuid
 from typing import Any, Dict, List, Optional
 
-import numpy as np
 import pandas as pd
 from fastapi import APIRouter, File, HTTPException, UploadFile
-from fastapi.responses import JSONResponse
 
 from src.explainability.shap_engine import ExplainabilityEngine
 from src.models.registry import get_model
@@ -30,10 +28,12 @@ _drift_detectors: Dict[str, Any] = {}
 # Info
 # ---------------------------------------------------------------------------
 
+
 @router.get("/info", summary="V2 API capabilities")
 async def v2_info():
     try:
         import shap  # noqa: F401
+
         shap_available = True
     except ImportError:
         shap_available = False
@@ -59,6 +59,7 @@ async def v2_info():
 # ---------------------------------------------------------------------------
 # AutoML
 # ---------------------------------------------------------------------------
+
 
 @router.post("/automl/run", summary="Run AutoML on uploaded CSV")
 async def run_automl(
@@ -133,7 +134,9 @@ def _lookup_estimator(model_id: str):
 @router.post("/explain/global", summary="Global feature importance for a registered model")
 async def explain_global(model_id: str, top_n: int = 20):
     estimator, feature_names = _lookup_estimator(model_id)
-    return _explainer.global_explanation(estimator, model_id, feature_names=feature_names, top_n=top_n)
+    return _explainer.global_explanation(
+        estimator, model_id, feature_names=feature_names, top_n=top_n
+    )
 
 
 @router.post("/explain/local", summary="Local explanation for a single prediction")
@@ -146,6 +149,7 @@ async def explain_local(model_id: str, features: List[float]):
 # Drift detection
 # ---------------------------------------------------------------------------
 
+
 @router.post("/drift/fit", summary="Fit drift detector on reference data")
 async def fit_drift_detector(
     file: UploadFile = File(...),
@@ -154,6 +158,7 @@ async def fit_drift_detector(
     """Upload reference CSV to establish the baseline distribution."""
     import asyncio
     from concurrent.futures import ThreadPoolExecutor
+
     from src.monitoring.drift_detector import DataDriftDetector
 
     executor = ThreadPoolExecutor(max_workers=1)
@@ -186,8 +191,8 @@ async def fit_drift_detector(
 
 @router.post("/drift/detect", summary="Detect drift against reference distribution")
 async def detect_drift(
+    detector_id: str,
     file: UploadFile = File(...),
-    detector_id: str = ...,
 ):
     """Upload current data CSV and compare against the fitted reference."""
     import asyncio

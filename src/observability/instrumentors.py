@@ -26,6 +26,7 @@ def instrument_sqlalchemy() -> bool:
         return False
     try:
         from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
+
         SQLAlchemyInstrumentor().instrument()
         logger.info("SQLAlchemy instrumentation enabled")
         return True
@@ -46,13 +47,13 @@ def instrument_redis() -> bool:
         return False
     try:
         from opentelemetry.instrumentation.redis import RedisInstrumentor
+
         RedisInstrumentor().instrument()
         logger.info("Redis instrumentation enabled")
         return True
     except ImportError:
         logger.warning(
-            "Redis instrumentation unavailable — "
-            "pip install opentelemetry-instrumentation-redis"
+            "Redis instrumentation unavailable — " "pip install opentelemetry-instrumentation-redis"
         )
         return False
     except Exception as exc:  # noqa: BLE001
@@ -66,6 +67,7 @@ def instrument_celery() -> bool:
         return False
     try:
         from opentelemetry.instrumentation.celery import CeleryInstrumentor
+
         CeleryInstrumentor().instrument()
         logger.info("Celery instrumentation enabled")
         return True

@@ -13,7 +13,6 @@ from typing import Any
 
 from src.db.sqlite_schema import init_sqlite
 from src.extensions.catalog import CatalogEntry
-from src.extensions.manifest import ExtensionManifest
 
 
 def _now() -> str:
@@ -126,7 +125,8 @@ class ExtensionStateStore:
             for component_id in manifest.component_ids():
                 conn.execute(
                     """INSERT INTO extension_components
-                       (extension_id, component_id, selected, desired_state, active_state, updated_at)
+                       (extension_id, component_id, selected,
+                           desired_state, active_state, updated_at)
                        VALUES (?, ?, 0, 'disabled', 'inactive', ?)""",
                     (manifest.id, component_id, timestamp),
                 )
@@ -151,12 +151,10 @@ class ExtensionStateStore:
     def list(self) -> list[ExtensionState]:
         conn = self._connect()
         try:
-            rows = conn.execute(
-                """SELECT i.*, COALESCE(c.trust, 'local') AS trust
+            rows = conn.execute("""SELECT i.*, COALESCE(c.trust, 'local') AS trust
                    FROM extension_installations i
                    LEFT JOIN extension_catalog c ON c.id=i.id AND c.version=i.version
-                   ORDER BY i.id"""
-            ).fetchall()
+                   ORDER BY i.id""").fetchall()
             return [self._to_state(row) for row in rows]
         finally:
             conn.close()
@@ -182,12 +180,17 @@ class ExtensionStateStore:
             raise ValueError(f"Extension '{extension_id}' is not installed")
         after = dict(current.as_dict())
         after["desired_enabled"] = enabled
-        after["active_state"] = "pending_restart" if enabled != current.desired_enabled else current.active_state
-        transaction_id = self._record_transaction("extension.enable" if enabled else "extension.disable", current.as_dict(), after)
+        after["active_state"] = (
+            "pending_restart" if enabled != current.desired_enabled else current.active_state
+        )
+        transaction_id = self._record_transaction(
+            "extension.enable" if enabled else "extension.disable", current.as_dict(), after
+        )
         conn = self._connect()
         try:
             conn.execute(
-                "UPDATE extension_installations SET desired_enabled=?, active_state=?, updated_at=? WHERE id=?",
+                "UPDATE extension_installations SET desired_enabled=?, "
+                "active_state=?, updated_at=? WHERE id=?",
                 (int(enabled), after["active_state"], _now(), extension_id),
             )
             conn.commit()
@@ -195,13 +198,24 @@ class ExtensionStateStore:
             conn.close()
         return transaction_id, self.get(extension_id)  # type: ignore[return-value]
 
-    def set_active(self, extension_id: str, active_state: str, error: str | None = None) -> ExtensionState:
-        if active_state not in {"inactive", "starting", "active", "healthy", "degraded", "error", "pending_restart"}:
+    def set_active(
+        self, extension_id: str, active_state: str, error: str | None = None
+    ) -> ExtensionState:
+        if active_state not in {
+            "inactive",
+            "starting",
+            "active",
+            "healthy",
+            "degraded",
+            "error",
+            "pending_restart",
+        }:
             raise ValueError(f"Unknown extension active state '{active_state}'")
         conn = self._connect()
         try:
             conn.execute(
-                "UPDATE extension_installations SET active_state=?, error=?, updated_at=? WHERE id=?",
+                "UPDATE extension_installations SET "
+                "active_state=?, error=?, updated_at=? WHERE id=?",
                 (active_state, error, _now(), extension_id),
             )
             conn.commit()
@@ -241,7 +255,12 @@ class ExtensionStateStore:
         current = self.get(extension_id)
         if current is None:
             raise ValueError(f"Extension '{extension_id}' is not installed")
-        if current.desired_enabled or current.active_state in {"active", "healthy", "starting", "pending_restart"}:
+        if current.desired_enabled or current.active_state in {
+            "active",
+            "healthy",
+            "starting",
+            "pending_restart",
+        }:
             raise ValueError("Disable the extension and apply the change before uninstalling it")
         after = dict(current.as_dict())
         after["installed_state"] = "uninstalled"
@@ -251,7 +270,8 @@ class ExtensionStateStore:
         conn = self._connect()
         try:
             conn.execute(
-                "UPDATE extension_installations SET installed_state='uninstalled', desired_enabled=0, active_state='inactive', updated_at=? WHERE id=?",
+                "UPDATE extension_installations SET installed_state='uninstalled', "
+                "desired_enabled=0, active_state='inactive', updated_at=? WHERE id=?",
                 (_now(), extension_id),
             )
             conn.commit()
@@ -259,7 +279,9 @@ class ExtensionStateStore:
             conn.close()
         return transaction_id, self.get(extension_id)  # type: ignore[return-value]
 
-    def _record_transaction(self, operation: str, before: dict[str, Any], after: dict[str, Any]) -> str:
+    def _record_transaction(
+        self, operation: str, before: dict[str, Any], after: dict[str, Any]
+    ) -> str:
         transaction_id = str(uuid.uuid4())
         timestamp = _now()
         conn = self._connect()

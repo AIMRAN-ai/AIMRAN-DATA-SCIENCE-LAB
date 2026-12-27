@@ -8,6 +8,7 @@ kept between calls, making the backend thread-safe by default.
 The database schema must already be initialised via
 ``src.db.sqlite_schema.init_sqlite()`` before any method is called.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -29,9 +30,19 @@ _MODEL_FILTER_COLS: frozenset[str] = frozenset(
 )
 _MODEL_UPDATE_COLS: frozenset[str] = frozenset(
     {
-        "name", "version", "task_type", "metrics", "hyperparams",
-        "artifact_path", "sha256_checksum", "is_champion", "feature_names",
-        "model_blob", "updated_at", "sync_status", "sync_version",
+        "name",
+        "version",
+        "task_type",
+        "metrics",
+        "hyperparams",
+        "artifact_path",
+        "sha256_checksum",
+        "is_champion",
+        "feature_names",
+        "model_blob",
+        "updated_at",
+        "sync_status",
+        "sync_version",
     }
 )
 _USER_UPDATE_COLS: frozenset[str] = frozenset(
@@ -112,12 +123,21 @@ class SQLiteBackend:
                 conn.execute(
                     sql,
                     (
-                        row["id"], row["name"], row["version"], row["task_type"],
-                        row["metrics"], row["hyperparams"], row.get("artifact_path"),
-                        row.get("sha256_checksum"), row["is_champion"],
-                        row["feature_names"], row.get("model_blob"),
-                        row["created_at"], row["updated_at"],
-                        row["sync_status"], row["sync_version"],
+                        row["id"],
+                        row["name"],
+                        row["version"],
+                        row["task_type"],
+                        row["metrics"],
+                        row["hyperparams"],
+                        row.get("artifact_path"),
+                        row.get("sha256_checksum"),
+                        row["is_champion"],
+                        row["feature_names"],
+                        row.get("model_blob"),
+                        row["created_at"],
+                        row["updated_at"],
+                        row["sync_status"],
+                        row["sync_version"],
                     ),
                 )
             conn.close()
@@ -130,9 +150,7 @@ class SQLiteBackend:
         """Fetch a single model record by primary key ``id``."""
         try:
             conn = self._connect()
-            row = conn.execute(
-                "SELECT * FROM model_registry WHERE id = ?", (id,)
-            ).fetchone()
+            row = conn.execute("SELECT * FROM model_registry WHERE id = ?", (id,)).fetchone()
             conn.close()
             return self._model_row_to_dict(row) if row else None
         except Exception as exc:
@@ -155,8 +173,7 @@ class SQLiteBackend:
                 ).fetchone()
             else:
                 row = conn.execute(
-                    "SELECT * FROM model_registry WHERE name = ? "
-                    "ORDER BY version DESC LIMIT 1",
+                    "SELECT * FROM model_registry WHERE name = ? " "ORDER BY version DESC LIMIT 1",
                     (name,),
                 ).fetchone()
             conn.close()
@@ -238,9 +255,7 @@ class SQLiteBackend:
         """Delete a model record by primary key."""
         try:
             conn = self._connect()
-            cursor = conn.execute(
-                "DELETE FROM model_registry WHERE id = ?", (id,)
-            )
+            cursor = conn.execute("DELETE FROM model_registry WHERE id = ?", (id,))
             conn.commit()
             conn.close()
             return cursor.rowcount > 0
@@ -282,9 +297,7 @@ class SQLiteBackend:
                         conditions.append(key + " = ?")
                         params.append(1 if (key == "is_champion" and val) else val)
             where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
-            row = conn.execute(
-                "SELECT COUNT(*) FROM model_registry " + where, params
-            ).fetchone()
+            row = conn.execute("SELECT COUNT(*) FROM model_registry " + where, params).fetchone()
             conn.close()
             return int(row[0]) if row else 0
         except Exception as exc:
@@ -330,8 +343,12 @@ class SQLiteBackend:
                 conn.execute(
                     sql,
                     (
-                        row["id"], row["name"], row.get("description", ""),
-                        row["tags"], row["created_at"], row["sync_status"],
+                        row["id"],
+                        row["name"],
+                        row.get("description", ""),
+                        row["tags"],
+                        row["created_at"],
+                        row["sync_status"],
                     ),
                 )
             conn.close()
@@ -344,9 +361,7 @@ class SQLiteBackend:
         """Fetch an experiment by primary key."""
         try:
             conn = self._connect()
-            row = conn.execute(
-                "SELECT * FROM experiments WHERE id = ?", (id,)
-            ).fetchone()
+            row = conn.execute("SELECT * FROM experiments WHERE id = ?", (id,)).fetchone()
             conn.close()
             return self._experiment_row_to_dict(row) if row else None
         except Exception as exc:
@@ -357,9 +372,7 @@ class SQLiteBackend:
         """Fetch an experiment by its unique name."""
         try:
             conn = self._connect()
-            row = conn.execute(
-                "SELECT * FROM experiments WHERE name = ?", (name,)
-            ).fetchone()
+            row = conn.execute("SELECT * FROM experiments WHERE name = ?", (name,)).fetchone()
             conn.close()
             return self._experiment_row_to_dict(row) if row else None
         except Exception as exc:
@@ -384,9 +397,7 @@ class SQLiteBackend:
         """Delete an experiment by primary key (runs cascade-deleted by FK)."""
         try:
             conn = self._connect()
-            cursor = conn.execute(
-                "DELETE FROM experiments WHERE id = ?", (id,)
-            )
+            cursor = conn.execute("DELETE FROM experiments WHERE id = ?", (id,))
             conn.commit()
             conn.close()
             return cursor.rowcount > 0
@@ -439,9 +450,14 @@ class SQLiteBackend:
                 conn.execute(
                     sql,
                     (
-                        row["id"], row["experiment_id"], row["parameters"],
-                        row["metrics"], row["status"], row["start_time"],
-                        row.get("end_time"), row["sync_status"],
+                        row["id"],
+                        row["experiment_id"],
+                        row["parameters"],
+                        row["metrics"],
+                        row["status"],
+                        row["start_time"],
+                        row.get("end_time"),
+                        row["sync_status"],
                     ),
                 )
             conn.close()
@@ -454,9 +470,7 @@ class SQLiteBackend:
         """Fetch a run by primary key."""
         try:
             conn = self._connect()
-            row = conn.execute(
-                "SELECT * FROM experiment_runs WHERE id = ?", (id,)
-            ).fetchone()
+            row = conn.execute("SELECT * FROM experiment_runs WHERE id = ?", (id,)).fetchone()
             conn.close()
             return self._run_row_to_dict(row) if row else None
         except Exception as exc:
@@ -539,8 +553,11 @@ class SQLiteBackend:
                 conn.execute(
                     sql,
                     (
-                        row["id"], row["username"], row.get("email", ""),
-                        row["password_hash"], row["role"],
+                        row["id"],
+                        row["username"],
+                        row.get("email", ""),
+                        row["password_hash"],
+                        row["role"],
                         1 if row["is_active"] else 0,
                         row["created_at"],
                     ),
@@ -555,9 +572,7 @@ class SQLiteBackend:
         """Fetch a user by primary key."""
         try:
             conn = self._connect()
-            row = conn.execute(
-                "SELECT * FROM users WHERE id = ?", (id,)
-            ).fetchone()
+            row = conn.execute("SELECT * FROM users WHERE id = ?", (id,)).fetchone()
             conn.close()
             return self._user_row_to_dict(row) if row else None
         except Exception as exc:
@@ -568,9 +583,7 @@ class SQLiteBackend:
         """Fetch a user by unique username."""
         try:
             conn = self._connect()
-            row = conn.execute(
-                "SELECT * FROM users WHERE username = ?", (username,)
-            ).fetchone()
+            row = conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
             conn.close()
             return self._user_row_to_dict(row) if row else None
         except Exception as exc:
@@ -671,9 +684,7 @@ class SQLiteBackend:
         )
         try:
             conn = self._connect()
-            cursor = conn.execute(
-                sql, (file_path, content_hash, compressed, session_id, operation)
-            )
+            cursor = conn.execute(sql, (file_path, content_hash, compressed, session_id, operation))
             conn.commit()
             rowid = cursor.lastrowid
             conn.close()
@@ -747,9 +758,7 @@ class SQLiteBackend:
     # Metrics time-series
     # ------------------------------------------------------------------
 
-    def metric_insert(
-        self, name: str, value: float, labels: dict | None = None
-    ) -> None:
+    def metric_insert(self, name: str, value: float, labels: dict | None = None) -> None:
         """Record a single metric data point.
 
         Args:
@@ -792,8 +801,7 @@ class SQLiteBackend:
                 ).fetchall()
             else:
                 rows = conn.execute(
-                    "SELECT * FROM metrics WHERE name = ? "
-                    "ORDER BY timestamp DESC LIMIT ?",
+                    "SELECT * FROM metrics WHERE name = ? " "ORDER BY timestamp DESC LIMIT ?",
                     (name, limit),
                 ).fetchall()
             conn.close()
@@ -832,6 +840,7 @@ class SQLiteBackend:
             The rowid of the new sync_queue entry.
         """
         import json as _json
+
         conn = self._connect()
         try:
             cursor = conn.execute(
@@ -889,7 +898,7 @@ class SQLiteBackend:
                 ),
             )
             conn.commit()
-        except Exception as exc:
+        except Exception:
             # json_patch may not be available in all SQLite builds — fall back to note
             try:
                 conn.execute(

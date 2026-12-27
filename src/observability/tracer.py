@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Any, Optional
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -25,9 +25,9 @@ def _init_otlp():
     global _TRACER_AVAILABLE
     try:
         from opentelemetry import trace
+        from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
         from opentelemetry.sdk.trace import TracerProvider
         from opentelemetry.sdk.trace.export import BatchSpanProcessor
-        from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
     except ImportError:
         logger.warning(
             "OpenTelemetry not installed — tracing disabled. "
@@ -61,6 +61,7 @@ def get_tracer():
         return _tracer
     try:
         from opentelemetry.trace import get_tracer as _get_tracer
+
         return _get_tracer("aimran-null-tracer")
     except ImportError:
         return None
@@ -75,6 +76,7 @@ def start_span(name: str, attributes: Optional[dict] = None):
     tracer = get_tracer()
     if tracer is None:
         from contextlib import nullcontext
+
         return nullcontext()
     return tracer.start_as_current_span(name, attributes=attributes or {})
 

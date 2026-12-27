@@ -280,7 +280,8 @@ class MarketplaceService:
             raise ValueError("Marketplace item is not cached; refresh the source first")
         if not item.installable or source_id != "aimran" or not item.download_url:
             raise ValueError(
-                "This source is metadata-only. Install a verified Aimran artifact or use the package manager."
+                "This source is metadata-only. Install a verified "
+                "Aimran artifact or use the package manager."
             )
         source = next((source for source in self.sources() if source.id == source_id), None)
         if source is None or not source.url:
@@ -300,20 +301,30 @@ class MarketplaceService:
         finally:
             Path(archive).unlink(missing_ok=True)
 
-    def _refresh_source(self, source: MarketplaceSource, query: str, limit: int) -> list[MarketplaceItem]:
+    def _refresh_source(
+        self, source: MarketplaceSource, query: str, limit: int
+    ) -> list[MarketplaceItem]:
         items = self._fetch_source(source, query, limit)
         self._store_items(source, items)
         self._set_sync_status(source.id, error=None)
         return items
 
-    def _fetch_source(self, source: MarketplaceSource, query: str, limit: int) -> list[MarketplaceItem]:
-        with httpx.Client(timeout=self.timeout, follow_redirects=True, headers={"User-Agent": "Aimran-Data-Science-Lab/3.1"}) as client:
+    def _fetch_source(
+        self, source: MarketplaceSource, query: str, limit: int
+    ) -> list[MarketplaceItem]:
+        with httpx.Client(
+            timeout=self.timeout,
+            follow_redirects=True,
+            headers={"User-Agent": "Aimran-Data-Science-Lab/3.1"},
+        ) as client:
             if source.kind == "pypi":
                 response = client.get(f"{source.url.rstrip('/')}/{quote(query)}/json")
             elif source.kind == "crates_io":
                 response = client.get(f"{source.url.rstrip('/')}/{quote(query)}")
             elif source.kind == "nuget":
-                response = client.get(source.url, params={"q": query, "take": limit, "prerelease": "false"})
+                response = client.get(
+                    source.url, params={"q": query, "take": limit, "prerelease": "false"}
+                )
             elif source.kind == "huggingface":
                 response = client.get(source.url, params={"search": query, "limit": limit})
             elif source.kind == "open_vsx":
@@ -326,34 +337,176 @@ class MarketplaceService:
             payload = response.json()
         return self._normalize(source, payload, limit)
 
-    def _normalize(self, source: MarketplaceSource, payload: Any, limit: int) -> list[MarketplaceItem]:
+    def _normalize(
+        self, source: MarketplaceSource, payload: Any, limit: int
+    ) -> list[MarketplaceItem]:
         if source.kind == "pypi":
             info = payload.get("info", {})
-            return [self._item(source, info.get("name", ""), info.get("version", ""), info.get("summary", ""), "python-package", info.get("author", ""), info.get("home_page"), tags=["python", "package"], metadata=info)] if info.get("name") else []
+            return (
+                [
+                    self._item(
+                        source,
+                        info.get("name", ""),
+                        info.get("version", ""),
+                        info.get("summary", ""),
+                        "python-package",
+                        info.get("author", ""),
+                        info.get("home_page"),
+                        tags=["python", "package"],
+                        metadata=info,
+                    )
+                ]
+                if info.get("name")
+                else []
+            )
         if source.kind == "crates_io":
             crate = payload.get("crate", payload)
-            return [self._item(source, crate.get("id", crate.get("name", "")), crate.get("max_version", ""), crate.get("description", ""), "rust-package", crate.get("owner_login", ""), f"https://crates.io/crates/{crate.get('id', '')}", tags=["rust", "package"], metadata=crate)] if crate.get("id") or crate.get("name") else []
+            return (
+                [
+                    self._item(
+                        source,
+                        crate.get("id", crate.get("name", "")),
+                        crate.get("max_version", ""),
+                        crate.get("description", ""),
+                        "rust-package",
+                        crate.get("owner_login", ""),
+                        f"https://crates.io/crates/{crate.get('id', '')}",
+                        tags=["rust", "package"],
+                        metadata=crate,
+                    )
+                ]
+                if crate.get("id") or crate.get("name")
+                else []
+            )
         if source.kind == "nuget":
-            return [self._item(source, item.get("id", ""), item.get("version", ""), item.get("description", ""), "dotnet-package", (item.get("authors") or ""), item.get("projectUrl"), tags=["dotnet", "package"], metadata=item) for item in (payload.get("data") or [])[:limit]]
+            return [
+                self._item(
+                    source,
+                    item.get("id", ""),
+                    item.get("version", ""),
+                    item.get("description", ""),
+                    "dotnet-package",
+                    (item.get("authors") or ""),
+                    item.get("projectUrl"),
+                    tags=["dotnet", "package"],
+                    metadata=item,
+                )
+                for item in (payload.get("data") or [])[:limit]
+            ]
         if source.kind == "huggingface":
-            return [self._item(source, item.get("id", ""), str(item.get("lastModified", "")), item.get("pipeline_tag", "") or "Hugging Face model", "model", item.get("library_name", ""), f"https://huggingface.co/{item.get('id', '')}", tags=["model", "huggingface"], metadata=item) for item in (payload if isinstance(payload, list) else [])[:limit]]
+            return [
+                self._item(
+                    source,
+                    item.get("id", ""),
+                    str(item.get("lastModified", "")),
+                    item.get("pipeline_tag", "") or "Hugging Face model",
+                    "model",
+                    item.get("library_name", ""),
+                    f"https://huggingface.co/{item.get('id', '')}",
+                    tags=["model", "huggingface"],
+                    metadata=item,
+                )
+                for item in (payload if isinstance(payload, list) else [])[:limit]
+            ]
         if source.kind == "open_vsx":
-            values = payload.get("extensions", payload.get("results", [])) if isinstance(payload, dict) else []
-            return [self._item(source, f"{item.get('namespace', '')}.{item.get('name', '')}", item.get("version", ""), item.get("description", ""), "editor-extension", item.get("namespace", ""), item.get("url"), item.get("downloadUrl"), item.get("files", {}).get("icon", ""), tags=["editor", "open-vsx"], metadata=item) for item in values[:limit]]
+            values = (
+                payload.get("extensions", payload.get("results", []))
+                if isinstance(payload, dict)
+                else []
+            )
+            return [
+                self._item(
+                    source,
+                    f"{item.get('namespace', '')}.{item.get('name', '')}",
+                    item.get("version", ""),
+                    item.get("description", ""),
+                    "editor-extension",
+                    item.get("namespace", ""),
+                    item.get("url"),
+                    item.get("downloadUrl"),
+                    item.get("files", {}).get("icon", ""),
+                    tags=["editor", "open-vsx"],
+                    metadata=item,
+                )
+                for item in values[:limit]
+            ]
         if source.kind == "mcp_registry":
-            values = payload.get("servers", payload.get("results", [])) if isinstance(payload, dict) else []
+            values = (
+                payload.get("servers", payload.get("results", []))
+                if isinstance(payload, dict)
+                else []
+            )
             normalized: list[MarketplaceItem] = []
             for item in values[:limit]:
                 server = item.get("server", item)
                 name = server.get("name", server.get("id", ""))
-                normalized.append(self._item(source, name, server.get("version", ""), server.get("description", ""), "mcp-server", server.get("publisher", ""), server.get("websiteUrl"), tags=["mcp", "ai"], metadata=item))
+                normalized.append(
+                    self._item(
+                        source,
+                        name,
+                        server.get("version", ""),
+                        server.get("description", ""),
+                        "mcp-server",
+                        server.get("publisher", ""),
+                        server.get("websiteUrl"),
+                        tags=["mcp", "ai"],
+                        metadata=item,
+                    )
+                )
             return normalized
-        values = payload.get("items", payload.get("results", payload if isinstance(payload, list) else []))
-        return [self._item(source, item.get("id", item.get("name", "")), item.get("version", ""), item.get("description", item.get("summary", "")), "extension", item.get("publisher", item.get("owner", "")), item.get("url"), item.get("download_url"), tags=[source.id], metadata=item) for item in values[:limit] if isinstance(item, dict)]
+        values = payload.get(
+            "items", payload.get("results", payload if isinstance(payload, list) else [])
+        )
+        return [
+            self._item(
+                source,
+                item.get("id", item.get("name", "")),
+                item.get("version", ""),
+                item.get("description", item.get("summary", "")),
+                "extension",
+                item.get("publisher", item.get("owner", "")),
+                item.get("url"),
+                item.get("download_url"),
+                tags=[source.id],
+                metadata=item,
+            )
+            for item in values[:limit]
+            if isinstance(item, dict)
+        ]
 
     @staticmethod
-    def _item(source: MarketplaceSource, item_id: str, version: str, description: str, item_kind: str, publisher: str, source_url: str | None, download_url: str | None = None, icon_url: str | None = None, *, tags: Iterable[str] = (), metadata: dict[str, Any] | None = None) -> MarketplaceItem:
-        return MarketplaceItem(source.id, str(item_id), str(version), str(item_id), str(description or ""), "tool", item_kind, str(publisher or ""), source_url, download_url, icon_url, None, source.trust, source.kind == "aimran_index", tuple(tags), metadata or {})
+    def _item(
+        source: MarketplaceSource,
+        item_id: str,
+        version: str,
+        description: str,
+        item_kind: str,
+        publisher: str,
+        source_url: str | None,
+        download_url: str | None = None,
+        icon_url: str | None = None,
+        *,
+        tags: Iterable[str] = (),
+        metadata: dict[str, Any] | None = None,
+    ) -> MarketplaceItem:
+        return MarketplaceItem(
+            source.id,
+            str(item_id),
+            str(version),
+            str(item_id),
+            str(description or ""),
+            "tool",
+            item_kind,
+            str(publisher or ""),
+            source_url,
+            download_url,
+            icon_url,
+            None,
+            source.trust,
+            source.kind == "aimran_index",
+            tuple(tags),
+            metadata or {},
+        )
 
     def _store_items(self, source: MarketplaceSource, items: list[MarketplaceItem]) -> None:
         conn = self._connect()
@@ -370,13 +523,33 @@ class MarketplaceService:
                          source_url=excluded.source_url, download_url=excluded.download_url,
                          icon_url=excluded.icon_url, metadata=excluded.metadata,
                          indexed_at=excluded.indexed_at""",
-                    (item.source_id, item.item_id, item.version, item.name, item.description, item.category, item.item_kind, item.publisher, item.source_url, item.download_url, item.icon_url, item.license, item.trust, int(item.installable), json.dumps(list(item.tags)), json.dumps(item.metadata or {}), _now()),
+                    (
+                        item.source_id,
+                        item.item_id,
+                        item.version,
+                        item.name,
+                        item.description,
+                        item.category,
+                        item.item_kind,
+                        item.publisher,
+                        item.source_url,
+                        item.download_url,
+                        item.icon_url,
+                        item.license,
+                        item.trust,
+                        int(item.installable),
+                        json.dumps(list(item.tags)),
+                        json.dumps(item.metadata or {}),
+                        _now(),
+                    ),
                 )
             conn.commit()
         finally:
             conn.close()
 
-    def _cached_search(self, query: str, source_ids: list[str], limit: int) -> list[MarketplaceItem]:
+    def _cached_search(
+        self, query: str, source_ids: list[str], limit: int
+    ) -> list[MarketplaceItem]:
         conn = self._connect()
         try:
             clauses = []
@@ -385,11 +558,17 @@ class MarketplaceService:
                 clauses.append("source_id IN (" + ",".join("?" for _ in source_ids) + ")")
                 params.extend(source_ids)
             if query.strip():
-                clauses.append("(lower(name) LIKE ? OR lower(description) LIKE ? OR lower(item_id) LIKE ? OR lower(tags) LIKE ?)")
+                clauses.append(
+                    "(lower(name) LIKE ? OR lower(description) LIKE ? "
+                    "OR lower(item_id) LIKE ? OR lower(tags) LIKE ?)"
+                )
                 needle = f"%{query.lower()}%"
                 params.extend([needle] * 4)
             where = " WHERE " + " AND ".join(clauses) if clauses else ""
-            rows = conn.execute(f"SELECT * FROM marketplace_items{where} ORDER BY indexed_at DESC LIMIT ?", [*params, max(1, min(limit, 200))]).fetchall()
+            rows = conn.execute(
+                f"SELECT * FROM marketplace_items{where} ORDER BY indexed_at DESC LIMIT ?",
+                [*params, max(1, min(limit, 200))],
+            ).fetchall()
             return [self._row_item(row) for row in rows]
         finally:
             conn.close()
@@ -397,19 +576,43 @@ class MarketplaceService:
     def _get_item(self, source_id: str, item_id: str, version: str) -> MarketplaceItem | None:
         conn = self._connect()
         try:
-            row = conn.execute("SELECT * FROM marketplace_items WHERE source_id=? AND item_id=? AND (?='' OR version=?) ORDER BY indexed_at DESC LIMIT 1", (source_id, item_id, version, version)).fetchone()
+            row = conn.execute(
+                "SELECT * FROM marketplace_items WHERE source_id=? AND item_id=? "
+                "AND (?='' OR version=?) ORDER BY indexed_at DESC LIMIT 1",
+                (source_id, item_id, version, version),
+            ).fetchone()
             return self._row_item(row) if row else None
         finally:
             conn.close()
 
     @staticmethod
     def _row_item(row) -> MarketplaceItem:
-        return MarketplaceItem(row["source_id"], row["item_id"], row["version"], row["name"], row["description"], row["category"], row["item_kind"], row["publisher"], row["source_url"], row["download_url"], row["icon_url"], row["license"], row["trust"], bool(row["installable"]), tuple(json.loads(row["tags"] or "[]")), json.loads(row["metadata"] or "{}"))
+        return MarketplaceItem(
+            row["source_id"],
+            row["item_id"],
+            row["version"],
+            row["name"],
+            row["description"],
+            row["category"],
+            row["item_kind"],
+            row["publisher"],
+            row["source_url"],
+            row["download_url"],
+            row["icon_url"],
+            row["license"],
+            row["trust"],
+            bool(row["installable"]),
+            tuple(json.loads(row["tags"] or "[]")),
+            json.loads(row["metadata"] or "{}"),
+        )
 
     def _set_sync_status(self, source_id: str, *, error: str | None) -> None:
         conn = self._connect()
         try:
-            conn.execute("UPDATE marketplace_sources SET last_sync=?, last_error=?, updated_at=? WHERE id=?", (_now(), error, _now(), source_id))
+            conn.execute(
+                "UPDATE marketplace_sources SET last_sync=?, last_error=?, updated_at=? WHERE id=?",
+                (_now(), error, _now(), source_id),
+            )
             conn.commit()
         finally:
             conn.close()

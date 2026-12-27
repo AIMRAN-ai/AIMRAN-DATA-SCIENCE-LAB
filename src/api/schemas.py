@@ -8,10 +8,10 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
-
 # ---------------------------------------------------------------------------
 # Auth
 # ---------------------------------------------------------------------------
+
 
 class LoginRequest(BaseModel):
     username: str
@@ -32,6 +32,7 @@ class TokenResponse(BaseModel):
 # ---------------------------------------------------------------------------
 # Prediction
 # ---------------------------------------------------------------------------
+
 
 class PredictionRequest(BaseModel):
     features: List[float]
@@ -60,6 +61,7 @@ class BatchPredictionRequest(BaseModel):
 # Health
 # ---------------------------------------------------------------------------
 
+
 class HealthResponse(BaseModel):
     status: str
     version: str
@@ -75,6 +77,7 @@ class HealthResponse(BaseModel):
 # Models
 # ---------------------------------------------------------------------------
 
+
 class TrainRequest(BaseModel):
     model_type: str = "random_forest"
     task: str = "classification"
@@ -87,6 +90,7 @@ class TrainRequest(BaseModel):
 # AutoML
 # ---------------------------------------------------------------------------
 
+
 class AutoMLRequest(BaseModel):
     task: str = Field("classification", description="'classification' or 'regression'")
     target_column: str = "target"
@@ -98,6 +102,7 @@ class AutoMLRequest(BaseModel):
 # ---------------------------------------------------------------------------
 # Experiments
 # ---------------------------------------------------------------------------
+
 
 class CreateExperimentRequest(BaseModel):
     name: str
@@ -119,6 +124,7 @@ class LogMetricsRequest(BaseModel):
 # Explainability
 # ---------------------------------------------------------------------------
 
+
 class ExplainRequest(BaseModel):
     model_id: str
     features: List[float]
@@ -128,6 +134,7 @@ class ExplainRequest(BaseModel):
 # ---------------------------------------------------------------------------
 # Drift
 # ---------------------------------------------------------------------------
+
 
 class DriftCheckRequest(BaseModel):
     model_id: str
@@ -139,6 +146,7 @@ class DriftCheckRequest(BaseModel):
 # ---------------------------------------------------------------------------
 # Marketplace
 # ---------------------------------------------------------------------------
+
 
 class MarketplaceSearchRequest(BaseModel):
     query: str = ""
@@ -160,6 +168,7 @@ class MarketplaceInstallRequest(BaseModel):
 # ---------------------------------------------------------------------------
 # Admin
 # ---------------------------------------------------------------------------
+
 
 class AdminModePlanRequest(BaseModel):
     mode: str
@@ -209,6 +218,7 @@ class AdminPackagePlanRequest(BaseModel):
 
 class AdminPackageApplyRequest(AdminPackagePlanRequest):
     requested_by: str = "admin-api"
+
 
 class CreateUserRequest(BaseModel):
     username: str

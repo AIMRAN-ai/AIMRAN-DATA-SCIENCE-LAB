@@ -6,6 +6,7 @@ schema introduced in v3.0.  All data flows through the ``UserRecord``
 dataclass; password hashes are stored as-is (hashing is the caller's
 responsibility).
 """
+
 from __future__ import annotations
 
 import logging
@@ -13,8 +14,8 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from src.repositories.base import Repository, UserRecord
 from src.repositories.backends.sqlite_backend import SQLiteBackend
+from src.repositories.base import Repository, UserRecord
 
 logger = logging.getLogger(__name__)
 
@@ -77,10 +78,7 @@ class UserRepository(Repository[UserRecord]):
             raw = self._record_to_dict(entity)
             existing = self._backend.user_get(entity.id) if entity.id else None
             if existing:
-                update_fields = {
-                    k: v for k, v in raw.items()
-                    if k not in ("id", "created_at")
-                }
+                update_fields = {k: v for k, v in raw.items() if k not in ("id", "created_at")}
                 self._backend.user_update(entity.id, update_fields)
                 updated = self._backend.user_get(entity.id)
                 return self._dict_to_record(updated) if updated else entity
@@ -125,9 +123,7 @@ class UserRepository(Repository[UserRecord]):
             raw = self._backend.user_get_by_username(username)
             return self._dict_to_record(raw) if raw else None
         except Exception as exc:
-            logger.error(
-                "UserRepository.get_by_username failed for username=%s: %s", username, exc
-            )
+            logger.error("UserRepository.get_by_username failed for username=%s: %s", username, exc)
             return None
 
     def create(
@@ -163,9 +159,7 @@ class UserRepository(Repository[UserRecord]):
         }
         inserted = self._backend.user_insert(raw)
         record = self._dict_to_record(inserted)
-        logger.info(
-            "UserRepository: created user '%s' (id=%s, role=%s)", username, record.id, role
-        )
+        logger.info("UserRepository: created user '%s' (id=%s, role=%s)", username, record.id, role)
         return record
 
     def activate(self, id: str) -> bool:

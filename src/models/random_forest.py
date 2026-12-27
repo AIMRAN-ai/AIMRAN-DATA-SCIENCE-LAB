@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict
+from typing import Any
 
 import pandas as pd
 
@@ -33,18 +33,18 @@ class RandomForestModel(BaseModel):
     def _init_model(self) -> None:
         if self.model_type == "regression":
             from sklearn.ensemble import RandomForestRegressor
+
             self.model = RandomForestRegressor(**self._kwargs)
         else:
             from sklearn.ensemble import RandomForestClassifier
+
             self.model = RandomForestClassifier(**self._kwargs)
 
     def train(self, X: pd.DataFrame, y: pd.Series) -> "RandomForestModel":
         """Fit the forest and compute in-sample metrics."""
         super().train(X, y)
         self.evaluate(X, y, task=self.model_type)
-        logger.info(
-            "RandomForestModel (%s) trained — metrics: %s", self.model_type, self.metrics
-        )
+        logger.info("RandomForestModel (%s) trained — metrics: %s", self.model_type, self.metrics)
         return self
 
     # task property kept for API compatibility

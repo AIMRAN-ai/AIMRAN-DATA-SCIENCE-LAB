@@ -11,8 +11,9 @@ Usage:
     repos = get_repositories()          # uses cached singleton
     model = repos.models.get("my_model")
 """
+
 from __future__ import annotations
 
-from src.repositories.factory import create_repositories, get_repositories, RepositorySet
+from src.repositories.factory import RepositorySet, create_repositories, get_repositories
 
 __all__ = ["create_repositories", "get_repositories", "RepositorySet"]

@@ -4,6 +4,7 @@ Main sync orchestrator for the Aimran sync engine (Pillar B, Phase 2).
 :class:`SyncEngine` reads from the ``sync_queue`` SQLite table and reconciles
 changes with the configured PostgreSQL remote store.
 """
+
 from __future__ import annotations
 
 import json
@@ -11,9 +12,9 @@ import logging
 import time
 from typing import TYPE_CHECKING
 
-from src.sync.models import ConflictRecord, SyncResult
-from src.sync.connectivity import ConnectivityDetector
 from src.sync.conflict import ConflictResolver, ConflictStrategy
+from src.sync.connectivity import ConnectivityDetector
+from src.sync.models import ConflictRecord, SyncResult
 
 if TYPE_CHECKING:
     from src.aimran_config import AimranConfig
@@ -118,12 +119,13 @@ class SyncEngine:
             except Exception as exc:  # noqa: BLE001
                 logger.warning(
                     "push: Unexpected error for queue_id=%s entity=%s/%s: %s",
-                    entry.get("id"), entry.get("entity_type"), entry.get("entity_id"), exc,
+                    entry.get("id"),
+                    entry.get("entity_type"),
+                    entry.get("entity_id"),
+                    exc,
                 )
                 result.errors += 1
-                result.error_messages.append(
-                    f"queue_id={entry.get('id')}: unexpected error: {exc}"
-                )
+                result.error_messages.append(f"queue_id={entry.get('id')}: unexpected error: {exc}")
 
         result.duration_ms = _elapsed_ms(t_start)
         logger.info("push: %s", result.summary())
@@ -175,12 +177,11 @@ class SyncEngine:
             except Exception as exc:  # noqa: BLE001
                 logger.warning(
                     "pull: Error processing remote model %r: %s",
-                    remote_model.get("id"), exc,
+                    remote_model.get("id"),
+                    exc,
                 )
                 result.errors += 1
-                result.error_messages.append(
-                    f"remote model {remote_model.get('id')}: {exc}"
-                )
+                result.error_messages.append(f"remote model {remote_model.get('id')}: {exc}")
 
         result.duration_ms = _elapsed_ms(t_start)
         logger.info("pull: %s", result.summary())
@@ -262,17 +263,20 @@ class SyncEngine:
     def _sqlite_backend(self):
         """Instantiate and return a SQLiteBackend for the configured DB path."""
         from src.repositories.backends.sqlite_backend import SQLiteBackend
+
         return SQLiteBackend(self._config.sqlite_path)
 
     def _pg_backend(self, db_url: str):
         """Instantiate and return a PostgresBackend for *db_url*."""
         from src.repositories.backends.postgres_backend import PostgresBackend
+
         return PostgresBackend(db_url=db_url)
 
     def _get_pending_count(self) -> int:
         """Return the number of unsynced entries in sync_queue, or 0 on error."""
         try:
             from src.db.sqlite_schema import get_connection
+
             conn = get_connection(str(self._config.sqlite_path))
             row = conn.execute(
                 "SELECT COUNT(*) AS cnt FROM sync_queue WHERE synced_at IS NULL"
@@ -300,32 +304,22 @@ class SyncEngine:
         entity_id: str = entry["entity_id"]
         operation: str = entry["operation"]
 
-        raw_payload = entry.get("payload", "{}")
-        if isinstance(raw_payload, str):
-            try:
-                queued_payload: dict = json.loads(raw_payload)
-            except json.JSONDecodeError:
-                queued_payload = {}
-        else:
-            queued_payload = dict(raw_payload)
-
         logger.debug(
             "push_entry: queue_id=%d entity=%s/%s operation=%s",
-            queue_id, entity_type, entity_id, operation,
+            queue_id,
+            entity_type,
+            entity_id,
+            operation,
         )
 
         if entity_type != "model":
-            logger.debug(
-                "push_entry: entity_type=%r not supported yet — skipping.", entity_type
-            )
+            logger.debug("push_entry: entity_type=%r not supported yet — skipping.", entity_type)
             result.skipped += 1
             return
 
         local_entity = sqlite_backend.model_get(entity_id)
         if local_entity is None:
-            logger.debug(
-                "push_entry: entity %s not found in local SQLite — skipping.", entity_id
-            )
+            logger.debug("push_entry: entity %s not found in local SQLite — skipping.", entity_id)
             result.skipped += 1
             if not dry_run:
                 sqlite_backend.sync_mark_synced(queue_id)
@@ -334,9 +328,7 @@ class SyncEngine:
         entity_dict = dict(local_entity)
 
         if dry_run:
-            logger.debug(
-                "push_entry: [DRY RUN] would push %s/%s.", entity_type, entity_id
-            )
+            logger.debug("push_entry: [DRY RUN] would push %s/%s.", entity_type, entity_id)
             result.pushed += 1
             return
 
@@ -377,20 +369,28 @@ class SyncEngine:
             sqlite_backend.sync_mark_conflict(queue_id, json.dumps(remote_entity))
             logger.info(
                 "push_entry: conflict flagged for queue_id=%d entity=%s/%s.",
-                queue_id, entity_type, entity_id,
+                queue_id,
+                entity_type,
+                entity_id,
             )
             return
 
         new_version = int(entity_dict.get("sync_version", 0)) + 1
         sqlite_backend.sync_mark_synced(queue_id)
-        sqlite_backend.model_update(entity_id, {
-            "sync_status": "synced",
-            "sync_version": new_version,
-        })
+        sqlite_backend.model_update(
+            entity_id,
+            {
+                "sync_status": "synced",
+                "sync_version": new_version,
+            },
+        )
         result.pushed += 1
         logger.debug(
             "push_entry: ACK queue_id=%d entity=%s/%s new_version=%d.",
-            queue_id, entity_type, entity_id, new_version,
+            queue_id,
+            entity_type,
+            entity_id,
+            new_version,
         )
 
     def _push_create(self, entity_dict: dict, pg_backend) -> dict | None:
@@ -415,9 +415,7 @@ class SyncEngine:
         try:
             success = pg_backend.model_update(entity_id, entity_dict)
             if not success:
-                logger.warning(
-                    "_push_update: model_update returned False for id=%s.", entity_id
-                )
+                logger.warning("_push_update: model_update returned False for id=%s.", entity_id)
                 return None
             remote = pg_backend.model_get(entity_id)
             return remote if isinstance(remote, dict) else entity_dict
@@ -436,9 +434,7 @@ class SyncEngine:
         version = remote_model.get("version", "")
 
         if model_id and sqlite_backend.model_get(model_id) is not None:
-            logger.debug(
-                "pull_model: model id=%s already exists locally — skipping.", model_id
-            )
+            logger.debug("pull_model: model id=%s already exists locally — skipping.", model_id)
             return False
 
         try:
@@ -448,7 +444,8 @@ class SyncEngine:
             if existing_by_name:
                 logger.debug(
                     "pull_model: model name=%r version=%r already exists locally — skipping.",
-                    name, version,
+                    name,
+                    version,
                 )
                 return False
         except Exception:  # noqa: BLE001
@@ -459,7 +456,9 @@ class SyncEngine:
             sqlite_backend.model_insert(insert_payload)
             logger.debug(
                 "pull_model: inserted model id=%s name=%r version=%r.",
-                model_id, name, version,
+                model_id,
+                name,
+                version,
             )
             return True
         except Exception as exc:  # noqa: BLE001

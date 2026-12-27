@@ -14,7 +14,9 @@ def _requirement(owner: str = "aimran.test") -> PackageRequirement:
 
 
 def test_offline_plan_reports_missing_artifact(tmp_path: Path) -> None:
-    manager = PackageManager(tmp_path / "aimran.db", cache_path=tmp_path / "cache", lockfile_path=tmp_path / "lock.json")
+    manager = PackageManager(
+        tmp_path / "aimran.db", cache_path=tmp_path / "cache", lockfile_path=tmp_path / "lock.json"
+    )
 
     plan = manager.plan([_requirement()])
 
@@ -24,7 +26,9 @@ def test_offline_plan_reports_missing_artifact(tmp_path: Path) -> None:
 
 
 def test_cached_artifact_can_be_applied_and_lock_is_exact(tmp_path: Path) -> None:
-    manager = PackageManager(tmp_path / "aimran.db", cache_path=tmp_path / "cache", lockfile_path=tmp_path / "lock.json")
+    manager = PackageManager(
+        tmp_path / "aimran.db", cache_path=tmp_path / "cache", lockfile_path=tmp_path / "lock.json"
+    )
     artifact = tmp_path / "demo.whl"
     artifact.write_bytes(b"verified package bytes")
     requirement = _requirement()
@@ -42,7 +46,9 @@ def test_cached_artifact_can_be_applied_and_lock_is_exact(tmp_path: Path) -> Non
 
 
 def test_shared_artifact_survives_first_owner_release_and_rolls_back(tmp_path: Path) -> None:
-    manager = PackageManager(tmp_path / "aimran.db", cache_path=tmp_path / "cache", lockfile_path=tmp_path / "lock.json")
+    manager = PackageManager(
+        tmp_path / "aimran.db", cache_path=tmp_path / "cache", lockfile_path=tmp_path / "lock.json"
+    )
     artifact = tmp_path / "demo.whl"
     artifact.write_bytes(b"shared package")
     first = _requirement("extension.one")
@@ -62,7 +68,9 @@ def test_shared_artifact_survives_first_owner_release_and_rolls_back(tmp_path: P
 
 
 def test_hash_mismatch_is_rejected_before_cache_mutation(tmp_path: Path) -> None:
-    manager = PackageManager(tmp_path / "aimran.db", cache_path=tmp_path / "cache", lockfile_path=tmp_path / "lock.json")
+    manager = PackageManager(
+        tmp_path / "aimran.db", cache_path=tmp_path / "cache", lockfile_path=tmp_path / "lock.json"
+    )
     artifact = tmp_path / "demo.whl"
     artifact.write_bytes(b"actual bytes")
 

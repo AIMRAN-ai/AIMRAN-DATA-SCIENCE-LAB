@@ -64,6 +64,8 @@ def test_source_normalizers_keep_external_items_metadata_only(tmp_path: Path) ->
     assert items[0].installable is False
 
     mcp = next(source for source in service.sources() if source.id == "mcp")
-    items = service._normalize(mcp, {"servers": [{"server": {"name": "demo/server", "version": "1.0.0"}}]}, 10)
+    items = service._normalize(
+        mcp, {"servers": [{"server": {"name": "demo/server", "version": "1.0.0"}}]}, 10
+    )
     assert items[0].item_kind == "mcp-server"
     assert items[0].installable is False

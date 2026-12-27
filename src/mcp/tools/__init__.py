@@ -1,4 +1,5 @@
 """MCP tool implementations for the Aimran platform."""
+
 from __future__ import annotations
 
 import logging

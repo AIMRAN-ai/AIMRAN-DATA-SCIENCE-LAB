@@ -1,5 +1,5 @@
-import os
 import logging
+import os
 
 logger = logging.getLogger(__name__)
 
@@ -7,8 +7,7 @@ try:
     from celery import Celery
 except ImportError:
     raise ImportError(
-        "Celery is required for async task execution. "
-        "Install it with: pip install celery[redis]"
+        "Celery is required for async task execution. " "Install it with: pip install celery[redis]"
     )
 
 redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
@@ -32,11 +31,13 @@ celery_app.conf.update(
 
 @celery_app.task(bind=True, max_retries=3)
 def train_model_task(self, model_type: str, model_id: str, data_path: str, params: dict = None):
-    from src.models.random_forest import RandomForestModel
-    from src.models.gradient_boosting import GradientBoostingModel
-    from src.models.registry import register_model
     import pandas as pd
 
+    from src.models.gradient_boosting import GradientBoostingModel
+    from src.models.random_forest import RandomForestModel
+    from src.models.registry import register_model
+
+    model: RandomForestModel | GradientBoostingModel
     try:
         if model_type == "random_forest":
             model = RandomForestModel(**(params or {}))
@@ -67,8 +68,8 @@ def train_model_task(self, model_type: str, model_id: str, data_path: str, param
 
 @celery_app.task(bind=True, max_retries=3)
 def process_dataset_task(self, input_path: str, output_path: str, options: dict = None):
+
     from src.data.loaders import DataLoader, Preprocessor
-    import pandas as pd
 
     try:
         loader = DataLoader()
@@ -84,5 +85,6 @@ def process_dataset_task(self, input_path: str, output_path: str, options: dict 
         return {"status": "completed", "input": input_path, "output": output_path, "rows": len(df)}
     except Exception as exc:
         raise self.retry(exc=exc, countdown=60)
+
 
 logger.info("Celery worker initialized")

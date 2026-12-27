@@ -42,14 +42,22 @@ class ProviderRegistry:
         return {
             "ai": {
                 "enabled": bool(self._value("ai_agent.enabled", self.config.ai_agent.enabled)),
-                "default_provider": str(self._value("ai_agent.default_provider", self.config.ai_agent.default_provider)),
-                "default_model": str(self._value("ai_agent.default_model", self.config.ai_agent.default_model)),
+                "default_provider": str(
+                    self._value("ai_agent.default_provider", self.config.ai_agent.default_provider)
+                ),
+                "default_model": str(
+                    self._value("ai_agent.default_model", self.config.ai_agent.default_model)
+                ),
             },
             "cloud_sync": {
                 "enabled": bool(self._value("storage.cloud_sync.enabled", cloud.enabled)),
                 "provider": str(self._value("storage.cloud_sync.provider", cloud.provider)),
                 "bucket": str(self._value("storage.cloud_sync.bucket", cloud.bucket)),
-                "sync_interval_minutes": int(self._value("storage.cloud_sync.sync_interval_minutes", cloud.sync_interval_minutes)),
+                "sync_interval_minutes": int(
+                    self._value(
+                        "storage.cloud_sync.sync_interval_minutes", cloud.sync_interval_minutes
+                    )
+                ),
             },
         }
 
@@ -73,24 +81,39 @@ class ProviderRegistry:
             else:
                 env_name = f"{provider.upper()}_API_KEY"
                 configured = bool(os.getenv(env_name))
-                status = "configured" if enabled and configured else "degraded" if enabled else "disabled"
-                detail = "Credential reference detected" if configured else f"Set {env_name} through the secret store"
+                status = (
+                    "configured"
+                    if enabled and configured
+                    else "degraded" if enabled else "disabled"
+                )
+                detail = (
+                    "Credential reference detected"
+                    if configured
+                    else f"Set {env_name} through the secret store"
+                )
                 policy = "online-explicit"
-            result.append(ProviderStatus(provider, "ai", enabled, configured, status, policy, "ollama or none", detail))
+            result.append(
+                ProviderStatus(
+                    provider, "ai", enabled, configured, status, policy, "ollama or none", detail
+                )
+            )
 
         cloud = settings["cloud_sync"]
         cloud_enabled = bool(cloud["enabled"])
         cloud_configured = bool(cloud_enabled and cloud["provider"] and cloud["bucket"])
-        result.append(ProviderStatus(
-            "cloud-sync",
-            "artifact-sync",
-            cloud_enabled,
-            cloud_configured,
-            "configured" if cloud_configured else "degraded" if cloud_enabled else "disabled",
-            "online-queued",
-            "local queue",
-            f"Provider: {cloud['provider'] or 'none'}; bucket configured: {bool(cloud['bucket'])}",
-        ))
+        result.append(
+            ProviderStatus(
+                "cloud-sync",
+                "artifact-sync",
+                cloud_enabled,
+                cloud_configured,
+                "configured" if cloud_configured else "degraded" if cloud_enabled else "disabled",
+                "online-queued",
+                "local queue",
+                f"Provider: {cloud['provider'] or 'none'}; "
+                f"bucket configured: {bool(cloud['bucket'])}",
+            )
+        )
         return result
 
 

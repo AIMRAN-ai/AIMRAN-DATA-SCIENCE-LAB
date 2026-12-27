@@ -18,15 +18,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from src.data.catalog import DataAsset, DataCatalog
     from src.data.loaders import DataLoader, Preprocessor
-    from src.data.versioning import DataVersionStore, DataVersion
     from src.data.quality import (
-        DataQualityEngine,
         DataProfiler,
-        QualityRule,
+        DataQualityEngine,
         QualityReport,
+        QualityRule,
     )
-    from src.data.catalog import DataCatalog, DataAsset
+    from src.data.versioning import DataVersion, DataVersionStore
 
 
 _LOADERS = ("DataLoader", "Preprocessor")
@@ -41,18 +41,22 @@ def __getattr__(name: str):
     """PEP 562 lazy attribute resolution for the package."""
     if name in _LOADERS:
         from src.data import loaders
+
         return getattr(loaders, name)
 
     if name in _VERSIONING:
         from src.data import versioning
+
         return getattr(versioning, name)
 
     if name in _QUALITY:
         from src.data import quality
+
         return getattr(quality, name)
 
     if name in _CATALOG:
         from src.data import catalog
+
         return getattr(catalog, name)
 
     raise AttributeError(f"module 'src.data' has no attribute {name!r}")

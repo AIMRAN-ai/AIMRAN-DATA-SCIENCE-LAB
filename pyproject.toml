@@ -121,15 +121,6 @@ markers = [
   "slow: mark test as slow-running",
 ]
 
-# ── flake8 (via tool.flake8) ──────────────────────────────────────────────────
-[tool.flake8]
-max-line-length = 100
-exclude = [".git", "__pycache__", "env", ".venv", "build", "dist"]
-ignore = ["E203", "W503"]
-per-file-ignores = [
-  "__init__.py: F401",
-]
-
 # ── coverage ──────────────────────────────────────────────────────────────────
 [tool.coverage.run]
 source = ["src"]

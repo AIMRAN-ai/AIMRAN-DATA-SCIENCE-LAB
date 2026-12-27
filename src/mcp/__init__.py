@@ -21,6 +21,7 @@ Or via CLI::
 
     python cli.py lab   # starts MCP server automatically alongside FastAPI
 """
+
 from __future__ import annotations
 
 import logging

@@ -5,6 +5,7 @@ A conflict arises when the remote entity has been updated (higher sync_version)
 after the local snapshot was taken, and the payloads differ in at least one
 meaningful field.
 """
+
 from __future__ import annotations
 
 import enum
@@ -18,10 +19,10 @@ logger = logging.getLogger(__name__)
 class ConflictStrategy(enum.Enum):
     """Strategy used by :class:`ConflictResolver` to auto-resolve conflicts."""
 
-    LOCAL_WINS  = "local_wins"    # Always use local version
-    REMOTE_WINS = "remote_wins"   # Always use remote version
-    NEWER_WINS  = "newer_wins"    # Use whichever has a higher sync_version
-    MANUAL      = "manual"        # Flag for manual resolution; do not auto-resolve
+    LOCAL_WINS = "local_wins"  # Always use local version
+    REMOTE_WINS = "remote_wins"  # Always use remote version
+    NEWER_WINS = "newer_wins"  # Use whichever has a higher sync_version
+    MANUAL = "manual"  # Flag for manual resolution; do not auto-resolve
 
 
 class ConflictError(Exception):
@@ -71,13 +72,15 @@ class ConflictResolver:
             logger.debug(
                 "Remote version is newer (remote=%d, local=%d) but payloads are identical "
                 "in meaningful fields — treating as no conflict.",
-                remote_version, local_version,
+                remote_version,
+                local_version,
             )
             return False
 
         logger.debug(
             "Conflict detected: remote_version=%d > local_version=%d with meaningful diff.",
-            remote_version, local_version,
+            remote_version,
+            local_version,
         )
         return True
 
@@ -101,7 +104,10 @@ class ConflictResolver:
         """
         logger.info(
             "Resolving conflict for %s/%s (queue_id=%d) with strategy=%s.",
-            conflict.entity_type, conflict.entity_id, conflict.queue_id, self.strategy.value,
+            conflict.entity_type,
+            conflict.entity_id,
+            conflict.queue_id,
+            self.strategy.value,
         )
 
         if self.strategy is ConflictStrategy.LOCAL_WINS:

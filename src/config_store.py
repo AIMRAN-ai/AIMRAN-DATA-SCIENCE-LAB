@@ -239,7 +239,8 @@ class ConfigStore:
                     (active.updated_at, transaction_id),
                 )
                 conn.execute(
-                    "UPDATE restart_requests SET result='healthy', completed_at=? WHERE transaction_id=?",
+                    "UPDATE restart_requests SET result='healthy', "
+                    "completed_at=? WHERE transaction_id=?",
                     (active.updated_at, transaction_id),
                 )
             else:
@@ -276,7 +277,7 @@ class ConfigStore:
             ).fetchone()
             if row is None:
                 raise RuntimeError("Runtime state has not been initialised")
-            state = self._state_from_row(row)
+
             timestamp = _now()
             conn.execute(
                 """UPDATE runtime_state SET status='failed_health', updated_at=?
@@ -286,7 +287,11 @@ class ConfigStore:
             conn.execute(
                 """UPDATE runtime_transactions SET status='failed_health', logs=?, completed_at=?
                    WHERE id=?""",
-                (json.dumps([json.dumps(diagnostics or {}, sort_keys=True)]), timestamp, transaction_id),
+                (
+                    json.dumps([json.dumps(diagnostics or {}, sort_keys=True)]),
+                    timestamp,
+                    transaction_id,
+                ),
             )
             conn.execute(
                 """UPDATE restart_requests SET result='failed_health', completed_at=?
@@ -335,11 +340,9 @@ class ConfigStore:
             if row is None:
                 raise RuntimeError("No runtime state exists to roll back")
             current = self._state_from_row(row)
-            prior = conn.execute(
-                """SELECT before_state FROM runtime_transactions
+            prior = conn.execute("""SELECT before_state FROM runtime_transactions
                    WHERE status IN ('pending_restart', 'failed_health', 'committed')
-                   ORDER BY created_at DESC LIMIT 1"""
-            ).fetchone()
+                   ORDER BY created_at DESC LIMIT 1""").fetchone()
             if prior is None:
                 raise RuntimeError("No runtime transaction is available to roll back")
             restored = json.loads(prior["before_state"])
@@ -426,7 +429,8 @@ class ConfigStore:
             if row is None or row["revision"] is None:
                 return {}
             rows = conn.execute(
-                "SELECT setting_path, value, value_type FROM mode_overrides WHERE mode=? AND revision=?",
+                "SELECT setting_path, value, value_type FROM "
+                "mode_overrides WHERE mode=? AND revision=?",
                 (normalized, int(row["revision"])),
             ).fetchall()
             result: dict[str, Any] = {}
@@ -486,7 +490,9 @@ class ConfigStore:
                     value_type = "dict"
                 else:
                     value_type = "string"
-                encoded = json.dumps(value, sort_keys=True) if value_type != "string" else str(value)
+                encoded = (
+                    json.dumps(value, sort_keys=True) if value_type != "string" else str(value)
+                )
                 conn.execute(
                     """INSERT INTO mode_overrides
                        (mode, setting_path, value, value_type, source, revision)

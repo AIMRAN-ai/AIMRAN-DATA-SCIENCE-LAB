@@ -4,6 +4,7 @@ Abstract base interfaces and typed record dataclasses for the repository layer.
 All concrete repositories implement Repository[T] and return typed dataclass
 instances rather than raw dicts, keeping business logic decoupled from storage.
 """
+
 from __future__ import annotations
 
 import logging

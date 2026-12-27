@@ -11,6 +11,7 @@ Gate G2: Offline full-loop
 
 These tests are purely offline — they must NEVER make network calls.
 """
+
 from __future__ import annotations
 
 # ── Stdlib-only stubs for packages that are not installed in this environment ──
@@ -45,6 +46,7 @@ import pytest
 def isolated_db(tmp_path: Path) -> Path:
     """Return a path to a fresh, initialised SQLite database."""
     from src.db.sqlite_schema import init_sqlite
+
     db_path = tmp_path / "test_aimran.db"
     init_sqlite(db_path, wal=True)
     return db_path
@@ -57,10 +59,17 @@ def isolated_repos(isolated_db: Path):
     Redis and Postgres are both disabled.
     """
     from src.aimran_config import (
-        AimranConfig, PlatformConfig, StorageConfig,
-        RedisConfig, PostgresConfig, CloudSyncConfig,
-        ServerConfig, SecurityConfig, AIAgentConfig,
-        ObservabilityConfig, EnginesConfig,
+        AIAgentConfig,
+        AimranConfig,
+        CloudSyncConfig,
+        EnginesConfig,
+        ObservabilityConfig,
+        PlatformConfig,
+        PostgresConfig,
+        RedisConfig,
+        SecurityConfig,
+        ServerConfig,
+        StorageConfig,
     )
     from src.repositories.factory import create_repositories, reset_repositories
 
@@ -96,6 +105,7 @@ class TestG1ZeroDependencyBoot:
     def test_config_loads_without_toml_library(self, tmp_path: Path) -> None:
         """Config system degrades gracefully even without tomllib/tomli."""
         from src.aimran_config import AimranConfig
+
         cfg = AimranConfig()
         assert cfg.profile in ("solo", "dev", "production")
         assert cfg.server.port > 0
@@ -103,17 +113,22 @@ class TestG1ZeroDependencyBoot:
     def test_sqlite_schema_creates_all_tables(self, isolated_db: Path) -> None:
         """All 10 schema tables exist after init_sqlite."""
         from src.db.sqlite_schema import get_connection
+
         conn = get_connection(isolated_db)
         tables = {
             row[0]
-            for row in conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table'"
-            ).fetchall()
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         }
         expected = {
-            "model_registry", "experiments", "experiment_runs",
-            "automl_jobs", "users", "audit_log",
-            "file_snapshots", "metrics", "sync_queue",
+            "model_registry",
+            "experiments",
+            "experiment_runs",
+            "automl_jobs",
+            "users",
+            "audit_log",
+            "file_snapshots",
+            "metrics",
+            "sync_queue",
         }
         assert expected.issubset(tables), f"Missing tables: {expected - tables}"
         conn.close()
@@ -121,17 +136,16 @@ class TestG1ZeroDependencyBoot:
     def test_wal_mode_enabled(self, isolated_db: Path) -> None:
         """WAL journal mode is active."""
         from src.db.sqlite_schema import get_connection
+
         conn = get_connection(isolated_db)
         mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
         assert mode == "wal"
         conn.close()
 
-    def test_repositories_init_without_external_services(
-        self, isolated_repos
-    ) -> None:
+    def test_repositories_init_without_external_services(self, isolated_repos) -> None:
         """Repository factory boots successfully with zero external deps."""
-        from src.repositories.backends.sqlite_backend import SQLiteBackend
         from src.repositories.backends.memory_backend import MemoryBackend
+        from src.repositories.backends.sqlite_backend import SQLiteBackend
 
         assert isinstance(isolated_repos.models._backend, SQLiteBackend)
         assert isinstance(isolated_repos.experiments._backend, SQLiteBackend)
@@ -140,6 +154,7 @@ class TestG1ZeroDependencyBoot:
     def test_sqlite_availability_probe(self, isolated_db: Path) -> None:
         """is_sqlite_available returns True for a valid DB."""
         from src.db.sqlite_schema import is_sqlite_available
+
         assert is_sqlite_available(isolated_db) is True
         assert is_sqlite_available(isolated_db.parent / "nonexistent.db") is False
 
@@ -296,6 +311,7 @@ class TestG2OfflineFullLoop:
     def test_file_snapshots_table_exists(self, isolated_db: Path) -> None:
         """file_snapshots table is available for AI agent undo journal."""
         from src.repositories.backends.sqlite_backend import SQLiteBackend
+
         backend = SQLiteBackend(isolated_db)
         snap_id = backend.snapshot_insert(
             file_path="src/api/main.py",
@@ -311,6 +327,7 @@ class TestG2OfflineFullLoop:
     def test_metrics_insertion(self, isolated_db: Path) -> None:
         """Local metrics time-series table works without Prometheus."""
         from src.repositories.backends.sqlite_backend import SQLiteBackend
+
         backend = SQLiteBackend(isolated_db)
         backend.metric_insert("api_latency_ms", 12.5, labels={"endpoint": "/predict"})
         backend.metric_insert("api_latency_ms", 14.2, labels={"endpoint": "/predict"})
@@ -321,19 +338,27 @@ class TestG2OfflineFullLoop:
     def test_connectivity_detector_offline_path(self) -> None:
         """ConnectivityDetector.is_online() returns False for unreachable host."""
         from src.sync.connectivity import ConnectivityDetector
+
         # Use a non-routable address to simulate offline (RFC 5737 TEST-NET)
         detector = ConnectivityDetector(probe_host="192.0.2.1", probe_port=443, timeout=0.5)
         assert detector.is_online() is False
 
     def test_sync_engine_no_remote_configured(self, isolated_repos, isolated_db: Path) -> None:
         """SyncEngine.push() returns skipped result when no remote is configured."""
-        from src.sync.engine import SyncEngine
         from src.aimran_config import (
-            AimranConfig, PlatformConfig, StorageConfig,
-            RedisConfig, PostgresConfig, CloudSyncConfig,
-            ServerConfig, SecurityConfig, AIAgentConfig,
-            ObservabilityConfig, EnginesConfig,
+            AIAgentConfig,
+            AimranConfig,
+            CloudSyncConfig,
+            EnginesConfig,
+            ObservabilityConfig,
+            PlatformConfig,
+            PostgresConfig,
+            RedisConfig,
+            SecurityConfig,
+            ServerConfig,
+            StorageConfig,
         )
+        from src.sync.engine import SyncEngine
 
         cfg = AimranConfig(
             platform=PlatformConfig(profile="solo"),
@@ -364,8 +389,8 @@ class TestG2OfflineFullLoop:
 
     def test_artifact_sync_unavailable_when_not_configured(self) -> None:
         """ArtifactSync.available is False when no cloud provider is configured."""
-        from src.sync.artifact_sync import ArtifactSync
         from src.aimran_config import CloudSyncConfig
+        from src.sync.artifact_sync import ArtifactSync
 
         cfg = CloudSyncConfig(enabled=False, provider="", bucket="")
         syncer = ArtifactSync(cfg)
@@ -442,9 +467,7 @@ class TestG3SnapshotTableReady:
         backend = SQLiteBackend(isolated_db)
         session = "test-session-abc"
         for i in range(3):
-            backend.snapshot_insert(
-                f"src/file_{i}.py", b"content", session, "edit"
-            )
+            backend.snapshot_insert(f"src/file_{i}.py", b"content", session, "edit")
         # Insert one with a different session
         backend.snapshot_insert("src/other.py", b"other", "other-session", "edit")
 

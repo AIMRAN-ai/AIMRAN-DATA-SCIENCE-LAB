@@ -4,13 +4,14 @@ Tracks metrics, performance, and health across all services
 """
 
 import logging
-from typing import Dict, List, Any, Optional
-from datetime import datetime, timedelta
-from dataclasses import dataclass, field, asdict
-from collections import defaultdict
-import psutil
 import threading
 import time
+from collections import defaultdict
+from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta
+from typing import Any, Dict, List, Optional
+
+import psutil
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +19,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ServiceMetric:
     """Service metric data point"""
+
     service_id: str
     timestamp: str
     cpu_percent: float = 0.0
@@ -37,6 +39,7 @@ class ServiceMetric:
 @dataclass
 class ServiceHealthSnapshot:
     """Service health status at a point in time"""
+
     service_id: str
     language: str
     status: str  # running, stopped, error
@@ -64,7 +67,7 @@ class MetricsCollector:
 
             # Keep only recent metrics
             if len(self.metrics[service_id]) > self.max_history:
-                self.metrics[service_id] = self.metrics[service_id][-self.max_history:]
+                self.metrics[service_id] = self.metrics[service_id][-self.max_history :]
 
             return True
         except Exception as e:
@@ -77,8 +80,9 @@ class MetricsCollector:
             return self.metrics[service_id][-1]
         return None
 
-    def get_metrics_range(self, service_id: str, start_index: int = 0, 
-                         end_index: Optional[int] = None) -> List[ServiceMetric]:
+    def get_metrics_range(
+        self, service_id: str, start_index: int = 0, end_index: Optional[int] = None
+    ) -> List[ServiceMetric]:
         """Get range of metrics"""
         if service_id not in self.metrics:
             return []
@@ -111,11 +115,11 @@ class MetricsCollector:
             return {}
 
         return {
-            'avg_cpu_percent': sum(m.cpu_percent for m in metrics) / len(metrics),
-            'avg_memory_mb': sum(m.memory_mb for m in metrics) / len(metrics),
-            'avg_memory_percent': sum(m.memory_percent for m in metrics) / len(metrics),
-            'avg_latency_ms': sum(m.average_latency_ms for m in metrics) / len(metrics),
-            'avg_error_rate': sum(m.error_rate for m in metrics) / len(metrics),
+            "avg_cpu_percent": sum(m.cpu_percent for m in metrics) / len(metrics),
+            "avg_memory_mb": sum(m.memory_mb for m in metrics) / len(metrics),
+            "avg_memory_percent": sum(m.memory_percent for m in metrics) / len(metrics),
+            "avg_latency_ms": sum(m.average_latency_ms for m in metrics) / len(metrics),
+            "avg_error_rate": sum(m.error_rate for m in metrics) / len(metrics),
         }
 
     def get_all_services_latest(self) -> Dict[str, ServiceMetric]:
@@ -146,13 +150,14 @@ class HealthMonitor:
         self.alerts: List[Dict[str, Any]] = []
         self.max_snapshots = 500
         self.thresholds = {
-            'cpu_percent': 80.0,
-            'memory_percent': 85.0,
-            'error_rate': 0.05,
+            "cpu_percent": 80.0,
+            "memory_percent": 85.0,
+            "error_rate": 0.05,
         }
 
-    def take_health_snapshot(self, service_id: str, language: str, 
-                           status: str, is_healthy: bool) -> ServiceHealthSnapshot:
+    def take_health_snapshot(
+        self, service_id: str, language: str, status: str, is_healthy: bool
+    ) -> ServiceHealthSnapshot:
         """Take a health snapshot of a service"""
         try:
             latest_metric = self.metrics.get_latest_metric(service_id)
@@ -174,7 +179,9 @@ class HealthMonitor:
 
             # Keep only recent snapshots
             if len(self.health_snapshots[service_id]) > self.max_snapshots:
-                self.health_snapshots[service_id] = self.health_snapshots[service_id][-self.max_snapshots:]
+                self.health_snapshots[service_id] = self.health_snapshots[service_id][
+                    -self.max_snapshots :
+                ]
 
             # Check for alerts
             self._check_health_conditions(snapshot)
@@ -188,32 +195,38 @@ class HealthMonitor:
         """Check for health conditions that trigger alerts"""
         alerts = []
 
-        if snapshot.cpu_usage > self.thresholds['cpu_percent']:
-            alerts.append({
-                'type': 'HIGH_CPU',
-                'service_id': snapshot.service_id,
-                'value': snapshot.cpu_usage,
-                'threshold': self.thresholds['cpu_percent'],
-            })
+        if snapshot.cpu_usage > self.thresholds["cpu_percent"]:
+            alerts.append(
+                {
+                    "type": "HIGH_CPU",
+                    "service_id": snapshot.service_id,
+                    "value": snapshot.cpu_usage,
+                    "threshold": self.thresholds["cpu_percent"],
+                }
+            )
 
-        if snapshot.memory_usage > self.thresholds['memory_percent']:
-            alerts.append({
-                'type': 'HIGH_MEMORY',
-                'service_id': snapshot.service_id,
-                'value': snapshot.memory_usage,
-                'threshold': self.thresholds['memory_percent'],
-            })
+        if snapshot.memory_usage > self.thresholds["memory_percent"]:
+            alerts.append(
+                {
+                    "type": "HIGH_MEMORY",
+                    "service_id": snapshot.service_id,
+                    "value": snapshot.memory_usage,
+                    "threshold": self.thresholds["memory_percent"],
+                }
+            )
 
         if not snapshot.is_healthy:
-            alerts.append({
-                'type': 'SERVICE_UNHEALTHY',
-                'service_id': snapshot.service_id,
-                'status': snapshot.status,
-            })
+            alerts.append(
+                {
+                    "type": "SERVICE_UNHEALTHY",
+                    "service_id": snapshot.service_id,
+                    "status": snapshot.status,
+                }
+            )
 
         # Record alerts
         for alert in alerts:
-            alert['timestamp'] = datetime.now().isoformat()
+            alert["timestamp"] = datetime.now().isoformat()
             self.alerts.append(alert)
             logger.warning(f"⚠️ Alert: {alert['type']} for {snapshot.service_id}")
 
@@ -241,7 +254,7 @@ class HealthMonitor:
         result = []
 
         for alert in self.alerts[-limit:]:
-            alert_time = datetime.fromisoformat(alert.get('timestamp', ''))
+            alert_time = datetime.fromisoformat(alert.get("timestamp", ""))
             if alert_time >= cutoff_time:
                 result.append(alert)
 
@@ -260,8 +273,7 @@ class PerformanceAnalyzer:
     def __init__(self, metrics_collector: MetricsCollector):
         self.metrics = metrics_collector
 
-    def get_service_performance_report(self, service_id: str, 
-                                      minutes: int = 60) -> Dict[str, Any]:
+    def get_service_performance_report(self, service_id: str, minutes: int = 60) -> Dict[str, Any]:
         """Generate performance report for service"""
         try:
             metrics = self.metrics.get_metrics_since(service_id, minutes)
@@ -275,28 +287,28 @@ class PerformanceAnalyzer:
             error_rates = [m.error_rate for m in metrics]
 
             return {
-                'service_id': service_id,
-                'period_minutes': minutes,
-                'data_points': len(metrics),
-                'cpu': {
-                    'min': min(cpu_values) if cpu_values else 0,
-                    'max': max(cpu_values) if cpu_values else 0,
-                    'avg': sum(cpu_values) / len(cpu_values) if cpu_values else 0,
+                "service_id": service_id,
+                "period_minutes": minutes,
+                "data_points": len(metrics),
+                "cpu": {
+                    "min": min(cpu_values) if cpu_values else 0,
+                    "max": max(cpu_values) if cpu_values else 0,
+                    "avg": sum(cpu_values) / len(cpu_values) if cpu_values else 0,
                 },
-                'memory': {
-                    'min': min(memory_values) if memory_values else 0,
-                    'max': max(memory_values) if memory_values else 0,
-                    'avg': sum(memory_values) / len(memory_values) if memory_values else 0,
+                "memory": {
+                    "min": min(memory_values) if memory_values else 0,
+                    "max": max(memory_values) if memory_values else 0,
+                    "avg": sum(memory_values) / len(memory_values) if memory_values else 0,
                 },
-                'latency': {
-                    'min': min(latency_values) if latency_values else 0,
-                    'max': max(latency_values) if latency_values else 0,
-                    'avg': sum(latency_values) / len(latency_values) if latency_values else 0,
+                "latency": {
+                    "min": min(latency_values) if latency_values else 0,
+                    "max": max(latency_values) if latency_values else 0,
+                    "avg": sum(latency_values) / len(latency_values) if latency_values else 0,
                 },
-                'error_rate': {
-                    'min': min(error_rates) if error_rates else 0,
-                    'max': max(error_rates) if error_rates else 0,
-                    'avg': sum(error_rates) / len(error_rates) if error_rates else 0,
+                "error_rate": {
+                    "min": min(error_rates) if error_rates else 0,
+                    "max": max(error_rates) if error_rates else 0,
+                    "avg": sum(error_rates) / len(error_rates) if error_rates else 0,
                 },
             }
         except Exception as e:
@@ -323,29 +335,35 @@ class PerformanceAnalyzer:
             report = self.get_service_performance_report(service_id)
             bottlenecks = []
 
-            if report.get('cpu', {}).get('avg', 0) > 70:
-                bottlenecks.append({
-                    'type': 'HIGH_CPU',
-                    'severity': 'high',
-                    'avg_value': report['cpu']['avg'],
-                    'recommendation': 'Optimize CPU-intensive operations',
-                })
+            if report.get("cpu", {}).get("avg", 0) > 70:
+                bottlenecks.append(
+                    {
+                        "type": "HIGH_CPU",
+                        "severity": "high",
+                        "avg_value": report["cpu"]["avg"],
+                        "recommendation": "Optimize CPU-intensive operations",
+                    }
+                )
 
-            if report.get('memory', {}).get('avg', 0) > 75:
-                bottlenecks.append({
-                    'type': 'HIGH_MEMORY',
-                    'severity': 'high',
-                    'avg_value': report['memory']['avg'],
-                    'recommendation': 'Review memory usage and optimize data structures',
-                })
+            if report.get("memory", {}).get("avg", 0) > 75:
+                bottlenecks.append(
+                    {
+                        "type": "HIGH_MEMORY",
+                        "severity": "high",
+                        "avg_value": report["memory"]["avg"],
+                        "recommendation": "Review memory usage and optimize data structures",
+                    }
+                )
 
-            if report.get('latency', {}).get('avg', 0) > 1000:
-                bottlenecks.append({
-                    'type': 'HIGH_LATENCY',
-                    'severity': 'medium',
-                    'avg_value': report['latency']['avg'],
-                    'recommendation': 'Optimize slow operations or add caching',
-                })
+            if report.get("latency", {}).get("avg", 0) > 1000:
+                bottlenecks.append(
+                    {
+                        "type": "HIGH_LATENCY",
+                        "severity": "medium",
+                        "avg_value": report["latency"]["avg"],
+                        "recommendation": "Optimize slow operations or add caching",
+                    }
+                )
 
             return bottlenecks
         except Exception as e:
@@ -365,10 +383,7 @@ class RealtimeMonitoringSystem:
     def start_monitoring(self):
         """Start monitoring thread"""
         if self.monitoring_thread is None or not self.monitoring_thread.is_alive():
-            self.monitoring_thread = threading.Thread(
-                target=self._monitoring_loop,
-                daemon=True
-            )
+            self.monitoring_thread = threading.Thread(target=self._monitoring_loop, daemon=True)
             self.monitoring_thread.start()
             logger.info("✅ Real-time monitoring started")
 
@@ -384,7 +399,7 @@ class RealtimeMonitoringSystem:
             try:
                 # Collect system metrics
                 metric = ServiceMetric(
-                    service_id='system',
+                    service_id="system",
                     timestamp=datetime.now().isoformat(),
                     cpu_percent=psutil.cpu_percent(interval=0.1),
                     memory_percent=psutil.virtual_memory().percent,
@@ -401,15 +416,15 @@ class RealtimeMonitoringSystem:
     def get_system_status(self) -> Dict[str, Any]:
         """Get current system status"""
         try:
-            metric = self.metrics_collector.get_latest_metric('system')
+            metric = self.metrics_collector.get_latest_metric("system")
             health = self.health_monitor.get_all_health_status()
             recent_alerts = self.health_monitor.get_recent_alerts(minutes=30)
 
             return {
-                'timestamp': datetime.now().isoformat(),
-                'system_metrics': metric.to_dict() if metric else {},
-                'service_health': {sid: s.__dict__ for sid, s in health.items()},
-                'recent_alerts': recent_alerts,
+                "timestamp": datetime.now().isoformat(),
+                "system_metrics": metric.to_dict() if metric else {},
+                "service_health": {sid: s.__dict__ for sid, s in health.items()},
+                "recent_alerts": recent_alerts,
             }
         except Exception as e:
             logger.error(f"❌ Failed to get status: {str(e)}")
@@ -419,6 +434,7 @@ class RealtimeMonitoringSystem:
 # Global monitoring system instance (lazy init — call init_monitoring() explicitly)
 _monitoring_system_instance = None
 
+
 def get_monitoring_system() -> RealtimeMonitoringSystem:
     """Get or create the monitoring system singleton"""
     global _monitoring_system_instance
@@ -426,12 +442,14 @@ def get_monitoring_system() -> RealtimeMonitoringSystem:
         _monitoring_system_instance = RealtimeMonitoringSystem()
     return _monitoring_system_instance
 
+
 def init_monitoring():
     """Initialize and start the monitoring system explicitly"""
     system = get_monitoring_system()
     system.start_monitoring()
     logger.info("✅ Real-Time Monitoring System initialized")
     return system
+
 
 # Backward-compatible alias
 monitoring_system = None

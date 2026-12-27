@@ -1,6 +1,7 @@
 """
 Pre-edit file snapshot and undo journal engine for Aimran Data Science Lab.
 """
+
 from __future__ import annotations
 
 import difflib
@@ -183,13 +184,9 @@ class SnapshotEngine:
                 if isinstance(raw_snap, (bytes, bytearray))
                 else str(raw_snap).encode("utf-8")
             )
-            snap_lines = snap_bytes.decode("utf-8", errors="replace").splitlines(
-                keepends=True
-            )
+            snap_lines = snap_bytes.decode("utf-8", errors="replace").splitlines(keepends=True)
             curr_lines = (
-                target.read_bytes()
-                .decode("utf-8", errors="replace")
-                .splitlines(keepends=True)
+                target.read_bytes().decode("utf-8", errors="replace").splitlines(keepends=True)
             )
 
             diff_lines = difflib.unified_diff(

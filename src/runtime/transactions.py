@@ -56,7 +56,9 @@ class RuntimeTransactionService:
         if not report.can_activate:
             state = self.store.get_state(runtime_plan.mode)
             return RuntimeApplyResult(None, runtime_plan, report, state, activated=False)
-        transaction_id, state = self.store.request_mode(runtime_plan.mode, requested_by=requested_by)
+        transaction_id, state = self.store.request_mode(
+            runtime_plan.mode, requested_by=requested_by
+        )
         return RuntimeApplyResult(transaction_id, runtime_plan, report, state, activated=False)
 
     def activate(
@@ -71,17 +73,23 @@ class RuntimeTransactionService:
         runtime_plan, report = self.plan(state.desired_mode)
         if not report.can_activate:
             self.store.mark_failed_health(transaction_id, report.as_dict())
-            return RuntimeApplyResult(transaction_id, runtime_plan, report, self.store.get_state(), False, True)
+            return RuntimeApplyResult(
+                transaction_id, runtime_plan, report, self.store.get_state(), False, True
+            )
         if restart is not None and not restart():
             diagnostics = {"phase": "restart", "message": "Supervisor restart callback failed"}
             self.store.mark_failed_health(transaction_id, diagnostics)
             _, rolled_back = self.store.rollback(requested_by="runtime-supervisor")
-            return RuntimeApplyResult(transaction_id, runtime_plan, report, rolled_back, False, True)
+            return RuntimeApplyResult(
+                transaction_id, runtime_plan, report, rolled_back, False, True
+            )
         healthy, diagnostics = health_check(runtime_plan) if health_check else (True, {})
         if not healthy:
             self.store.mark_failed_health(transaction_id, diagnostics)
             _, rolled_back = self.store.rollback(requested_by="runtime-supervisor")
-            return RuntimeApplyResult(transaction_id, runtime_plan, report, rolled_back, False, True)
+            return RuntimeApplyResult(
+                transaction_id, runtime_plan, report, rolled_back, False, True
+            )
         state = self.store.activate_pending(transaction_id=transaction_id)
         self.store.record_health("runtime", "healthy", diagnostics)
         return RuntimeApplyResult(transaction_id, runtime_plan, report, state, True, False)

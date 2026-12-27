@@ -1,16 +1,17 @@
-import os
 import logging
+import os
+
 try:
     from dotenv import load_dotenv
 except ImportError:  # python-dotenv is optional for the local/offline boot path
-    def load_dotenv(*args, **kwargs):
-        return False
+    pass
+else:
+    load_dotenv()
 
-# Load environment variables
-load_dotenv()
 
 class Config:
     """Base configuration"""
+
     DEBUG = os.getenv("DEBUG", "False") == "True"
     ENVIRONMENT = os.getenv("ENVIRONMENT", "development")
 
@@ -47,12 +48,14 @@ class Config:
 
 class DevelopmentConfig(Config):
     """Development configuration"""
+
     DEBUG = True
     ENVIRONMENT = "development"
 
 
 class ProductionConfig(Config):
     """Production configuration"""
+
     DEBUG = False
     ENVIRONMENT = "production"
 
@@ -67,6 +70,7 @@ class ProductionConfig(Config):
 
 class TestingConfig(Config):
     """Testing configuration"""
+
     DEBUG = True
     ENVIRONMENT = "testing"
     TESTING = True
@@ -86,7 +90,7 @@ def setup_logging(config):
     """Setup application logging"""
     logging.basicConfig(
         level=getattr(logging, config.LOG_LEVEL),
-        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     )
     return logging.getLogger(__name__)
 

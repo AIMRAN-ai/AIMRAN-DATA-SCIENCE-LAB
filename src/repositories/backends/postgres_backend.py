@@ -11,6 +11,7 @@ instance if one was supplied, or returns sensible empty defaults.
 Never import this module at the package level if Postgres is disabled — the
 graceful-degradation logic in model_registry_db handles missing SQLAlchemy.
 """
+
 from __future__ import annotations
 
 import logging
@@ -89,11 +90,11 @@ class PostgresBackend:
         """
         return {
             "id": pg.get("model_id", ""),
-            "name": pg.get("model_id", ""),       # Postgres uses model_id as logical name
+            "name": pg.get("model_id", ""),  # Postgres uses model_id as logical name
             "version": pg.get("version", 1),
             "task_type": pg.get("task") or pg.get("model_type", "classification"),
             "metrics": pg.get("metrics", {}),
-            "hyperparams": pg.get("tags", {}),    # tags → hyperparams
+            "hyperparams": pg.get("tags", {}),  # tags → hyperparams
             "artifact_path": None,
             "sha256_checksum": None,
             "is_champion": bool(pg.get("is_champion", False)),
@@ -179,9 +180,7 @@ class PostgresBackend:
                     return None
                 return record
         except Exception as exc:
-            logger.warning(
-                "PostgresBackend.model_get_by_name failed for name=%s: %s", name, exc
-            )
+            logger.warning("PostgresBackend.model_get_by_name failed for name=%s: %s", name, exc)
         if self._fallback:
             return self._fallback.model_get_by_name(name, champion_only)
         return None
@@ -213,7 +212,7 @@ class PostgresBackend:
                 model_ids = []
 
             records: list[dict] = []
-            for model_id in model_ids[offset: offset + limit]:
+            for model_id in model_ids[offset : offset + limit]:
                 result = db_get_model(model_id)
                 if result:
                     meta, blob = result
@@ -241,9 +240,7 @@ class PostgresBackend:
         """
         if self._fallback:
             return self._fallback.model_update(id, updates)
-        logger.warning(
-            "PostgresBackend.model_update: no SQLite fallback available; update skipped"
-        )
+        logger.warning("PostgresBackend.model_update: no SQLite fallback available; update skipped")
         return False
 
     def model_delete(self, id: str) -> bool:
@@ -285,9 +282,7 @@ class PostgresBackend:
                 version = meta.get("version", 1)
                 return db_promote_champion(name, version)
         except Exception as exc:
-            logger.warning(
-                "PostgresBackend.model_promote_champion failed for id=%s: %s", id, exc
-            )
+            logger.warning("PostgresBackend.model_promote_champion failed for id=%s: %s", id, exc)
         if self._fallback:
             return self._fallback.model_promote_champion(id, name)
         return False

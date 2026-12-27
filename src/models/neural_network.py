@@ -50,17 +50,17 @@ class NeuralNetworkModel(BaseModel):
     def _init_model(self) -> None:
         if self.model_type == "regression":
             from sklearn.neural_network import MLPRegressor
+
             self.model = MLPRegressor(**self._kwargs)
         else:
             from sklearn.neural_network import MLPClassifier
+
             self.model = MLPClassifier(**self._kwargs)
 
     def train(self, X: pd.DataFrame, y: pd.Series) -> "NeuralNetworkModel":
         super().train(X, y)
         self.evaluate(X, y, task=self.model_type)
-        logger.info(
-            "NeuralNetworkModel (%s) trained — metrics: %s", self.model_type, self.metrics
-        )
+        logger.info("NeuralNetworkModel (%s) trained — metrics: %s", self.model_type, self.metrics)
         return self
 
     @property

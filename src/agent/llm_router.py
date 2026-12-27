@@ -1,6 +1,7 @@
 """
 LLM provider router with offline-first Ollama priority and cloud fallback.
 """
+
 from __future__ import annotations
 
 import json
@@ -22,7 +23,7 @@ class LLMResponse:
 
     content: str
     model: str
-    provider: str          # "ollama" | "anthropic" | "openai" | "google" | "none"
+    provider: str  # "ollama" | "anthropic" | "openai" | "google" | "none"
     tokens_used: int = 0
     cached: bool = False
 
@@ -146,10 +147,7 @@ class LLMRouter:
             if not target_model:
                 return bool(models)
             names = [str(m.get("name", "")) for m in models if isinstance(m, dict)]
-            return any(
-                target_model == name or name.startswith(target_model)
-                for name in names
-            )
+            return any(target_model == name or name.startswith(target_model) for name in names)
         except Exception:
             return False
 
@@ -188,9 +186,7 @@ class LLMRouter:
                 body = json.loads(resp.read().decode("utf-8"))
 
             content = str(body.get("message", {}).get("content", ""))
-            tokens = int(
-                body.get("eval_count", 0) + body.get("prompt_eval_count", 0)
-            )
+            tokens = int(body.get("eval_count", 0) + body.get("prompt_eval_count", 0))
             return LLMResponse(
                 content=content,
                 model=model,
@@ -222,14 +218,10 @@ class LLMRouter:
                 kwargs["system"] = system
 
             resp = client.messages.create(**kwargs)
-            content_parts = [
-                 getattr(block, "text", "")
-                for block in getattr(resp, "content", [])
-            ]
+            content_parts = [getattr(block, "text", "") for block in getattr(resp, "content", [])]
             usage = getattr(resp, "usage", None)
             tokens = (
-                int(getattr(usage, "input_tokens", 0))
-                + int(getattr(usage, "output_tokens", 0))
+                int(getattr(usage, "input_tokens", 0)) + int(getattr(usage, "output_tokens", 0))
                 if usage
                 else 0
             )

@@ -3,6 +3,7 @@
 import logging
 import logging.handlers
 from pathlib import Path
+
 from src.config import config
 
 # Create logs directory if it doesn't exist
@@ -17,9 +18,7 @@ def setup_logger(name: str, log_file: str = "logs/app.log") -> logging.Logger:
 
     # File handler
     file_handler = logging.handlers.RotatingFileHandler(
-        log_file,
-        maxBytes=10485760,  # 10MB
-        backupCount=10
+        log_file, maxBytes=10485760, backupCount=10  # 10MB
     )
     file_handler.setLevel(getattr(logging, config.LOG_LEVEL))
 
@@ -29,8 +28,7 @@ def setup_logger(name: str, log_file: str = "logs/app.log") -> logging.Logger:
 
     # Formatter
     formatter = logging.Formatter(
-        '%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-        datefmt='%Y-%m-%d %H:%M:%S'
+        "%(asctime)s - %(name)s - %(levelname)s - %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
     )
 
     file_handler.setFormatter(formatter)

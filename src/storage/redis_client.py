@@ -1,3 +1,9 @@
+import typing
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from redis import Redis
+
 import logging
 import os
 import pickle
@@ -11,7 +17,7 @@ class RedisClient:
 
     def __init__(self, url: Optional[str] = None):
         self._url = url or os.getenv("REDIS_URL", "redis://localhost:6379/0")
-        self._redis = None
+        self._redis: "Redis | None" = None
         self._connected = False
         self._fallback: dict[str, Any] = {}
         self._init()
@@ -62,10 +68,10 @@ class RedisClient:
         if client:
             try:
                 raw = client.get(key)
-                return json.loads(raw) if raw else None
+                return typing.cast(Optional[dict], json.loads(raw) if raw else None)
             except Exception as exc:
                 logger.error("Redis get_json error: %s", exc)
-        return self._fallback.get(key)
+        return typing.cast(Optional[dict], self._fallback.get(key))
 
     def delete(self, key: str) -> None:
         client = self._r()

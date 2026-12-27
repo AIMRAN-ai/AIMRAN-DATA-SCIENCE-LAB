@@ -1,16 +1,21 @@
-import pytest
 import numpy as np
 import pandas as pd
+
 from src.models.base_model import BaseModel
-from src.models.random_forest import RandomForestModel
 from src.models.gradient_boosting import GradientBoostingModel
-from src.models.registry import register_model, get_model, list_models, save_model_registry, load_model_registry
-from sklearn.ensemble import RandomForestClassifier
+from src.models.random_forest import RandomForestModel
+from src.models.registry import (
+    get_model,
+    list_models,
+    load_model_registry,
+    register_model,
+    save_model_registry,
+)
 
 
 def test_base_model_evaluation(sample_data, mock_model):
-    X = sample_data.drop('target', axis=1)
-    y = sample_data['target']
+    X = sample_data.drop("target", axis=1)
+    y = sample_data["target"]
 
     mock_model.fit(X, y)
 
@@ -21,15 +26,15 @@ def test_base_model_evaluation(sample_data, mock_model):
 
     metrics = model.evaluate(X, y, task="classification")
 
-    assert 'accuracy' in metrics
-    assert 'precision' in metrics
-    assert 'recall' in metrics
-    assert 'f1' in metrics
+    assert "accuracy" in metrics
+    assert "precision" in metrics
+    assert "recall" in metrics
+    assert "f1" in metrics
 
 
 def test_feature_importance(sample_data, mock_model):
-    X = sample_data.drop('target', axis=1)
-    y = sample_data['target']
+    X = sample_data.drop("target", axis=1)
+    y = sample_data["target"]
 
     mock_model.fit(X, y)
 
@@ -45,8 +50,8 @@ def test_feature_importance(sample_data, mock_model):
 
 
 def test_random_forest_trains_and_predicts(sample_data):
-    X = sample_data.drop('target', axis=1)
-    y = sample_data['target']
+    X = sample_data.drop("target", axis=1)
+    y = sample_data["target"]
 
     model = RandomForestModel(task="classification", n_estimators=10, random_state=42)
     model.train(X, y)
@@ -61,7 +66,7 @@ def test_random_forest_trains_and_predicts(sample_data):
 
 def test_random_forest_regression():
     np.random.seed(42)
-    X = pd.DataFrame({'feat1': np.random.randn(50), 'feat2': np.random.randn(50)})
+    X = pd.DataFrame({"feat1": np.random.randn(50), "feat2": np.random.randn(50)})
     y = pd.Series(np.random.randn(50))
 
     model = RandomForestModel(task="regression", n_estimators=10, random_state=42)
@@ -73,8 +78,8 @@ def test_random_forest_regression():
 
 
 def test_gradient_boosting_trains(sample_data):
-    X = sample_data.drop('target', axis=1)
-    y = sample_data['target']
+    X = sample_data.drop("target", axis=1)
+    y = sample_data["target"]
 
     model = GradientBoostingModel(task="classification", n_estimators=10, random_state=42)
     model.train(X, y)
@@ -85,8 +90,8 @@ def test_gradient_boosting_trains(sample_data):
 
 
 def test_model_registry_register_and_get(sample_data):
-    X = sample_data.drop('target', axis=1)
-    y = sample_data['target']
+    X = sample_data.drop("target", axis=1)
+    y = sample_data["target"]
 
     model = RandomForestModel(task="classification", n_estimators=10, random_state=42)
     model.train(X, y)
@@ -101,11 +106,11 @@ def test_model_registry_register_and_get(sample_data):
 
 
 def test_model_registry_save_load(sample_data):
-    import tempfile
     import os
+    import tempfile
 
-    X = sample_data.drop('target', axis=1)
-    y = sample_data['target']
+    X = sample_data.drop("target", axis=1)
+    y = sample_data["target"]
 
     model = RandomForestModel(task="classification", n_estimators=10, random_state=42)
     model.train(X, y)
@@ -117,6 +122,7 @@ def test_model_registry_save_load(sample_data):
     save_model_registry(registry_file)
 
     from src.models.registry import MODEL_REGISTRY
+
     MODEL_REGISTRY.clear()
     assert len(list_models()) == 0
 
@@ -126,4 +132,5 @@ def test_model_registry_save_load(sample_data):
     assert loaded.is_trained
 
     import shutil
+
     shutil.rmtree(tmp_dir, ignore_errors=True)

@@ -2,9 +2,9 @@
 
 from src.extensions.catalog import CatalogEntry, ExtensionCatalog
 from src.extensions.manifest import ExtensionManifest, ManifestValidationError
+from src.extensions.marketplace import MarketplaceItem, MarketplaceService, MarketplaceSource
 from src.extensions.registry import ExtensionRegistry
 from src.extensions.state_store import ExtensionStateStore
-from src.extensions.marketplace import MarketplaceItem, MarketplaceService, MarketplaceSource
 
 __all__ = [
     "CatalogEntry",

@@ -16,16 +16,22 @@ Usage::
     result = engine.push()
     print(f"Pushed: {result.pushed}, Conflicts: {result.conflicts}")
 """
+
 from __future__ import annotations
 
-from src.sync.models import SyncResult, ConflictRecord, SyncManifest
-from src.sync.engine import SyncEngine
 from src.sync.artifact_sync import ArtifactSync
-from src.sync.connectivity import ConnectivityDetector
 from src.sync.conflict import ConflictResolver, ConflictStrategy
+from src.sync.connectivity import ConnectivityDetector
+from src.sync.engine import SyncEngine
+from src.sync.models import ConflictRecord, SyncManifest, SyncResult
 
 __all__ = [
-    "SyncEngine", "ArtifactSync", "ConnectivityDetector",
-    "ConflictResolver", "ConflictStrategy",
-    "SyncResult", "ConflictRecord", "SyncManifest",
+    "SyncEngine",
+    "ArtifactSync",
+    "ConnectivityDetector",
+    "ConflictResolver",
+    "ConflictStrategy",
+    "SyncResult",
+    "ConflictRecord",
+    "SyncManifest",
 ]

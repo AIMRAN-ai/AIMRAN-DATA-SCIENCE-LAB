@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!requirements.txt
+!cli.py
+!worker.py
+!src/
+!src/**
+!ui/
+!ui/**
+**/__pycache__/
+**/*.pyc
+**/.env*
+**/*.db

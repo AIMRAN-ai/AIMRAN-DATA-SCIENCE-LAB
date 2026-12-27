@@ -8,10 +8,9 @@ from __future__ import annotations
 import logging
 import time
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-import numpy as np
 import pandas as pd
 
 warnings.filterwarnings("ignore")
@@ -22,6 +21,7 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class AutoMLConfig:
@@ -55,6 +55,7 @@ class AutoMLConfig:
 # ---------------------------------------------------------------------------
 # Result types
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class ModelCandidate:
@@ -116,6 +117,7 @@ class AutoMLResult:
 # Engine
 # ---------------------------------------------------------------------------
 
+
 class AutoMLEngine:
     """
     Enterprise AutoML engine.
@@ -140,26 +142,83 @@ class AutoMLEngine:
     """
 
     # Candidate definitions: (display_name, ModelClass, default_params)
-    _CLASSIFICATION_CANDIDATES = [
-        ("RandomForest",        "sklearn.ensemble.RandomForestClassifier",       {"n_estimators": 100, "random_state": 42, "n_jobs": -1}),
-        ("GradientBoosting",    "sklearn.ensemble.GradientBoostingClassifier",   {"n_estimators": 100, "random_state": 42}),
-        ("LogisticRegression",  "sklearn.linear_model.LogisticRegression",       {"max_iter": 1000, "random_state": 42}),
-        ("SVM",                 "sklearn.svm.SVC",                               {"probability": True, "random_state": 42}),
-        ("KNN",                 "sklearn.neighbors.KNeighborsClassifier",        {"n_neighbors": 5}),
-        ("ExtraTrees",          "sklearn.ensemble.ExtraTreesClassifier",         {"n_estimators": 100, "random_state": 42, "n_jobs": -1}),
-        ("XGBoost",             "xgboost.XGBClassifier",                         {"n_estimators": 200, "random_state": 42, "n_jobs": -1, "tree_method": "hist", "eval_metric": "logloss", "verbosity": 0}),
-        ("LightGBM",            "lightgbm.LGBMClassifier",                       {"n_estimators": 200, "random_state": 42, "n_jobs": -1, "verbose": -1}),
+    _CLASSIFICATION_CANDIDATES: list[tuple[str, str, dict[str, Any]]] = [
+        (
+            "RandomForest",
+            "sklearn.ensemble.RandomForestClassifier",
+            {"n_estimators": 100, "random_state": 42, "n_jobs": -1},
+        ),
+        (
+            "GradientBoosting",
+            "sklearn.ensemble.GradientBoostingClassifier",
+            {"n_estimators": 100, "random_state": 42},
+        ),
+        (
+            "LogisticRegression",
+            "sklearn.linear_model.LogisticRegression",
+            {"max_iter": 1000, "random_state": 42},
+        ),
+        ("SVM", "sklearn.svm.SVC", {"probability": True, "random_state": 42}),
+        ("KNN", "sklearn.neighbors.KNeighborsClassifier", {"n_neighbors": 5}),
+        (
+            "ExtraTrees",
+            "sklearn.ensemble.ExtraTreesClassifier",
+            {"n_estimators": 100, "random_state": 42, "n_jobs": -1},
+        ),
+        (
+            "XGBoost",
+            "xgboost.XGBClassifier",
+            {
+                "n_estimators": 200,
+                "random_state": 42,
+                "n_jobs": -1,
+                "tree_method": "hist",
+                "eval_metric": "logloss",
+                "verbosity": 0,
+            },
+        ),
+        (
+            "LightGBM",
+            "lightgbm.LGBMClassifier",
+            {"n_estimators": 200, "random_state": 42, "n_jobs": -1, "verbose": -1},
+        ),
     ]
 
-    _REGRESSION_CANDIDATES = [
-        ("RandomForest",     "sklearn.ensemble.RandomForestRegressor",     {"n_estimators": 100, "random_state": 42, "n_jobs": -1}),
-        ("GradientBoosting", "sklearn.ensemble.GradientBoostingRegressor", {"n_estimators": 100, "random_state": 42}),
-        ("Ridge",            "sklearn.linear_model.Ridge",                 {"alpha": 1.0}),
-        ("Lasso",            "sklearn.linear_model.Lasso",                 {"alpha": 1.0, "max_iter": 5000}),
-        ("KNN",              "sklearn.neighbors.KNeighborsRegressor",      {"n_neighbors": 5}),
-        ("ExtraTrees",       "sklearn.ensemble.ExtraTreesRegressor",       {"n_estimators": 100, "random_state": 42, "n_jobs": -1}),
-        ("XGBoost",          "xgboost.XGBRegressor",                       {"n_estimators": 200, "random_state": 42, "n_jobs": -1, "tree_method": "hist", "verbosity": 0}),
-        ("LightGBM",         "lightgbm.LGBMRegressor",                     {"n_estimators": 200, "random_state": 42, "n_jobs": -1, "verbose": -1}),
+    _REGRESSION_CANDIDATES: list[tuple[str, str, dict[str, Any]]] = [
+        (
+            "RandomForest",
+            "sklearn.ensemble.RandomForestRegressor",
+            {"n_estimators": 100, "random_state": 42, "n_jobs": -1},
+        ),
+        (
+            "GradientBoosting",
+            "sklearn.ensemble.GradientBoostingRegressor",
+            {"n_estimators": 100, "random_state": 42},
+        ),
+        ("Ridge", "sklearn.linear_model.Ridge", {"alpha": 1.0}),
+        ("Lasso", "sklearn.linear_model.Lasso", {"alpha": 1.0, "max_iter": 5000}),
+        ("KNN", "sklearn.neighbors.KNeighborsRegressor", {"n_neighbors": 5}),
+        (
+            "ExtraTrees",
+            "sklearn.ensemble.ExtraTreesRegressor",
+            {"n_estimators": 100, "random_state": 42, "n_jobs": -1},
+        ),
+        (
+            "XGBoost",
+            "xgboost.XGBRegressor",
+            {
+                "n_estimators": 200,
+                "random_state": 42,
+                "n_jobs": -1,
+                "tree_method": "hist",
+                "verbosity": 0,
+            },
+        ),
+        (
+            "LightGBM",
+            "lightgbm.LGBMRegressor",
+            {"n_estimators": 200, "random_state": 42, "n_jobs": -1, "verbose": -1},
+        ),
     ]
 
     def __init__(
@@ -211,7 +270,7 @@ class AutoMLEngine:
         -------
         AutoMLResult
         """
-        from sklearn.model_selection import cross_val_score, StratifiedKFold, KFold
+        from sklearn.model_selection import KFold, StratifiedKFold, cross_val_score
         from sklearn.preprocessing import LabelEncoder, StandardScaler
 
         cfg = self._config
@@ -227,7 +286,10 @@ class AutoMLEngine:
 
         logger.info(
             "AutoML starting — task=%s, features=%d, samples=%d, budget=%.0fs",
-            task, X.shape[1], len(X), cfg.time_budget,
+            task,
+            X.shape[1],
+            len(X),
+            cfg.time_budget,
         )
 
         # Preprocessing
@@ -243,7 +305,8 @@ class AutoMLEngine:
 
         # Cross-validation strategy
         candidates_cfg = (
-            self._CLASSIFICATION_CANDIDATES if task == "classification"
+            self._CLASSIFICATION_CANDIDATES
+            if task == "classification"
             else self._REGRESSION_CANDIDATES
         )
         cv_strategy = (
@@ -285,7 +348,12 @@ class AutoMLEngine:
                 if cfg.verbose:
                     logger.info(
                         "  [%d] %-20s | %s: %.4f ± %.4f | %.0fms",
-                        trial, name, scoring, scores.mean(), scores.std(), elapsed_ms,
+                        trial,
+                        name,
+                        scoring,
+                        scores.mean(),
+                        scores.std(),
+                        elapsed_ms,
                     )
 
             except Exception as exc:
@@ -321,7 +389,10 @@ class AutoMLEngine:
 
         logger.info(
             "AutoML complete — best: %s | %s=%.4f | %.0fms",
-            best.name, scoring, best.cv_score, total_ms,
+            best.name,
+            scoring,
+            best.cv_score,
+            total_ms,
         )
         return result
 
@@ -347,6 +418,7 @@ class AutoMLEngine:
     @staticmethod
     def _preprocess(X: pd.DataFrame) -> pd.DataFrame:
         from sklearn.preprocessing import LabelEncoder
+
         X = X.copy()
         for col in X.select_dtypes(include=["object", "category"]).columns:
             le = LabelEncoder()
@@ -362,17 +434,17 @@ class AutoMLEngine:
 
     @staticmethod
     def _build_leaderboard(candidates: List[ModelCandidate]) -> pd.DataFrame:
-        rows = sorted(
-            [
-                {
-                    "rank": 0,
-                    "model": c.name,
-                    "cv_score": round(c.cv_score, 4),
-                    "cv_std": round(c.cv_std, 4),
-                    "training_time_ms": round(c.training_time_ms, 2),
-                }
-                for c in candidates
-            ],
+        rows: list[dict[str, Any]] = [
+            {
+                "rank": 0,
+                "model": c.name,
+                "cv_score": round(c.cv_score, 4),
+                "cv_std": round(c.cv_std, 4),
+                "training_time_ms": round(c.training_time_ms, 2),
+            }
+            for c in candidates
+        ]
+        rows.sort(
             key=lambda r: r["cv_score"],
             reverse=True,
         )
@@ -397,9 +469,7 @@ class AutoMLEngine:
                 "Small dataset (<1 000 rows) — results may not generalise; consider augmentation."
             )
         if X.shape[1] > 50:
-            recs.append(
-                "Many features detected — run feature selection to reduce dimensionality."
-            )
+            recs.append("Many features detected — run feature selection to reduce dimensionality.")
         sorted_c = sorted(all_candidates, key=lambda c: c.cv_score, reverse=True)
         if len(sorted_c) > 1:
             gap = sorted_c[0].cv_score - sorted_c[1].cv_score

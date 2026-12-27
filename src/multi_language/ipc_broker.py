@@ -4,14 +4,15 @@ Enables real-time message passing between services
 """
 
 import json
-import redis
 import logging
-from typing import Dict, List, Callable, Any, Optional
-from dataclasses import dataclass, asdict
-from datetime import datetime
+import typing
 import uuid
-import asyncio
+from dataclasses import asdict, dataclass
+from datetime import datetime
 from threading import Thread
+from typing import Any, Callable, Dict, List, Optional
+
+import redis
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +20,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class Message:
     """Message definition"""
+
     id: str
     source_service: str
     topic: str
@@ -30,11 +32,11 @@ class Message:
     def to_json(self) -> str:
         """Convert to JSON"""
         data = asdict(self)
-        data['headers'] = self.headers or {}
+        data["headers"] = self.headers or {}
         return json.dumps(data)
 
     @staticmethod
-    def from_json(json_str: str) -> 'Message':
+    def from_json(json_str: str | bytes) -> "Message":
         """Create from JSON"""
         data = json.loads(json_str)
         return Message(**data)
@@ -43,8 +45,7 @@ class Message:
 class Topic:
     """Topic definition"""
 
-    def __init__(self, name: str, description: str = "", 
-                 message_retention: int = 3600):
+    def __init__(self, name: str, description: str = "", message_retention: int = 3600):
         self.name = name
         self.description = description
         self.message_retention = message_retention  # seconds
@@ -53,40 +54,33 @@ class Topic:
     def to_dict(self) -> Dict:
         """Convert to dictionary"""
         return {
-            'name': self.name,
-            'description': self.description,
-            'message_retention': self.message_retention,
-            'subscribers': len(self.subscribers),
+            "name": self.name,
+            "description": self.description,
+            "message_retention": self.message_retention,
+            "subscribers": len(self.subscribers),
         }
 
 
 class IPCBroker:
     """Inter-Process Communication Broker using Redis"""
 
-    def __init__(self, redis_host: str = 'localhost', redis_port: int = 6379):
-        self.redis = redis.Redis(
-            host=redis_host,
-            port=redis_port,
-            decode_responses=True
-        )
+    def __init__(self, redis_host: str = "localhost", redis_port: int = 6379):
+        self.redis = redis.Redis(host=redis_host, port=redis_port, decode_responses=True)
         self.prefix = "aimran:broker:"
         self.topics: Dict[str, Topic] = {}
         self.subscribers: Dict[str, List[Callable]] = {}
         self.message_queue_size = 1000
 
-    def create_topic(self, topic_name: str, description: str = "", 
-                     message_retention: int = 3600) -> bool:
+    def create_topic(
+        self, topic_name: str, description: str = "", message_retention: int = 3600
+    ) -> bool:
         """Create a new topic"""
         try:
             topic = Topic(topic_name, description, message_retention)
             self.topics[topic_name] = topic
 
             # Store in Redis
-            self.redis.hset(
-                f"{self.prefix}topics",
-                topic_name,
-                json.dumps(topic.to_dict())
-            )
+            self.redis.hset(f"{self.prefix}topics", topic_name, json.dumps(topic.to_dict()))
 
             logger.info(f"✅ Created topic: {topic_name}")
             return True
@@ -94,8 +88,13 @@ class IPCBroker:
             logger.error(f"❌ Failed to create topic: {str(e)}")
             return False
 
-    def publish(self, topic_name: str, payload: Dict[str, Any], 
-               source_service: str = "system", priority: int = 5) -> bool:
+    def publish(
+        self,
+        topic_name: str,
+        payload: Dict[str, Any],
+        source_service: str = "system",
+        priority: int = 5,
+    ) -> bool:
         """Publish message to topic"""
         try:
             message = Message(
@@ -104,14 +103,11 @@ class IPCBroker:
                 topic=topic_name,
                 payload=payload,
                 timestamp=datetime.now().isoformat(),
-                priority=priority
+                priority=priority,
             )
 
             # Publish via Redis pub/sub
-            self.redis.publish(
-                f"{self.prefix}topic:{topic_name}",
-                message.to_json()
-            )
+            self.redis.publish(f"{self.prefix}topic:{topic_name}", message.to_json())
 
             # Store in message queue for persistence
             queue_key = f"{self.prefix}queue:{topic_name}"
@@ -140,11 +136,7 @@ class IPCBroker:
             self.subscribers[topic_name].append(callback)
 
             # Start subscription thread
-            thread = Thread(
-                target=self._listen_to_topic,
-                args=(topic_name, callback),
-                daemon=True
-            )
+            thread = Thread(target=self._listen_to_topic, args=(topic_name, callback), daemon=True)
             thread.start()
 
             logger.info(f"📥 Subscribed to {topic_name} with ID: {subscription_id}")
@@ -160,9 +152,9 @@ class IPCBroker:
             pubsub.subscribe(f"{self.prefix}topic:{topic_name}")
 
             for message in pubsub.listen():
-                if message['type'] == 'message':
+                if message["type"] == "message":
                     try:
-                        msg = Message.from_json(message['data'])
+                        msg = Message.from_json(message["data"])
                         callback(msg)
                     except Exception as e:
                         logger.error(f"❌ Error processing message: {str(e)}")
@@ -193,7 +185,7 @@ class IPCBroker:
                 try:
                     msg = Message.from_json(msg_json)
                     result.append(msg)
-                except:
+                except Exception:
                     pass
 
             return result
@@ -210,7 +202,7 @@ class IPCBroker:
                 try:
                     topic_data = json.loads(topic_json)
                     result.append(topic_data)
-                except:
+                except Exception:
                     pass
             return result
         except Exception as e:
@@ -229,10 +221,10 @@ class IPCBroker:
             sub_count = len(self.subscribers.get(topic_name, []))
 
             return {
-                'topic': topic_name,
-                'message_count': msg_count,
-                'subscribers': sub_count,
-                'timestamp': datetime.now().isoformat(),
+                "topic": topic_name,
+                "message_count": msg_count,
+                "subscribers": sub_count,
+                "timestamp": datetime.now().isoformat(),
             }
         except Exception as e:
             logger.error(f"❌ Failed to get stats: {str(e)}")
@@ -252,20 +244,19 @@ class EventBus:
     def _initialize_system_topics(self):
         """Initialize system event topics"""
         system_events = [
-            'service.registered',
-            'service.deregistered',
-            'service.started',
-            'service.stopped',
-            'service.error',
-            'health.check',
-            'metrics.updated',
+            "service.registered",
+            "service.deregistered",
+            "service.started",
+            "service.stopped",
+            "service.error",
+            "health.check",
+            "metrics.updated",
         ]
 
         for event_type in system_events:
             self.broker.create_topic(event_type)
 
-    def emit(self, event_type: str, data: Dict[str, Any], 
-            source: str = "system") -> bool:
+    def emit(self, event_type: str, data: Dict[str, Any], source: str = "system") -> bool:
         """Emit an event"""
         return self.broker.publish(event_type, data, source)
 
@@ -289,12 +280,8 @@ class EventBus:
 class MessageQueue:
     """Reliable message queue with persistence"""
 
-    def __init__(self, redis_host: str = 'localhost', redis_port: int = 6379):
-        self.redis = redis.Redis(
-            host=redis_host,
-            port=redis_port,
-            decode_responses=True
-        )
+    def __init__(self, redis_host: str = "localhost", redis_port: int = 6379):
+        self.redis = redis.Redis(host=redis_host, port=redis_port, decode_responses=True)
         self.prefix = "aimran:queue:"
 
     def enqueue(self, queue_name: str, message: Dict[str, Any]) -> bool:
@@ -312,8 +299,8 @@ class MessageQueue:
         try:
             queue_key = f"{self.prefix}{queue_name}"
             msg_json = self.redis.lpop(queue_key)
-            if msg_json:
-                return json.loads(msg_json)
+            if isinstance(msg_json, (bytes, str)) and msg_json:
+                return typing.cast(Optional[Dict], json.loads(msg_json))
             return None
         except Exception as e:
             logger.error(f"❌ Failed to dequeue: {str(e)}")
@@ -344,12 +331,14 @@ _ipc_broker_instance = None
 _event_bus_instance = None
 _message_queue_instance = None
 
+
 def get_ipc_broker() -> IPCBroker:
     """Get or create the IPC broker singleton"""
     global _ipc_broker_instance
     if _ipc_broker_instance is None:
         _ipc_broker_instance = IPCBroker()
     return _ipc_broker_instance
+
 
 def get_event_bus() -> EventBus:
     """Get or create the event bus singleton"""
@@ -358,12 +347,14 @@ def get_event_bus() -> EventBus:
         _event_bus_instance = EventBus(get_ipc_broker())
     return _event_bus_instance
 
+
 def get_message_queue() -> MessageQueue:
     """Get or create the message queue singleton"""
     global _message_queue_instance
     if _message_queue_instance is None:
         _message_queue_instance = MessageQueue()
     return _message_queue_instance
+
 
 def init_ipc():
     """Initialize all IPC components explicitly"""
@@ -372,6 +363,7 @@ def init_ipc():
     queue = get_message_queue()
     logger.info("✅ IPC Broker, Event Bus, and Message Queue initialized")
     return broker, bus, queue
+
 
 # Backward-compatible aliases
 ipc_broker = None

@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+import typing
 from typing import Any, Dict, Optional
 
 logger = logging.getLogger(__name__)
@@ -18,6 +19,7 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Redis client (lazy, graceful)
 # ---------------------------------------------------------------------------
+
 
 class RedisClient:
     """
@@ -33,18 +35,20 @@ class RedisClient:
         fallback_to_memory: bool = True,
     ):
         import os
+
         self._url = url or os.getenv("REDIS_URL", "redis://localhost:6379/0")
         self._fallback = fallback_to_memory
         self._client: Optional[Any] = None
         self._memory: Dict[str, Any] = {}
         self._memory_ttl: Dict[str, float] = {}
-        self._redis_available: Optional[bool] = None   # None = not yet tried
+        self._redis_available: Optional[bool] = None  # None = not yet tried
 
     def _connect(self) -> bool:
         if self._redis_available is not None:
             return self._redis_available
         try:
             import redis
+
             c = redis.from_url(self._url, socket_connect_timeout=1, socket_timeout=1)
             c.ping()
             self._client = c
@@ -92,10 +96,11 @@ class RedisClient:
 # AutoML job store
 # ---------------------------------------------------------------------------
 
+
 class AutoJobStore:
     """Key-value store for AutoML job results (24h TTL)."""
 
-    _TTL = 60 * 60 * 24   # 24 hours
+    _TTL = 60 * 60 * 24  # 24 hours
 
     def __init__(self, redis: Optional[RedisClient] = None):
         self._redis = redis or RedisClient()
@@ -105,12 +110,13 @@ class AutoJobStore:
         self._redis.set(f"{self._prefix}{job_id}", data, ttl_seconds=self._TTL)
 
     def get(self, job_id: str) -> Optional[Dict[str, Any]]:
-        return self._redis.get(f"{self._prefix}{job_id}")
+        return typing.cast(Optional[Dict[str, Any]], self._redis.get(f"{self._prefix}{job_id}"))
 
 
 # ---------------------------------------------------------------------------
 # Drift store
 # ---------------------------------------------------------------------------
+
 
 class DriftStore:
     """Key-value store for drift reports (7d TTL)."""
@@ -125,12 +131,13 @@ class DriftStore:
         self._redis.set(f"{self._prefix}{model_id}", report, ttl_seconds=self._TTL)
 
     def get(self, model_id: str) -> Optional[Dict[str, Any]]:
-        return self._redis.get(f"{self._prefix}{model_id}")
+        return typing.cast(Optional[Dict[str, Any]], self._redis.get(f"{self._prefix}{model_id}"))
 
 
 # ---------------------------------------------------------------------------
 # DB initialisation
 # ---------------------------------------------------------------------------
+
 
 def init_db() -> None:
     """
@@ -139,14 +146,15 @@ def init_db() -> None:
     Degrades gracefully when the DB URL is not configured (dev / test).
     """
     import os
+
     db_url = os.getenv("DATABASE_URL", "")
     if not db_url:
         logger.info("DATABASE_URL not set — skipping DB initialisation (using in-memory stores)")
         return
 
     try:
-        from alembic.config import Config as AlembicConfig
         from alembic import command as alembic_cmd
+        from alembic.config import Config as AlembicConfig
 
         cfg = AlembicConfig("alembic.ini")
         alembic_cmd.upgrade(cfg, "head")

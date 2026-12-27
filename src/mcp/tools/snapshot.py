@@ -1,6 +1,7 @@
 """
 Snapshot MCP tools: list snapshots, restore files, view diffs, and rollback sessions.
 """
+
 from __future__ import annotations
 
 import logging
@@ -76,9 +77,7 @@ def session_rollback(session_id: str) -> ToolResult:
 
         cfg = get_config()
         count = SnapshotEngine(cfg.sqlite_path).undo_session(session_id)
-        return ToolResult.ok(
-            f"Rolled back {count} file(s) from session {session_id}"
-        )
+        return ToolResult.ok(f"Rolled back {count} file(s) from session {session_id}")
     except Exception as exc:
         logger.warning("session_rollback failed for %s: %s", session_id, exc)
         return ToolResult.error(str(exc))

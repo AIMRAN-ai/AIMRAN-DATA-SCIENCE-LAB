@@ -42,10 +42,12 @@ logger = logging.getLogger(__name__)
 
 try:
     import tomllib  # Python 3.11+
+
     _TOML_AVAILABLE = True
 except ImportError:
     try:
         import tomli as tomllib  # type: ignore[no-redef]
+
         _TOML_AVAILABLE = True
     except ImportError:
         tomllib = None  # type: ignore[assignment]
@@ -454,7 +456,9 @@ def _build_env_fallback() -> AimranConfig:
 
     Uses the same env-key names as the legacy ``src/config.py`` where applicable.
     """
-    profile = os.getenv("AIMRAN_MODE", os.getenv("AIMRAN_PROFILE", os.getenv("ENVIRONMENT", "solo")))
+    profile = os.getenv(
+        "AIMRAN_MODE", os.getenv("AIMRAN_PROFILE", os.getenv("ENVIRONMENT", "solo"))
+    )
     # Normalise: map legacy ENVIRONMENT values → aimran profiles
     _env_map = {"development": "dev", "production": "production", "testing": "solo"}
     profile = _env_map.get(profile, profile)
@@ -484,17 +488,17 @@ def _apply_env_overrides(cfg: AimranConfig) -> None:
     - ``DATABASE_URL``           → ``storage.postgres.url``
     - ``REDIS_URL``              → ``storage.redis.url``
     """
-    if (v := os.getenv("AIMRAN_MODE", os.getenv("AIMRAN_PROFILE"))):
+    if v := os.getenv("AIMRAN_MODE", os.getenv("AIMRAN_PROFILE")):
         cfg.platform.mode = normalize_mode(v).value
         cfg.platform.profile = legacy_profile_for_mode(cfg.platform.mode)
 
-    if (v := os.getenv("AIMRAN_SQLITE_PATH")):
+    if v := os.getenv("AIMRAN_SQLITE_PATH"):
         cfg.storage.sqlite_path = v
 
-    if (v := os.getenv("DATABASE_URL")):
+    if v := os.getenv("DATABASE_URL"):
         cfg.storage.postgres.url = v
 
-    if (v := os.getenv("REDIS_URL")):
+    if v := os.getenv("REDIS_URL"):
         cfg.storage.redis.url = v
 
 
@@ -579,8 +583,7 @@ def load_config(toml_path: Optional[Path] = None) -> AimranConfig:
 
     if not toml_path.is_file():
         logger.warning(
-            "aimran.toml not found at '%s' — "
-            "falling back to environment-variable defaults.",
+            "aimran.toml not found at '%s' — " "falling back to environment-variable defaults.",
             toml_path,
         )
         cfg = _build_env_fallback()
@@ -594,9 +597,7 @@ def load_config(toml_path: Optional[Path] = None) -> AimranConfig:
         cfg = _parse_toml(raw)
         logger.info("Loaded aimran.toml from '%s' (profile=%s)", toml_path, cfg.profile)
     except Exception as exc:  # pragma: no cover
-        logger.error(
-            "Failed to parse '%s': %s — falling back to env defaults.", toml_path, exc
-        )
+        logger.error("Failed to parse '%s': %s — falling back to env defaults.", toml_path, exc)
         cfg = _build_env_fallback()
 
     _apply_env_overrides(cfg)

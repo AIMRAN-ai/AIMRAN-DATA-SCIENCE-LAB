@@ -30,6 +30,7 @@ Severity = Literal["error", "warning"]
 # Dataclasses
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class QualityRule:
     """
@@ -58,7 +59,7 @@ class QualityRule:
     rule_type: RuleType
     params: Dict[str, Any] = field(default_factory=dict)
     severity: Severity = "error"
-    custom_fn: Optional[Callable[[pd.DataFrame], tuple[bool, str]]] = None
+    custom_fn: Optional[Callable[[pd.DataFrame], tuple[bool, str] | tuple[bool, str, Dict]]] = None
 
 
 @dataclass
@@ -72,12 +73,13 @@ class QualityReport:
     warnings: int
     total_checks: int
     rules_results: List[Dict[str, Any]]
-    score: float          # 0–100; 100 means all error-severity checks passed
+    score: float  # 0–100; 100 means all error-severity checks passed
 
 
 # ---------------------------------------------------------------------------
 # Engine
 # ---------------------------------------------------------------------------
+
 
 class DataQualityEngine:
     """
@@ -129,27 +131,23 @@ class DataQualityEngine:
                 if not passed:
                     error_failed += 1
 
-            results.append({
-                "rule": rule.name,
-                "column": rule.column,
-                "rule_type": rule.rule_type,
-                "severity": rule.severity,
-                "passed": passed,
-                "message": message,
-                "detail": detail,
-            })
+            results.append(
+                {
+                    "rule": rule.name,
+                    "column": rule.column,
+                    "rule_type": rule.rule_type,
+                    "severity": rule.severity,
+                    "passed": passed,
+                    "message": message,
+                    "detail": detail,
+                }
+            )
 
         passed_count = sum(1 for r in results if r["passed"])
         failed_count = len(results) - passed_count
-        warning_count = sum(
-            1 for r in results if not r["passed"] and r["severity"] == "warning"
-        )
+        warning_count = sum(1 for r in results if not r["passed"] and r["severity"] == "warning")
 
-        score = (
-            100.0 * (error_total - error_failed) / error_total
-            if error_total > 0
-            else 100.0
-        )
+        score = 100.0 * (error_total - error_failed) / error_total if error_total > 0 else 100.0
 
         report = QualityReport(
             dataset_name=dataset_name,
@@ -164,7 +162,11 @@ class DataQualityEngine:
 
         logger.info(
             "Quality check for '%s': score=%.1f, passed=%d, failed=%d, warnings=%d.",
-            dataset_name, report.score, report.passed, report.failed, report.warnings,
+            dataset_name,
+            report.score,
+            report.passed,
+            report.failed,
+            report.warnings,
         )
         return report
 
@@ -183,40 +185,48 @@ class DataQualityEngine:
 
         # Not-null for every column
         for col in df.columns:
-            engine.add_rule(QualityRule(
-                name=f"not_null_{col}",
-                column=col,
-                rule_type="not_null",
-                severity="warning",
-            ))
+            engine.add_rule(
+                QualityRule(
+                    name=f"not_null_{col}",
+                    column=col,
+                    rule_type="not_null",
+                    severity="warning",
+                )
+            )
 
         # Duplicates across the full DataFrame
-        engine.add_rule(QualityRule(
-            name="no_duplicate_rows",
-            column="",
-            rule_type="unique",
-            severity="warning",
-        ))
+        engine.add_rule(
+            QualityRule(
+                name="no_duplicate_rows",
+                column="",
+                rule_type="unique",
+                severity="warning",
+            )
+        )
 
         # Outlier check for numeric columns
         for col in df.select_dtypes(include=[np.number]).columns:
-            engine.add_rule(QualityRule(
-                name=f"outlier_{col}",
-                column=col,
-                rule_type="custom",
-                severity="warning",
-                custom_fn=self._make_outlier_fn(col),
-            ))
+            engine.add_rule(
+                QualityRule(
+                    name=f"outlier_{col}",
+                    column=col,
+                    rule_type="custom",
+                    severity="warning",
+                    custom_fn=self._make_outlier_fn(col),
+                )
+            )
 
         # Cardinality check for object columns
         for col in df.select_dtypes(include=["object", "category"]).columns:
-            engine.add_rule(QualityRule(
-                name=f"cardinality_{col}",
-                column=col,
-                rule_type="custom",
-                severity="warning",
-                custom_fn=self._make_cardinality_fn(col),
-            ))
+            engine.add_rule(
+                QualityRule(
+                    name=f"cardinality_{col}",
+                    column=col,
+                    rule_type="custom",
+                    severity="warning",
+                    custom_fn=self._make_cardinality_fn(col),
+                )
+            )
 
         return engine.run_checks(df, dataset_name)
 
@@ -230,7 +240,11 @@ class DataQualityEngine:
         null_count = int(df[column].isnull().sum())
         passed = null_count == 0
         pct = null_count / len(df) * 100 if len(df) > 0 else 0.0
-        return passed, f"{null_count} nulls ({pct:.1f}%)", {"null_count": null_count, "null_pct": pct}
+        return (
+            passed,
+            f"{null_count} nulls ({pct:.1f}%)",
+            {"null_count": null_count, "null_pct": pct},
+        )
 
     @staticmethod
     def duplicate_check(df: pd.DataFrame, column: str = "") -> tuple[bool, str, Dict]:
@@ -245,7 +259,9 @@ class DataQualityEngine:
         return passed, f"{dup_count} duplicates across {label}", {"duplicate_count": dup_count}
 
     @staticmethod
-    def range_check(df: pd.DataFrame, column: str, min_val: float, max_val: float) -> tuple[bool, str, Dict]:
+    def range_check(
+        df: pd.DataFrame, column: str, min_val: float, max_val: float
+    ) -> tuple[bool, str, Dict]:
         """Fail if any value in *column* is outside [*min_val*, *max_val*]."""
         series = df[column].dropna()
         out_of_range = int(((series < min_val) | (series > max_val)).sum())
@@ -253,7 +269,11 @@ class DataQualityEngine:
         return (
             passed,
             f"{out_of_range} values outside [{min_val}, {max_val}]",
-            {"out_of_range_count": out_of_range, "min": float(series.min()), "max": float(series.max())},
+            {
+                "out_of_range_count": out_of_range,
+                "min": float(series.min()),
+                "max": float(series.max()),
+            },
         )
 
     @staticmethod
@@ -271,7 +291,9 @@ class DataQualityEngine:
         return passed, f"{len(mismatches)} dtype mismatches", {"mismatches": mismatches}
 
     @staticmethod
-    def outlier_check(df: pd.DataFrame, column: str, z_threshold: float = 3.0) -> tuple[bool, str, Dict]:
+    def outlier_check(
+        df: pd.DataFrame, column: str, z_threshold: float = 3.0
+    ) -> tuple[bool, str, Dict]:
         """Fail if any value's z-score exceeds *z_threshold*."""
         series = df[column].dropna()
         if series.std() == 0:
@@ -364,8 +386,8 @@ class DataQualityEngine:
             "",
             "## Summary",
             "",
-            f"| Metric         | Count |",
-            f"|----------------|-------|",
+            "| Metric         | Count |",
+            "|----------------|-------|",
             f"| Total checks   | {report.total_checks} |",
             f"| Passed         | {report.passed} |",
             f"| Failed (error) | {report.failed - report.warnings} |",
@@ -378,7 +400,11 @@ class DataQualityEngine:
         ]
 
         for r in report.rules_results:
-            status = "✅ PASS" if r["passed"] else ("⚠️ WARN" if r["severity"] == "warning" else "❌ FAIL")
+            status = (
+                "✅ PASS"
+                if r["passed"]
+                else ("⚠️ WARN" if r["severity"] == "warning" else "❌ FAIL")
+            )
             lines.append(
                 f"| {r['rule']} | {r['column'] or '(all)'} | {r['rule_type']} "
                 f"| {r['severity']} | {status} | {r['message']} |"
@@ -391,9 +417,7 @@ class DataQualityEngine:
     # Internal evaluation dispatcher
     # ------------------------------------------------------------------
 
-    def _evaluate_rule(
-        self, rule: QualityRule, df: pd.DataFrame
-    ) -> tuple[bool, str, Dict]:
+    def _evaluate_rule(self, rule: QualityRule, df: pd.DataFrame) -> tuple[bool, str, Dict]:
         """Dispatch a single rule to the correct check function."""
         try:
             if rule.rule_type == "not_null":
@@ -404,7 +428,8 @@ class DataQualityEngine:
 
             if rule.rule_type == "range":
                 return self.range_check(
-                    df, rule.column,
+                    df,
+                    rule.column,
                     rule.params.get("min", float("-inf")),
                     rule.params.get("max", float("inf")),
                 )
@@ -435,18 +460,21 @@ class DataQualityEngine:
     def _make_outlier_fn(column: str) -> Callable[[pd.DataFrame], tuple[bool, str, Dict]]:
         def _fn(df: pd.DataFrame) -> tuple[bool, str, Dict]:
             return DataQualityEngine.outlier_check(df, column)
+
         return _fn
 
     @staticmethod
     def _make_cardinality_fn(column: str) -> Callable[[pd.DataFrame], tuple[bool, str, Dict]]:
         def _fn(df: pd.DataFrame) -> tuple[bool, str, Dict]:
             return DataQualityEngine.cardinality_check(df, column)
+
         return _fn
 
 
 # ---------------------------------------------------------------------------
 # Profiler
 # ---------------------------------------------------------------------------
+
 
 class DataProfiler:
     """
@@ -487,26 +515,28 @@ class DataProfiler:
 
             if pd.api.types.is_numeric_dtype(series):
                 clean = series.dropna()
-                base.update({
-                    "mean": float(clean.mean()) if len(clean) else None,
-                    "std": float(clean.std()) if len(clean) else None,
-                    "min": float(clean.min()) if len(clean) else None,
-                    "max": float(clean.max()) if len(clean) else None,
-                    "p25": float(clean.quantile(0.25)) if len(clean) else None,
-                    "p50": float(clean.quantile(0.50)) if len(clean) else None,
-                    "p75": float(clean.quantile(0.75)) if len(clean) else None,
-                    "skewness": float(clean.skew()) if len(clean) > 2 else None,
-                    "kurtosis": float(clean.kurt()) if len(clean) > 3 else None,
-                })
-            else:
-                top_values = (
-                    series.value_counts(dropna=True).head(5).to_dict()
+                base.update(
+                    {
+                        "mean": float(clean.mean()) if len(clean) else None,
+                        "std": float(clean.std()) if len(clean) else None,
+                        "min": float(clean.min()) if len(clean) else None,
+                        "max": float(clean.max()) if len(clean) else None,
+                        "p25": float(clean.quantile(0.25)) if len(clean) else None,
+                        "p50": float(clean.quantile(0.50)) if len(clean) else None,
+                        "p75": float(clean.quantile(0.75)) if len(clean) else None,
+                        "skewness": float(clean.skew()) if len(clean) > 2 else None,
+                        "kurtosis": float(clean.kurt()) if len(clean) > 3 else None,
+                    }
                 )
+            else:
+                top_values = series.value_counts(dropna=True).head(5).to_dict()
                 sample_values = series.dropna().head(5).tolist()
-                base.update({
-                    "top_values": {str(k): int(v) for k, v in top_values.items()},
-                    "sample_values": [str(v) for v in sample_values],
-                })
+                base.update(
+                    {
+                        "top_values": {str(k): int(v) for k, v in top_values.items()},
+                        "sample_values": [str(v) for v in sample_values],
+                    }
+                )
 
             col_profiles[col] = base
 

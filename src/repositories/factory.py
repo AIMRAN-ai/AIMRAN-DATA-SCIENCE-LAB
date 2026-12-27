@@ -14,15 +14,21 @@ Usage::
     repos = get_repositories()
     champion = repos.models.get_champion()
 """
+
 from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.aimran_config import AimranConfig
 
 import logging
 from dataclasses import dataclass
 
-from src.repositories.model_repository import ModelRepository
-from src.repositories.experiment_repository import ExperimentRepository
-from src.repositories.user_repository import UserRepository
 from src.repositories.cache_repository import CacheRepository
+from src.repositories.experiment_repository import ExperimentRepository
+from src.repositories.model_repository import ModelRepository
+from src.repositories.user_repository import UserRepository
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +53,7 @@ class RepositorySet:
 _repo_set: RepositorySet | None = None
 
 
-def create_repositories(config: object | None = None) -> RepositorySet:
+def create_repositories(config: AimranConfig | None = None) -> RepositorySet:
     """Create repositories appropriate for the current deployment profile.
 
     Profile logic:
@@ -69,26 +75,22 @@ def create_repositories(config: object | None = None) -> RepositorySet:
     # Lazy import to avoid circular imports at module load time
     from src.aimran_config import get_config  # type: ignore[import]
 
-    cfg = config or get_config()  # type: ignore[assignment]
+    cfg = config or get_config()
 
     # ------------------------------------------------------------------
     # 1. Always initialise SQLite schema first
     # ------------------------------------------------------------------
     from src.db.sqlite_schema import init_sqlite
-    from src.repositories.backends.sqlite_backend import SQLiteBackend
     from src.repositories.backends.memory_backend import MemoryBackend
+    from src.repositories.backends.sqlite_backend import SQLiteBackend
 
     sqlite_path = cfg.sqlite_path
-    logger.info(
-        "create_repositories: profile=%s, sqlite_path=%s", cfg.profile, sqlite_path
-    )
+    logger.info("create_repositories: profile=%s, sqlite_path=%s", cfg.profile, sqlite_path)
 
     try:
         init_sqlite(sqlite_path, wal=cfg.storage.sqlite_wal)
     except Exception as exc:
-        logger.error(
-            "create_repositories: init_sqlite failed (%s) — attempting to continue", exc
-        )
+        logger.error("create_repositories: init_sqlite failed (%s) — attempting to continue", exc)
 
     sqlite_backend = SQLiteBackend(sqlite_path)
 
@@ -107,7 +109,8 @@ def create_repositories(config: object | None = None) -> RepositorySet:
             logger.info("create_repositories: using PostgresBackend for models")
         else:
             logger.warning(
-                "create_repositories: Postgres unavailable — falling back to SQLiteBackend for models"
+                "create_repositories: Postgres unavailable "
+                "— falling back to SQLiteBackend for models"
             )
 
     # ------------------------------------------------------------------
@@ -156,7 +159,7 @@ def create_repositories(config: object | None = None) -> RepositorySet:
     return repo_set
 
 
-def get_repositories(config: object | None = None) -> RepositorySet:
+def get_repositories(config: AimranConfig | None = None) -> RepositorySet:
     """Return the cached singleton :class:`RepositorySet`, creating it if needed.
 
     Args:

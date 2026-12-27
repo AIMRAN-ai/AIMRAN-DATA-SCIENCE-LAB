@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
@@ -28,6 +28,7 @@ AssetType = Literal["dataset", "model", "feature", "report"]
 # ---------------------------------------------------------------------------
 # Dataclass
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class DataAsset:
@@ -78,6 +79,7 @@ class DataAsset:
 # ---------------------------------------------------------------------------
 # Catalog
 # ---------------------------------------------------------------------------
+
 
 class DataCatalog:
     """
@@ -246,11 +248,7 @@ class DataCatalog:
             "asset_id": asset.asset_id,
             "name": asset.name,
             "type": asset.type,
-            "parents": [
-                self.get_full_lineage(pid)
-                for pid in asset.lineage
-                if pid in self._assets
-            ],
+            "parents": [self.get_full_lineage(pid) for pid in asset.lineage if pid in self._assets],
         }
 
     # ------------------------------------------------------------------
@@ -294,9 +292,7 @@ class DataCatalog:
             for a in group:
                 score = f"{a.quality_score:.1f}" if a.quality_score >= 0 else "N/A"
                 tag_str = ", ".join(a.tags) if a.tags else "—"
-                lines.append(
-                    f"| {a.name} | {a.owner or '—'} | {tag_str} | {score} | `{a.path}` |"
-                )
+                lines.append(f"| {a.name} | {a.owner or '—'} | {tag_str} | {score} | `{a.path}` |")
             lines.append("")
 
         return "\n".join(lines)
@@ -311,8 +307,7 @@ class DataCatalog:
                 with self._path.open("r", encoding="utf-8") as fh:
                     raw = json.load(fh)
                 self._assets = {
-                    asset_id: DataAsset.from_dict(data)
-                    for asset_id, data in raw.items()
+                    asset_id: DataAsset.from_dict(data) for asset_id, data in raw.items()
                 }
                 logger.debug("Loaded %d assets from catalog.", len(self._assets))
             except (json.JSONDecodeError, TypeError) as exc:

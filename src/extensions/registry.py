@@ -81,7 +81,9 @@ class ExtensionRegistry:
         data_path = self.data_root / manifest.id
         data_path.mkdir(parents=True, exist_ok=True)
 
-        with tempfile.TemporaryDirectory(prefix=f"{manifest.id}-", dir=self.extensions_root) as temp_name:
+        with tempfile.TemporaryDirectory(
+            prefix=f"{manifest.id}-", dir=self.extensions_root
+        ) as temp_name:
             staging = Path(temp_name) / manifest.id
             if source.is_dir():
                 shutil.copytree(source, staging)
@@ -104,7 +106,9 @@ class ExtensionRegistry:
             data_path=str(data_path),
             checksum=checksum,
         )
-        self.state._record_transaction("extension.install", previous.as_dict() if previous else {}, state.as_dict())
+        self.state._record_transaction(
+            "extension.install", previous.as_dict() if previous else {}, state.as_dict()
+        )
         # Preserve desired enablement during an update; install itself never
         # activates code or silently changes administrator intent.
         if previous and previous.desired_enabled:
@@ -120,14 +124,20 @@ class ExtensionRegistry:
     def enable(self, extension_id: str) -> ExtensionOperation:
         manifest = self._installed_manifest(extension_id)
         self._validate_mode(manifest)
-        validate_permissions(manifest.permissions, mode=self.mode, trust=self._trust_for(extension_id))
+        validate_permissions(
+            manifest.permissions, mode=self.mode, trust=self._trust_for(extension_id)
+        )
         transaction_id, state = self.state.set_desired(extension_id, True)
-        return ExtensionOperation(transaction_id, state, manifest.activation == "restart", state.active_state)
+        return ExtensionOperation(
+            transaction_id, state, manifest.activation == "restart", state.active_state
+        )
 
     def disable(self, extension_id: str) -> ExtensionOperation:
         manifest = self._installed_manifest(extension_id)
         transaction_id, state = self.state.set_desired(extension_id, False)
-        return ExtensionOperation(transaction_id, state, manifest.activation == "restart", state.active_state)
+        return ExtensionOperation(
+            transaction_id, state, manifest.activation == "restart", state.active_state
+        )
 
     def set_component(self, extension_id: str, component_id: str, selected: bool) -> ExtensionState:
         manifest = self._installed_manifest(extension_id)
@@ -136,7 +146,7 @@ class ExtensionRegistry:
         return self.state.set_component(extension_id, component_id, selected)
 
     def apply(self, extension_id: str | None = None) -> list[ExtensionOperation]:
-        """Apply desired states after preflight; activation is state-only until a host loads code."""
+        """Apply desired states. Activation waits for a host to load the code."""
         candidates = self.state.list()
         if extension_id:
             candidates = [state for state in candidates if state.id == extension_id]
@@ -199,7 +209,8 @@ class ExtensionRegistry:
         conn = self.state._connect()
         try:
             row = conn.execute(
-                "SELECT id FROM runtime_transactions WHERE operation LIKE ? ORDER BY created_at DESC LIMIT 1",
+                "SELECT id FROM runtime_transactions WHERE "
+                "operation LIKE ? ORDER BY created_at DESC LIMIT 1",
                 (f"{operation_prefix}%",),
             ).fetchone()
             return str(row[0]) if row else ""

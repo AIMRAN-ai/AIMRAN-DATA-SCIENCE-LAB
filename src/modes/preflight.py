@@ -70,15 +70,33 @@ class RuntimePreflight:
 
     def _check_ports(self, plan: RuntimePlan, checks: dict[str, Any]) -> list[PreflightIssue]:
         issues: list[PreflightIssue] = []
-        ports = [("api", self.config.server.port)] + [(engine.id, engine.port) for engine in plan.engines]
+        ports = [("api", self.config.server.port)] + [
+            (engine.id, engine.port) for engine in plan.engines
+        ]
         checks["ports"] = {name: port for name, port in ports}
         seen: dict[int, str] = {}
         for name, port in ports:
             if port in seen:
-                issues.append(PreflightIssue("error", "duplicate_port", name, f"Port {port} is also used by {seen[port]}", "Choose unique ports in Settings."))
+                issues.append(
+                    PreflightIssue(
+                        "error",
+                        "duplicate_port",
+                        name,
+                        f"Port {port} is also used by {seen[port]}",
+                        "Choose unique ports in Settings.",
+                    )
+                )
             seen[port] = name
             if not self._port_available(port):
-                issues.append(PreflightIssue("error", "port_in_use", name, f"Port {port} is already in use", "Stop the conflicting process or choose another port."))
+                issues.append(
+                    PreflightIssue(
+                        "error",
+                        "port_in_use",
+                        name,
+                        f"Port {port} is already in use",
+                        "Stop the conflicting process or choose another port.",
+                    )
+                )
         return issues
 
     @staticmethod
@@ -99,17 +117,39 @@ class RuntimePreflight:
             runtime = detected.get(engine.id)
             if runtime and not runtime.available:
                 severity = "error" if engine.required else "warning"
-                issues.append(PreflightIssue(severity, "runtime_missing", engine.id, f"{engine.executable} is unavailable", "Install the runtime or disable this engine."))
+                issues.append(
+                    PreflightIssue(
+                        severity,
+                        "runtime_missing",
+                        engine.id,
+                        f"{engine.executable} is unavailable",
+                        "Install the runtime or disable this engine.",
+                    )
+                )
         return issues
 
     def _check_packages(self, plan: RuntimePlan, checks: dict[str, Any]) -> list[PreflightIssue]:
-        package_plan = self.package_manager.plan(plan.packages, offline=self.config.packages.offline_only)
+        package_plan = self.package_manager.plan(
+            plan.packages, offline=self.config.packages.offline_only
+        )
         checks["packages"] = package_plan.as_dict()
         return [
-            PreflightIssue("error", "package_missing", f"{item.manager}:{item.name}", f"Exact package {item.version} is not cached", "Cache a verified artifact, then run preflight again.")
+            PreflightIssue(
+                "error",
+                "package_missing",
+                f"{item.manager}:{item.name}",
+                f"Exact package {item.version} is not cached",
+                "Cache a verified artifact, then run preflight again.",
+            )
             for item in package_plan.missing
         ] + [
-            PreflightIssue("error", "package_conflict", "packages", message, "Refresh the package lock or select a matching artifact.")
+            PreflightIssue(
+                "error",
+                "package_conflict",
+                "packages",
+                message,
+                "Refresh the package lock or select a matching artifact.",
+            )
             for message in package_plan.conflicts
         ]
 
@@ -119,13 +159,45 @@ class RuntimePreflight:
             return []
         issues: list[PreflightIssue] = []
         if not self.config.security.require_auth:
-            issues.append(PreflightIssue("error", "auth_required", "security", "Production mode requires authentication", "Enable security.require_auth."))
+            issues.append(
+                PreflightIssue(
+                    "error",
+                    "auth_required",
+                    "security",
+                    "Production mode requires authentication",
+                    "Enable security.require_auth.",
+                )
+            )
         if not self.config.security.jwt_secret:
-            issues.append(PreflightIssue("error", "jwt_secret_missing", "security", "Production mode requires a JWT secret", "Configure the secret through the environment or secret store."))
+            issues.append(
+                PreflightIssue(
+                    "error",
+                    "jwt_secret_missing",
+                    "security",
+                    "Production mode requires a JWT secret",
+                    "Configure the secret through the environment or secret store.",
+                )
+            )
         if not self.config.storage.postgres.enabled:
-            issues.append(PreflightIssue("error", "postgres_required", "storage", "Production mode requires PostgreSQL", "Enable and validate the PostgreSQL extension."))
+            issues.append(
+                PreflightIssue(
+                    "error",
+                    "postgres_required",
+                    "storage",
+                    "Production mode requires PostgreSQL",
+                    "Enable and validate the PostgreSQL extension.",
+                )
+            )
         if not self.config.storage.redis.enabled:
-            issues.append(PreflightIssue("error", "redis_required", "storage", "Production mode requires Redis", "Enable and validate the Redis extension."))
+            issues.append(
+                PreflightIssue(
+                    "error",
+                    "redis_required",
+                    "storage",
+                    "Production mode requires Redis",
+                    "Enable and validate the Redis extension.",
+                )
+            )
         return issues
 
 

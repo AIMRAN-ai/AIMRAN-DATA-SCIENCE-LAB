@@ -15,7 +15,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Copy and install Python dependencies into a prefix directory
 COPY requirements.txt .
-RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
+# CPU wheels keep the default API image independent of a CUDA installation.
+RUN python -m venv /opt/venv && \
+    /opt/venv/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch torchvision && \
+    /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
 
 # ── Stage 2: Runtime ──────────────────────────────────────────────────────────
 FROM python:3.10-slim AS runtime
@@ -24,12 +27,13 @@ WORKDIR /app
 
 # Install minimal runtime system libraries (e.g. libpq for psycopg2)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq5 \
+    libpq5 libgomp1 \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy installed Python packages from builder stage
-COPY --from=builder /install /usr/local
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
 
 # Copy application source code
 COPY src/ src/
@@ -38,7 +42,7 @@ COPY cli.py .
 COPY worker.py .
 
 # Create a non-root user and take ownership of the app directory
-RUN useradd --no-create-home --shell /bin/false aimran \
+RUN useradd --create-home --shell /bin/false aimran \
     && chown -R aimran:aimran /app
 
 USER aimran

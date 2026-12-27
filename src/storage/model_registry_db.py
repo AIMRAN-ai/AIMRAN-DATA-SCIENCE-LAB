@@ -38,33 +38,41 @@ _SessionLocal = None
 
 
 def _init_sa():
-    global _SA_AVAILABLE, Base, ModelRegistryModel, _engine, _SessionLocal
+    global _SA_AVAILABLE, Base, ModelRegistryModel
     if _SA_AVAILABLE:
         return
 
     try:
-        from sqlalchemy import Column, String, Integer, Boolean, LargeBinary, Text, Float, create_engine, text
-        from sqlalchemy.orm import declarative_base, sessionmaker
+        from sqlalchemy import (
+            Boolean,
+            Float,
+            Integer,
+            LargeBinary,
+            String,
+            Text,
+        )
+        from sqlalchemy.orm import DeclarativeBase, mapped_column
     except ImportError:
         logger.warning("SQLAlchemy not installed — model registry will be in-memory.")
         return
 
     _SA_AVAILABLE = True
 
-    _Base = declarative_base()
+    class _Base(DeclarativeBase):
+        pass
 
     class _Model(_Base):
         __tablename__ = "model_registry"
 
-        model_id = Column(String(255), primary_key=True)
-        model_type = Column(String(255), nullable=False)
-        version = Column(Integer, nullable=False, default=1)
-        task = Column(String(64), nullable=False, default="classification")
-        metrics_json = Column(Text, nullable=True)
-        tags_json = Column(Text, nullable=True)
-        model_blob = Column(LargeBinary, nullable=True)
-        is_champion = Column(Boolean, nullable=False, default=False)
-        created_at = Column(Float, nullable=False)
+        model_id = mapped_column(String(255), primary_key=True)
+        model_type = mapped_column(String(255), nullable=False)
+        version = mapped_column(Integer, nullable=False, default=1)
+        task = mapped_column(String(64), nullable=False, default="classification")
+        metrics_json = mapped_column(Text, nullable=True)
+        tags_json = mapped_column(Text, nullable=True)
+        model_blob = mapped_column(LargeBinary, nullable=True)
+        is_champion = mapped_column(Boolean, nullable=False, default=False)
+        created_at = mapped_column(Float, nullable=False)
 
         def to_dict(self):
             return {
@@ -125,6 +133,7 @@ def is_db_available() -> bool:
         return False
     try:
         from sqlalchemy import text
+
         with _engine.connect() as conn:
             conn.execute(text("SELECT 1"))
         return True
@@ -151,9 +160,12 @@ def db_register_model(
         return None
 
     try:
-        existing = session.query(ModelRegistryModel).filter_by(model_id=model_id).order_by(
-            ModelRegistryModel.version.desc()
-        ).first()
+        existing = (
+            session.query(ModelRegistryModel)
+            .filter_by(model_id=model_id)
+            .order_by(ModelRegistryModel.version.desc())
+            .first()
+        )
         next_version = (existing.version + 1) if existing else 1
         is_first = next_version == 1
 
@@ -171,7 +183,7 @@ def db_register_model(
         session.add(record)
         session.commit()
 
-        result = record.to_dict()
+        result: dict[str, Any] = record.to_dict()
         logger.info("DB: registered model '%s' version %d", model_id, next_version)
         return result
     except Exception as exc:
@@ -191,13 +203,16 @@ def db_get_model(model_id: str) -> Optional[Tuple[Dict[str, Any], bytes]]:
         return None
 
     try:
-        record = session.query(ModelRegistryModel).filter_by(
-            model_id=model_id, is_champion=True
-        ).first()
+        record = (
+            session.query(ModelRegistryModel).filter_by(model_id=model_id, is_champion=True).first()
+        )
         if record is None:
-            record = session.query(ModelRegistryModel).filter_by(
-                model_id=model_id
-            ).order_by(ModelRegistryModel.version.desc()).first()
+            record = (
+                session.query(ModelRegistryModel)
+                .filter_by(model_id=model_id)
+                .order_by(ModelRegistryModel.version.desc())
+                .first()
+            )
         if record is None:
             return None
         return record.to_dict(), record.model_blob
@@ -217,10 +232,14 @@ def db_list_models() -> Dict[str, str]:
         return {}
 
     try:
-        subq = session.query(
-            ModelRegistryModel.model_id,
-            ModelRegistryModel.model_type,
-        ).filter(ModelRegistryModel.is_champion == True).subquery()
+        subq = (
+            session.query(
+                ModelRegistryModel.model_id,
+                ModelRegistryModel.model_type,
+            )
+            .filter(ModelRegistryModel.is_champion.is_(True))
+            .subquery()
+        )
 
         rows = session.query(subq).all()
         return {row.model_id: row.model_type for row in rows}
@@ -243,9 +262,9 @@ def db_promote_champion(model_id: str, version: int) -> bool:
         session.query(ModelRegistryModel).filter_by(model_id=model_id).update(
             {ModelRegistryModel.is_champion: False}
         )
-        session.query(ModelRegistryModel).filter_by(
-            model_id=model_id, version=version
-        ).update({ModelRegistryModel.is_champion: True})
+        session.query(ModelRegistryModel).filter_by(model_id=model_id, version=version).update(
+            {ModelRegistryModel.is_champion: True}
+        )
         session.commit()
         logger.info("DB: promoted model '%s' version %d", model_id, version)
         return True
