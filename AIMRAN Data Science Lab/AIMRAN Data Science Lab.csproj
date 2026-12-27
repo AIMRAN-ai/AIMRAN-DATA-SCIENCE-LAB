@@ -26,6 +26,9 @@
              (not AimranDataScienceLab.*\**) to mirror the proven <Compile Remove>. -->
         <DefaultItemExcludes>$(DefaultItemExcludes);AimranDataScienceLab.Core\**;AimranDataScienceLab.Engine\**;AimranDataScienceLab.Engine.Tests\**;AimranDataScienceLab.Gateway\**;AimranDataScienceLab.ServiceTemplates\**;AimranDataScienceLab.Shared\**;AimranDataScienceLab.Web\**</DefaultItemExcludes>
 
+        <!-- Ship only the client. Engine workspaces can contain local data and compiled dependencies. -->
+        <DefaultItemExcludes>$(DefaultItemExcludes);ai-engine\**;rust-engine\**;r-engine\**;Documentation\**;Accounts\**;**\.env*;**\*.user;**\*.pfx;**\*.key;**\*.db</DefaultItemExcludes>
+
         <!-- Enable XAML source generation for faster build times and improved performance.
              This generates C# code from XAML at compile time instead of runtime inflation.
              To disable, remove this line.
@@ -160,8 +163,8 @@
             Condition="'$(PublishSingleFile)' == 'true' and '$(IncludeAllContentForSelfExtract)' == 'true'">
         <ItemGroup>
             <_BundledWebAsset Include="@(_PublishStaticWebAssetsTargetPath)" RelativePath="%(TargetPath)" />
-            <_BundledWebAsset Remove="@(ResolvedFileToPublish)" MatchOnMetadata="RelativePath" MatchOnMetadataOptions="PathLike" />
-            <ResolvedFileToPublish Include="@(_BundledWebAsset)" />
+            <ResolvedFileToPublish Remove="@(_BundledWebAsset)" MatchOnMetadata="RelativePath" MatchOnMetadataOptions="PathLike" />
+            <ResolvedFileToPublish Include="@(_BundledWebAsset)" ExcludeFromSingleFile="false" />
         </ItemGroup>
         <Error Condition="'@(_PublishStaticWebAssetsTargetPath)' == ''" Text="No static web assets were found to bundle." />
     </Target>

@@ -23,7 +23,16 @@
 3. Launch the app. In **Explorer → Examples**, open **Daily orders** and select **View example CSV**. Compare the 21 daily values with the orange three-day average. The sample totals **6,710** orders and peaks at **462**.
 4. Use **Open Dataset** for your own data. Open **Runtimes** to check service availability before running code or training a model.
 
-The desktop download includes .NET and the Windows App SDK. Python, Rust and R services are separate. Guest mode provides a local preview. See [account setup](AIMRAN%20Data%20Science%20Lab/Documentation/Local-accounts-and-runtimes.md) for administrator enrollment and [runtime operations](docs/local-runtimes.md) for managed installations.
+<details>
+<summary>See the Windows 2.0.0 launch window</summary>
+
+![Windows release showing the editor and explorer in a compact window](docs/images/desktop-launch.jpg)
+
+In compact windows, select the **Daily orders** tab beside **orders.py** to see the chart. The wide view above shows both panes together.
+
+</details>
+
+The executable is unsigned. The desktop download includes .NET and the Windows App SDK. Python, Rust and R services are separate. Guest mode provides a local preview. See [account setup](AIMRAN%20Data%20Science%20Lab/Documentation/Local-accounts-and-runtimes.md) for administrator enrollment and [runtime operations](docs/local-runtimes.md) for managed installations.
 
 ## Run from source
 
@@ -65,7 +74,7 @@ Install the MAUI Windows workload and Windows SDK first. Run from the repository
 
 ```powershell
 dotnet test "$lab/AimranDataScienceLab.Engine.Tests"
-dotnet publish "$lab/$lab.csproj" -c Release -r win-x64 -o publish/windows
+dotnet publish "$lab/$lab.csproj" -c Release -r win-x64 -p:PublishReadyToRun=false -o publish/windows
 ```
 
 ## 🏗️ Architecture
