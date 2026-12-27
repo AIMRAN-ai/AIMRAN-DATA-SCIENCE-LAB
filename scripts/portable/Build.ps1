@@ -48,6 +48,8 @@ $manifest | ConvertTo-Json -Depth 10 | Set-Content "$eng/engines.json" -Encoding
 New-Item -ItemType File -Path "$eng/.managed","$eng/.portable" | Out-Null
 "day,orders","1,184","2,210","3,198","4,243","5,232","6,260","7,295","8,267","9,291","10,316" | Set-Content "$root/Data/orders.csv"
 $bad = Get-ChildItem $root -Force -Recurse -File | Where-Object {
+    # R ships these two public indexes. No account or workspace databases belong here.
+    [IO.Path]::GetRelativePath($root, $_.FullName).Replace('\','/') -notin @('R/doc/KEYWORDS.db','R/share/licenses/license.db') -and
     $_.Name -match '^\.env($|\.)|^\.Renviron$|^users\.json$|\.(pfx|key|db|sqlite|sqlite3|log|user)$'
 }
 if ($bad) { $bad.FullName; throw 'Unexpected private files in package' }

@@ -33,7 +33,18 @@ try {
                 if (@($status.status)[0] -eq 'healthy') { break }
             } catch { }
             if ([DateTime]::UtcNow -gt $deadline) {
-                Get-Process python,Rscript,Rterm,aimran-resource-engine -ErrorAction SilentlyContinue | Select-Object Name,Path
+                Get-Process python,Rscript,Rterm,aimran-resource-engine -ErrorAction SilentlyContinue | Format-Table Name,Path
+                # Reproduce startup in the foreground to show import or DLL errors.
+                $entry = (Get-Content "$root/engines/engines.json" -Raw | ConvertFrom-Json).engines | Where-Object defaultPort -eq $port
+                $env:AIMRAN_MANAGED = '1'
+                $env:AIMRAN_PORTABLE = '1'
+                $env:R_LIBS_USER = "$root/R/library"
+                Push-Location "$root/engines/$($entry.workingDirectory)"
+                try {
+                    $arguments = $entry.args -replace '\{port\}',"$port"
+                    $diag = Start-Process "$root/engines/$($entry.executable)" -ArgumentList $arguments -NoNewWindow -PassThru
+                    if (!$diag.WaitForExit(20000)) { $diag.Kill($true) }
+                } finally { Pop-Location }
                 throw "Service $port did not start"
             }
             Start-Sleep 2

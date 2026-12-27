@@ -2,7 +2,7 @@
 
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:0d1117,25:161b22,50:1f6feb,75:58a6ff,100:79c0ff&height=240&section=header&text=AIMRAN%20Data%20Science%20Lab&fontSize=42&fontColor=ffffff&animation=fadeIn&fontAlignY=40" width="100%" alt="AIMRAN Data Science Lab" />
 
-[![Windows x64](https://img.shields.io/badge/Download_Windows_x64-2.0.0-1f6feb?style=for-the-badge)](https://github.com/AIMRAN-ai/AIMRAN-DATA-SCIENCE-LAB/releases/tag/v2.0.0)
+[![Windows x64](https://img.shields.io/badge/Windows_Offline_ZIP-2.0.1-1f6feb?style=for-the-badge)](https://github.com/AIMRAN-ai/AIMRAN-DATA-SCIENCE-LAB/releases/tag/v2.0.1)
 [![.NET](https://img.shields.io/badge/.NET_10-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com)
 [![Blazor](https://img.shields.io/badge/Blazor-512BD4?style=for-the-badge&logo=blazor&logoColor=white)](AIMRAN%20Data%20Science%20Lab/AimranDataScienceLab.Web)
 [![Python](https://img.shields.io/badge/Python_3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)](AIMRAN%20Data%20Science%20Lab/ai-engine/MODEL_API.md)
@@ -18,10 +18,21 @@
 
 ## First launch
 
-1. Download the **Windows x64 executable** and **SHA256SUMS.txt** from [v2.0.0](https://github.com/AIMRAN-ai/AIMRAN-DATA-SCIENCE-LAB/releases/tag/v2.0.0). Save the executable in a writable folder on Windows 11 with WebView2 installed.
-2. In PowerShell, run `Get-FileHash .\AIMRAN-Data-Science-Lab-2.0.0-win-x64.exe -Algorithm SHA256` and compare the full hash with the checksum file.
-3. Launch the app. In **Explorer → Examples**, open **Daily orders** and select **View example CSV**. Compare the 21 daily values with the orange three-day average. The sample totals **6,710** orders and peaks at **462**.
-4. Use **Open Dataset** for your own data. Open **Runtimes** to check service availability before running code or training a model.
+**[Download the offline Windows x64 ZIP](https://github.com/AIMRAN-ai/AIMRAN-DATA-SCIENCE-LAB/releases/download/v2.0.1/AIMRAN-2.0.1-Windows-x64-Offline.zip)** from [v2.0.1](https://github.com/AIMRAN-ai/AIMRAN-DATA-SCIENCE-LAB/releases/tag/v2.0.1). Choose this file on the release page. GitHub's automatic **Source code** archives contain only the project files.
+
+1. On Windows 11 x64 with Microsoft Edge WebView2, select **Extract All**. Choose a short, writable location such as `C:\Lab`.
+2. Open the extracted **AIMRAN** folder and double-click **AIMRAN.exe**. Keep its neighboring folders in place.
+3. Open **Runtimes** and allow up to three minutes for the first launch. FastAPI, Python, Rust and R should show **Ready**.
+4. Choose **Open Dataset** and select `Data\orders.csv` for a ten-row sample. For the 21-day chart shown above, open **Explorer → Examples → Daily orders**.
+
+The ZIP includes the .NET desktop runtime, Windows App SDK, Python 3.12 with NumPy, pandas, scikit-learn and plotting libraries, R with Plumber and ggplot2, and the compiled Rust resource monitor. No package installation, administrator access or internet connection is required for the bundled services.
+
+The executable is unsigned. Compare the ZIP's checksum with [SHA256SUMS.txt](https://github.com/AIMRAN-ai/AIMRAN-DATA-SCIENCE-LAB/releases/download/v2.0.1/SHA256SUMS.txt) before opening it.
+
+```powershell
+Get-FileHash .\AIMRAN-2.0.1-Windows-x64-Offline.zip -Algorithm SHA256
+```
+
 
 <details>
 <summary>See the Windows 2.0.0 launch window</summary>
@@ -32,7 +43,17 @@ In compact windows, select the **Daily orders** tab beside **orders.py** to see 
 
 </details>
 
-The executable is unsigned. The desktop download includes .NET and the Windows App SDK. Python, Rust and R services are separate. Guest mode provides a local preview. See [account setup](AIMRAN%20Data%20Science%20Lab/Documentation/Local-accounts-and-runtimes.md) for administrator enrollment and [runtime operations](docs/local-runtimes.md) for managed installations.
+### What stays local
+
+- The desktop stores accounts in the Windows profile. The bundled services use `work` for private runtime files. Save local inputs under `Data` for the model API. Back up these folders before replacing the app.
+- The engines listen on loopback ports 8100, 8200 and 8300. Use a trusted computer. Managed mode disables arbitrary code execution and package changes. The portable Rust service exposes resource monitoring only. An existing isolated installation takes precedence.
+- If an indicator stays offline, close other copies of the lab, check the ports and re-extract the whole ZIP into a writable folder. The **Versions** folder lists the packaged dependencies.
+- The standalone web platform, cloud integrations and optional GPU frameworks have separate requirements. See [account setup](AIMRAN%20Data%20Science%20Lab/Documentation/Local-accounts-and-runtimes.md) and [runtime operations](docs/local-runtimes.md).
+
+### Rebuild the offline ZIP
+
+From **Actions → Windows with bundled engines → Run workflow**, choose the release source. The [workflow](.github/workflows/windows-offline.yml) builds the client with `PortableEngines=true`, compiles Rust from the lockfile and assembles Python and R on a clean Windows runner. The [smoke test](scripts/portable/Test.ps1) extracts the ZIP and checks all three services before the **windows-offline** artifact becomes available. The normal desktop publish command below builds just the client.
+
 
 ## Run from source
 

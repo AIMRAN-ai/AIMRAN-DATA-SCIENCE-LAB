@@ -1,6 +1,6 @@
 # AIMRAN Data Science Lab architecture
 
-## Desktop 2.0.0 and shared workbench
+## Desktop 2.0.1 and shared workbench
 
 The Windows MAUI host starts in [MauiProgram.cs](AIMRAN%20Data%20Science%20Lab/MauiProgram.cs). The [Blazor host](AIMRAN%20Data%20Science%20Lab/AimranDataScienceLab.Web/Program.cs) provides a browser interface and SignalR collaboration. Both render the [shared Razor components](AIMRAN%20Data%20Science%20Lab/AimranDataScienceLab.Shared/Components). The desktop project and its sibling projects now live under [AIMRAN Data Science Lab](AIMRAN%20Data%20Science%20Lab/).
 
@@ -10,7 +10,7 @@ The Windows MAUI host starts in [MauiProgram.cs](AIMRAN%20Data%20Science%20Lab/M
 | Accounts | SQLite stores account records. A one-time host setup file enrolls the first administrator. [Account and session behavior](AIMRAN%20Data%20Science%20Lab/Documentation/Local-accounts-and-runtimes.md) |
 | Gateway | The [clients](AIMRAN%20Data%20Science%20Lab/AimranDataScienceLab.Gateway/Clients) communicate with Python, Rust and R. The [engine manifest](AIMRAN%20Data%20Science%20Lab/AimranDataScienceLab.Shared/engines.json) defines default ports and health probes. |
 | Model API | The Python [router](AIMRAN%20Data%20Science%20Lab/ai-engine/routers/models.py) validates requests, fits a training pipeline and returns an artifact handle. Evaluation and prediction load the fitted pipeline through the [model store](AIMRAN%20Data%20Science%20Lab/ai-engine/model_store.py). |
-| Managed Windows runtimes | The [broker and workers](sandbox/) support isolated profiles. Runtime installations, private inputs and manifests are machine-local. The desktop executable ships separately from these services. |
+| Managed Windows runtimes | The [broker and workers](sandbox/) support isolated profiles. Runtime installations, private inputs and manifests are machine-local. The offline ZIP loads its own engines relative to the executable. A pre-existing isolated installation takes priority. The standalone client still resolves the installed services. |
 
 ## Source layout and release boundaries
 
@@ -972,4 +972,3 @@ aimran-lab
 └── admin
     └── create-user  Create platform user (--username, --email, --role)
 ```
-
