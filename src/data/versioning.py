@@ -119,7 +119,7 @@ class DataVersionStore:
         df.to_parquet(parquet_path, index=False)
 
         raw_bytes = parquet_path.read_bytes()
-        hash_md5 = hashlib.md5(raw_bytes).hexdigest()  # noqa: S324 (non-crypto use)
+        hash_md5 = hashlib.md5(raw_bytes, usedforsecurity=False).hexdigest()
 
         version = DataVersion(
             version_id=version_id,

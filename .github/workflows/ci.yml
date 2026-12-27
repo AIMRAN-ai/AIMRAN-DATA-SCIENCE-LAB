@@ -62,8 +62,17 @@ jobs:
       - name: Install bandit
         run: pip install bandit[toml]
       - name: Run bandit
-        run: bandit -r src/ -ll -ii --format json --output bandit-report.json || true
+        run: |
+          bandit -r src/ -ll -ii --format json --output bandit-report.json --exit-zero
+          python - <<'PY'
+          import json
+          with open("bandit-report.json") as report:
+              scan = json.load(report)
+          if scan["errors"] or any(r["issue_severity"] == "HIGH" for r in scan["results"]):
+              raise SystemExit("Review scan errors or high severity findings in bandit-report.json")
+          PY
       - name: Upload report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: bandit-report
@@ -83,14 +92,36 @@ jobs:
       - name: Install deps
         run: pip install -r requirements.txt
       - name: Run tests
-        run: pytest tests/ --cov=src --cov-report=xml --cov-report=term-missing -q
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v4
+        run: pytest tests/ --cov=src --cov-report=xml --cov-report=term-missing
+      - name: Save coverage report
+        uses: actions/upload-artifact@v4
         with:
-          files: ./coverage.xml
-          fail_ci_if_error: false
+          name: coverage
+          path: coverage.xml
+          if-no-files-found: error
 
-  # ── 5. Integration Tests (Docker Compose) ──────────────────────────────────
+  coverage:
+    name: Publish coverage
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: coverage
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v5
+        with:
+          use_oidc: true
+          files: ./coverage.xml
+          fail_ci_if_error: true
+
+  # ── 5. Integration Tests (API, Redis and Celery) ──────────────────────────────────
   integration-tests:
     name: Integration Tests
     runs-on: ubuntu-latest

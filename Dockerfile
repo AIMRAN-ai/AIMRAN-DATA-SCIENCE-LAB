@@ -17,8 +17,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 # CPU wheels keep the default API image independent of a CUDA installation.
 RUN python -m venv /opt/venv && \
-    /opt/venv/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch torchvision && \
-    /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
+    /opt/venv/bin/pip install --no-cache-dir --upgrade pip && \
+    /opt/venv/bin/pip download --no-cache-dir --no-deps --only-binary=:all: \
+        --index-url https://download.pytorch.org/whl/cpu torch torchvision && \
+    /opt/venv/bin/pip install --no-cache-dir --no-compile ./*.whl -r requirements.txt && \
+    /opt/venv/bin/pip check && rm ./*.whl
 
 # ── Stage 2: Runtime ──────────────────────────────────────────────────────────
 FROM python:3.10-slim AS runtime

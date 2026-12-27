@@ -69,7 +69,8 @@ class DataLoader:
         filepath = f"{self.data_path}/{filename}"
 
         if filename.endswith(".csv"):
-            return iter(pd.read_csv(filepath, chunksize=chunksize, **kwargs))
+            chunks: Iterator[pd.DataFrame] = pd.read_csv(filepath, chunksize=chunksize, **kwargs)
+            return chunks
         else:
             raise ValueError("Generator loading only supports CSV files")
 

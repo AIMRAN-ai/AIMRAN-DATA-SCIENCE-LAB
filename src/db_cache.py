@@ -216,7 +216,7 @@ def cached_query(ttl: int = 3600):
         async def wrapper(*args, **kwargs):
             import hashlib
 
-            query_hash = hashlib.md5(f"{func.__name__}{args}{kwargs}".encode()).hexdigest()
+            query_hash = hashlib.sha256(f"{func.__name__}{args}{kwargs}".encode()).hexdigest()
 
             # Try Redis first
             if redis_cache:

@@ -8,6 +8,7 @@ import fnmatch
 import logging
 import os
 import re
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -184,9 +185,14 @@ def shell_exec(
         if zone == PermissionZone.ORANGE:
             warning_prefix = "[WARNING: command is in ORANGE zone (write/confirm)] \n"
 
+        # Windows CreateProcess handles native command lines. On POSIX, split
+        # quoted arguments without evaluating shell expressions.
+        args = command if os.name == "nt" else shlex.split(command)
+        if not command.strip() or not args:
+            return ToolResult.error("An executable is required")
         proc = subprocess.run(
-            command,
-            shell=True,
+            args,
+            shell=False,
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -318,7 +324,7 @@ def register_codebase_tools(registry: ToolRegistry) -> None:
     registry.register(
         ToolDefinition(
             name="shell_exec",
-            description="Execute a shell command within the permission boundary.",
+            description="Run one executable with arguments. Shell syntax is unsupported.",
             input_schema={
                 "type": "object",
                 "properties": {
