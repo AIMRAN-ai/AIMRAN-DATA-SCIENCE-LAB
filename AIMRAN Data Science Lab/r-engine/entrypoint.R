@@ -52,7 +52,7 @@ resolve_port <- function() {
 }
 
 port <- resolve_port()
-cat(sprintf("📊 AIMRAN R Plumber Engine starting on :%d\n", port))
+cat(sprintf("AIMRAN R Plumber Engine starting on :%d\n", port))
 
 pr <- plumber::plumb("plumber_api.R")
 pr$run(host = "127.0.0.1", port = port)

@@ -278,7 +278,12 @@ public class EngineManager : IEngineManager, IDisposable
             }
 
             process.OutputDataReceived += (_, e) => AppendLog(engine, e.Data);
-            process.ErrorDataReceived += (_, e) => AppendLog(engine, e.Data);
+            process.ErrorDataReceived += (_, e) =>
+            {
+                AppendLog(engine, e.Data);
+                if (engine == ExternalEngine.R && process.StartInfo.Environment.ContainsKey("AIMRAN_PORTABLE") && e.Data != null)
+                    try { File.AppendAllText(Path.Combine(_engineRoot, "..", "work", "r", "startup.log"), e.Data + Environment.NewLine); } catch (IOException) { }
+            };
 
             process.Start();
             process.BeginOutputReadLine();
@@ -540,7 +545,14 @@ public class EngineManager : IEngineManager, IDisposable
                 if (entry.Id == "r")
                 {
                     psi.Environment["R_HOME"] = Path.Combine(runtime, "R");
+                    // R needs a system temp path and the real Windows profile for DLL discovery.
+                    foreach (var name in new[] { "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "USERNAME", "USERDOMAIN" })
+                        if (Environment.GetEnvironmentVariable(name) is string value)
+                            psi.Environment[name] = value;
+                    psi.Environment["TMPDIR"] = Path.GetTempPath();
                     psi.Environment["R_USER"] = scratch;
+                    psi.Environment["R_LIBS_SITE"] = Path.Combine(runtime, "R", "library");
+                    psi.Environment["PATH"] = Path.Combine(runtime, "R", "bin", "x64") + ";" + Environment.SystemDirectory + ";" + Environment.GetEnvironmentVariable("SystemRoot");
                     psi.Environment["R_ARCH"] = "/x64";
                     psi.Environment["LANGUAGE"] = "en";
                 }

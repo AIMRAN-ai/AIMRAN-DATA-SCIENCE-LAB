@@ -34,6 +34,7 @@ try {
             } catch { }
             if ([DateTime]::UtcNow -gt $deadline) {
                 Get-Process python,Rscript,Rterm,aimran-resource-engine -ErrorAction SilentlyContinue | Format-Table Name,Path
+                Get-Content "$root/work/r/startup.log" -Tail 12 -ErrorAction SilentlyContinue
                 # Reproduce startup in the foreground to show import or DLL errors.
                 $entry = (Get-Content "$root/engines/engines.json" -Raw | ConvertFrom-Json).engines | Where-Object defaultPort -eq $port
                 $env:AIMRAN_MANAGED = '1'
