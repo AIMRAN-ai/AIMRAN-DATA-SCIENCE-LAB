@@ -114,10 +114,37 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: coverage
+      - name: Validate and publish GitHub coverage summary
+        run: |
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse("coverage.xml").getroot()
+          total = int(root.attrib["lines-valid"])
+          covered = int(root.attrib["lines-covered"])
+          if root.tag != "coverage" or not 0 < covered <= total:
+              raise SystemExit("Empty or inconsistent coverage report")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              print("### Python coverage", file=summary)
+              print(f"**{covered / total:.2%}** ({covered:,} of {total:,} lines)", file=summary)
+              print("Download the coverage artifact from this run for the XML report.", file=summary)
+          PY
+      # Codecov requires separate repository enrollment. GitHub always hosts the report.
+      - name: Check Codecov configuration
+        id: codecov
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+        run: |
+          if [[ -n "$CODECOV_TOKEN" ]]; then
+            echo "has_token=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Upload coverage to Codecov
+        if: steps.codecov.outputs.has_token == 'true' || vars.CODECOV_USE_OIDC == 'true'
         uses: codecov/codecov-action@v5
         with:
-          use_oidc: true
+          token: ${{ secrets.CODECOV_TOKEN }}
+          use_oidc: ${{ vars.CODECOV_USE_OIDC == 'true' }}
           files: ./coverage.xml
           fail_ci_if_error: true
 
