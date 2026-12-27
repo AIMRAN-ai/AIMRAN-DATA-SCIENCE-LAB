@@ -40,8 +40,8 @@ $manifest = Get-Content "$src/AimranDataScienceLab.Shared/engines.json" -Raw | C
 foreach ($entry in $manifest.engines) {
     $entry.startupTimeoutSeconds = 180
     if ($entry.id -eq 'r') {
-        $entry.executable = '../R/bin/Rscript.exe'
-        $entry.args = @('--vanilla') + $entry.args
+        $entry.executable = '../R/bin/x64/Rterm.exe'
+        $entry.args = @('--vanilla','--slave','-f','entrypoint.R','--args','--port','{port}')
     }
 }
 $manifest | ConvertTo-Json -Depth 10 | Set-Content "$eng/engines.json" -Encoding utf8NoBOM

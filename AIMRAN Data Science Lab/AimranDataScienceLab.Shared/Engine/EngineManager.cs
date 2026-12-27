@@ -537,6 +537,13 @@ public class EngineManager : IEngineManager, IDisposable
                 psi.Environment["AIMRAN_PORTABLE"] = "1";
                 psi.Environment["AIMRAN_DATA_DIR"] = Path.Combine(runtime, "Data");
                 psi.Environment["MPLBACKEND"] = "Agg";
+                if (entry.Id == "r")
+                {
+                    psi.Environment["R_HOME"] = Path.Combine(runtime, "R");
+                    psi.Environment["R_USER"] = scratch;
+                    psi.Environment["R_ARCH"] = "/x64";
+                    psi.Environment["LANGUAGE"] = "en";
+                }
             }
             psi.Environment["PYTHONNOUSERSITE"] = "1";
             psi.Environment["PYTHONUTF8"] = "1";
@@ -586,7 +593,7 @@ public class EngineManager : IEngineManager, IDisposable
         if (!executable.Contains(Path.DirectorySeparatorChar) && !executable.Contains(Path.AltDirectorySeparatorChar))
             return executable; // Bare command — resolved from PATH by the OS.
 
-        var path = Path.IsPathRooted(executable) ? executable : Path.Combine(_engineRoot, executable);
+        var path = Path.GetFullPath(executable, _engineRoot);
 
         if (File.Exists(path))
             return path;
