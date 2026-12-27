@@ -13,9 +13,9 @@ from routers import experiments, models, profiling, cleaning, code_execution, vi
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup / shutdown lifecycle."""
-    print("🐍 AIMRAN Python AI Engine starting...")
+    print("AIMRAN Python AI Engine starting...")
     yield
-    print("🐍 AIMRAN Python AI Engine shutting down.")
+    print("AIMRAN Python AI Engine shutting down.")
 
 
 app = FastAPI(
