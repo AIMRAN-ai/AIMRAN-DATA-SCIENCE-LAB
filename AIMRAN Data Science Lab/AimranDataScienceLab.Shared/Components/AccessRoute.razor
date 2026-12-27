@@ -1,0 +1,48 @@
+@implements IDisposable
+@inject IAuthService Identity
+@inject NavigationManager Navigation
+
+@if (Allowed)
+{
+    <RouteView @key="Owner" RouteData="@Data" DefaultLayout="typeof(Layout.MainLayout)" />
+    <FocusOnNavigate RouteData="@Data" Selector="h1" />
+}
+else
+{
+    <link rel="stylesheet" href="_content/AimranDataScienceLab.Shared/access.css" />
+    <main class="lab-denied">
+        <div class="account-tag">AIMRAN / ACCESS</div>
+        <h1>@(Owner==null?"Sign in required":"Restricted tool")</h1>
+        <p>@(Privileged?"This tool is reserved for administrators.":"This shared tool requires an authorized member account.")</p>
+        <a href="@(Owner==null?(Privileged?"administrator":"login"):"profile")">@(Owner==null?"Sign in":"View my profile")</a> · <a href="./">Return to workspace</a>
+    </main>
+}
+
+@code{
+    [Parameter, EditorRequired] public RouteData Data {get;set;}=default!;
+    private Guid? Owner;
+    private bool Allowed,Privileged;
+    private Timer? _timer;
+    protected override void OnInitialized(){
+        Identity.AuthStateChanged+=Refresh;
+        _timer=new Timer(_=>Refresh(),null,TimeSpan.FromSeconds(30),TimeSpan.FromSeconds(30));
+    }
+    private void Refresh()=>_=InvokeAsync(async ()=>{
+        var previous=Owner;
+        var allowed=Allowed;
+        await Check();
+        if(previous!=Owner||allowed!=Allowed)StateHasChanged();
+    });
+    protected override Task OnParametersSetAsync()=>Check();
+    private async Task Check(){
+        var user=await Identity.GetCurrentUserAsync();
+        Owner=user?.UserId;
+        var routes=Data.PageType.GetCustomAttributes(typeof(RouteAttribute),true)
+            .Cast<RouteAttribute>().Select(a=>a.Template.Trim('/').Split('/')[0].ToLowerInvariant()).ToArray();
+        Privileged=routes.Any(r=>r is "admin" or "security" or "azure" or "packages" or "plugins" or "extensions" or "marketplace" or "settings");
+        var local=routes.Length>0&&routes.All(r=>r is "" or "code-editor" or "notebook" or "data-viewer" or "login" or "signup" or "administrator" or "profile" or "ai-engine" or "knowledge");
+        if(Navigation.ToBaseRelativePath(Navigation.Uri).Contains("?classic",StringComparison.OrdinalIgnoreCase))local=false;
+        Allowed=user?.Role==AimranRoles.Admin||(!Privileged&&(local||user!=null&&user.Role!=AimranRoles.Viewer));
+    }
+    public void Dispose(){_timer?.Dispose();Identity.AuthStateChanged-=Refresh;}
+}

@@ -1,0 +1,9 @@
+<Project>
+	<PropertyGroup>
+		<MauiVersion>10.0.20</MauiVersion>
+		<!-- Suppress NuGet vulnerability warning for known transitive dependency issues 
+			 NU1903: Microsoft.AspNetCore.SignalR.Common transitive dependency 
+			 This should be monitored and updated when newer versions are available -->
+		<NoWarn>$(NoWarn);NU1903</NoWarn>
+	</PropertyGroup>
+</Project>

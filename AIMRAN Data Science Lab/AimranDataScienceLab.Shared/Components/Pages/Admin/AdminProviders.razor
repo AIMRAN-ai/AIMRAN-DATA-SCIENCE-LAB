@@ -1,0 +1,268 @@
+@page "/admin/providers"
+@layout AdminLayout
+@inject HttpClient Api
+@using System.Net.Http.Json
+@using System.Text.Json.Serialization
+
+<PageTitle>Providers - AIMRAN Admin</PageTitle>
+
+<div class="admin-page">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap">
+        <div>
+            <h1 class="admin-title">🤖 Providers</h1>
+            <p style="color:#94a3b8">Configure local AI and queued cloud sync without exposing credentials.</p>
+        </div>
+        <button class="btn btn-outline" @onclick="LoadAsync" disabled="@_loading">🔄 Refresh</button>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="admin-loading">Loading provider status...</div>
+    }
+    else
+    {
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem;margin-top:1rem">
+            @foreach (var provider in _providers)
+            {
+                <div style="padding:1rem;border:1px solid rgba(148,163,184,.2);border-radius:12px">
+                    <div style="display:flex;justify-content:space-between;gap:.5rem">
+                        <h3 style="margin:0">@provider.Id</h3>
+                        <span style="color:@StatusColor(provider.Status)">@provider.Status</span>
+                    </div>
+                    <small style="display:block;color:#94a3b8;margin-top:.4rem">@provider.Kind · @provider.NetworkPolicy</small>
+                    <p style="color:#cbd5e1;margin:.7rem 0">@provider.Detail</p>
+                    <small style="color:#94a3b8">Fallback: @provider.Fallback</small>
+                </div>
+            }
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem;margin-top:1rem">
+            <section style="padding:1rem;border:1px solid rgba(139,92,246,.3);border-radius:12px">
+                <h2 style="margin-top:0">Local / AI provider</h2>
+                <label style="display:block;color:#cbd5e1;margin:.7rem 0">Enabled
+                    <input type="checkbox" @bind="_aiEnabled" style="margin-left:.5rem" />
+                </label>
+                <label style="display:block;color:#cbd5e1;margin:.7rem 0">Default provider
+                    <select class="form-input" @bind="_aiProvider">
+                        @foreach (var provider in _aiProviderOptions)
+                        {
+                            <option value="@provider">@provider</option>
+                        }
+                    </select>
+                </label>
+                <label style="display:block;color:#cbd5e1;margin:.7rem 0">Default model
+                    <input class="form-input" @bind="_aiModel" />
+                </label>
+                <button class="btn btn-primary" @onclick="SaveAiAsync" disabled="@_saving">Save AI provider</button>
+            </section>
+
+            <section style="padding:1rem;border:1px solid rgba(34,197,94,.3);border-radius:12px">
+                <h2 style="margin-top:0">Cloud artifact sync</h2>
+                <label style="display:block;color:#cbd5e1;margin:.7rem 0">Enabled
+                    <input type="checkbox" @bind="_cloudEnabled" style="margin-left:.5rem" />
+                </label>
+                <label style="display:block;color:#cbd5e1;margin:.7rem 0">Provider
+                    <select class="form-input" @bind="_cloudProvider">
+                        <option value="">None</option><option value="s3">S3</option><option value="gcs">GCS</option><option value="azure_blob">Azure Blob</option>
+                    </select>
+                </label>
+                <label style="display:block;color:#cbd5e1;margin:.7rem 0">Bucket / container
+                    <input class="form-input" @bind="_cloudBucket" />
+                </label>
+                <label style="display:block;color:#cbd5e1;margin:.7rem 0">Sync interval (minutes)
+                    <input class="form-input" type="number" min="1" max="1440" @bind="_cloudInterval" />
+                </label>
+                <button class="btn btn-primary" @onclick="SaveCloudAsync" disabled="@_saving">Save cloud sync</button>
+            </section>
+        </div>
+
+        <section style="margin-top:1rem;padding:1rem;border:1px solid rgba(56,189,248,.3);border-radius:12px">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap">
+                <div>
+                    <h2 style="margin-top:0">Sync queue</h2>
+                    <p style="color:#94a3b8;margin:.35rem 0">Local changes remain queued while remote storage is unavailable.</p>
+                </div>
+                <button class="btn btn-outline" @onclick="LoadSyncStatusAsync" disabled="@_syncBusy">🔄 Refresh queue</button>
+            </div>
+            <div style="display:flex;gap:1rem;flex-wrap:wrap;color:#cbd5e1">
+                <span>Pending: <strong>@_syncStatus.PendingCount</strong></span>
+                <span>Conflicts: <strong>@_syncStatus.ConflictCount</strong></span>
+                <span>Remote: <strong>@(_syncStatus.RemoteConfigured ? "enabled" : "disabled")</strong></span>
+                <span>Network probe: <strong>@(_syncStatus.NetworkProbePerformed ? "performed" : "skipped")</strong></span>
+            </div>
+            <div style="display:flex;gap:.5rem;margin-top:.8rem;flex-wrap:wrap">
+                <button class="btn btn-outline" @onclick="SyncPushAsync" disabled="@_syncBusy">⬆ Push queued changes</button>
+                <button class="btn btn-outline" @onclick="SyncPullAsync" disabled="@_syncBusy">⬇ Pull remote changes</button>
+            </div>
+        </section>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <p style="margin-top:1rem;color:#a7f3d0">@_message</p>
+    }
+</div>
+
+@code {
+    private List<ProviderVm> _providers = [];
+    private bool _loading = true;
+    private bool _saving;
+    private bool _syncBusy;
+    private string? _message;
+    private SyncStatusVm _syncStatus = new();
+    private bool _aiEnabled;
+    private string _aiProvider = "ollama";
+    private string _aiModel = "qwen2.5-coder:7b";
+    private bool _cloudEnabled;
+    private string _cloudProvider = "";
+    private string _cloudBucket = "";
+    private int _cloudInterval = 15;
+    private static readonly string[] _aiProviderOptions = ["ollama", "openai", "anthropic", "google", "none"];
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            var response = await Api.GetFromJsonAsync<ProvidersResponse>("api/admin/providers");
+            _providers = response?.Providers ?? [];
+            if (response?.Settings?.Ai is not null)
+            {
+                _aiEnabled = response.Settings.Ai.Enabled;
+                _aiProvider = response.Settings.Ai.DefaultProvider;
+                _aiModel = response.Settings.Ai.DefaultModel;
+            }
+            if (response?.Settings?.CloudSync is not null)
+            {
+                _cloudEnabled = response.Settings.CloudSync.Enabled;
+                _cloudProvider = response.Settings.CloudSync.Provider;
+                _cloudBucket = response.Settings.CloudSync.Bucket;
+                _cloudInterval = response.Settings.CloudSync.SyncIntervalMinutes;
+            }
+            await LoadSyncStatusAsync();
+        }
+        catch (Exception ex) { _message = $"Provider load failed: {ex.Message}"; }
+        finally { _loading = false; }
+    }
+
+    private async Task LoadSyncStatusAsync()
+    {
+        try
+        {
+            var response = await Api.GetFromJsonAsync<SyncStatusResponse>("api/admin/sync/status");
+            _syncStatus = response?.Status ?? new();
+        }
+        catch (Exception ex) { _message = $"Sync status failed: {ex.Message}"; }
+    }
+
+    private Task SyncPushAsync() => RunSyncAsync("api/admin/sync/push", "Queued changes processed.");
+    private Task SyncPullAsync() => RunSyncAsync("api/admin/sync/pull", "Remote changes processed.");
+
+    private async Task RunSyncAsync(string path, string successMessage)
+    {
+        _syncBusy = true;
+        try
+        {
+            using var response = await Api.PostAsync(path, null);
+            response.EnsureSuccessStatusCode();
+            _message = successMessage;
+            await LoadSyncStatusAsync();
+        }
+        catch (Exception ex) { _message = $"Sync operation failed: {ex.Message}"; }
+        finally { _syncBusy = false; }
+    }
+
+    private async Task SaveAiAsync()
+    {
+        _saving = true;
+        try
+        {
+            using var response = await Api.PutAsJsonAsync("api/admin/providers/ai", new
+            {
+                values = new { enabled = _aiEnabled, default_provider = _aiProvider, default_model = _aiModel }
+            });
+            response.EnsureSuccessStatusCode();
+            _message = "AI provider settings saved; activation is pending restart.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _message = $"AI provider update failed: {ex.Message}"; }
+        finally { _saving = false; }
+    }
+
+    private async Task SaveCloudAsync()
+    {
+        _saving = true;
+        try
+        {
+            using var response = await Api.PutAsJsonAsync("api/admin/providers/cloud-sync", new
+            {
+                values = new { enabled = _cloudEnabled, provider = _cloudProvider, bucket = _cloudBucket, sync_interval_minutes = _cloudInterval }
+            });
+            response.EnsureSuccessStatusCode();
+            _message = "Cloud sync settings saved; queued local fallback remains available.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _message = $"Cloud sync update failed: {ex.Message}"; }
+        finally { _saving = false; }
+    }
+
+    private static string StatusColor(string status) => status switch
+    {
+        "configured" or "configured-local" => "#4ade80",
+        "degraded" => "#fbbf24",
+        "disabled" => "#94a3b8",
+        _ => "#cbd5e1"
+    };
+
+    private sealed class ProvidersResponse
+    {
+        [JsonPropertyName("providers")] public List<ProviderVm> Providers { get; set; } = [];
+        [JsonPropertyName("settings")] public ProviderSettingsVm Settings { get; set; } = new();
+    }
+
+    private sealed class ProviderVm
+    {
+        [JsonPropertyName("id")] public string Id { get; set; } = "";
+        [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+        [JsonPropertyName("status")] public string Status { get; set; } = "";
+        [JsonPropertyName("network_policy")] public string NetworkPolicy { get; set; } = "";
+        [JsonPropertyName("fallback")] public string Fallback { get; set; } = "";
+        [JsonPropertyName("detail")] public string Detail { get; set; } = "";
+    }
+
+    private sealed class ProviderSettingsVm
+    {
+        [JsonPropertyName("ai")] public AiSettingsVm Ai { get; set; } = new();
+        [JsonPropertyName("cloud_sync")] public CloudSettingsVm CloudSync { get; set; } = new();
+    }
+
+    private sealed class AiSettingsVm
+    {
+        [JsonPropertyName("enabled")] public bool Enabled { get; set; }
+        [JsonPropertyName("default_provider")] public string DefaultProvider { get; set; } = "ollama";
+        [JsonPropertyName("default_model")] public string DefaultModel { get; set; } = "";
+    }
+
+    private sealed class CloudSettingsVm
+    {
+        [JsonPropertyName("enabled")] public bool Enabled { get; set; }
+        [JsonPropertyName("provider")] public string Provider { get; set; } = "";
+        [JsonPropertyName("bucket")] public string Bucket { get; set; } = "";
+        [JsonPropertyName("sync_interval_minutes")] public int SyncIntervalMinutes { get; set; }
+    }
+
+    private sealed class SyncStatusResponse
+    {
+        [JsonPropertyName("status")] public SyncStatusVm Status { get; set; } = new();
+    }
+
+    private sealed class SyncStatusVm
+    {
+        [JsonPropertyName("pending_count")] public int PendingCount { get; set; }
+        [JsonPropertyName("conflict_count")] public int ConflictCount { get; set; }
+        [JsonPropertyName("remote_configured")] public bool RemoteConfigured { get; set; }
+        [JsonPropertyName("network_probe_performed")] public bool NetworkProbePerformed { get; set; }
+    }
+}

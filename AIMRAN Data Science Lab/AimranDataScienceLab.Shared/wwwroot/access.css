@@ -1,0 +1,53 @@
+/* Account and runtime views inherit all three workspace palettes. */
+.aim-ide .ide-menu .account-link{color:var(--accent);border:1px solid var(--line);font-weight:600;max-width:230px;text-overflow:ellipsis;overflow:hidden}
+.ide-menu .runtime-link{color:var(--muted);font-size:12px}
+.ide-host .ide-status a.runtime{font:inherit;display:flex;color:inherit}
+.child-window .account-link,.child-window .runtime-link{display:none}
+.aim-ide .tool-route article{padding:0}
+.lab-account,.runtime-view,.access-list,.lab-denied{box-sizing:border-box;font:14px/1.55 'Segoe UI Variable Text','Segoe UI',sans-serif;color:var(--text);max-width:1080px;width:100%;margin:auto;padding:clamp(22px,5vw,78px)}
+.lab-account{display:grid;align-items:start;gap:clamp(28px,6vw,100px);grid-template-columns:1fr minmax(330px,1fr);min-height:min(650px,80vh);padding-top:clamp(35px,10vh,145px)}
+.account-tag{font:600 11px/1.4 'Segoe UI',sans-serif;color:var(--accent);letter-spacing:1.6px;margin-bottom:17px}
+:is(.lab-account,.access-list,.runtime-view,.lab-denied) :is(h1,h2,p,code,small,a,label){color:inherit;letter-spacing:normal;font-family:inherit}
+:is(.lab-account,.access-list,.runtime-view,.lab-denied) h1{font-size:clamp(24px,3vw,36px);font-weight:600;letter-spacing:-1px;line-height:1.2;margin:0 0 13px;overflow-wrap:anywhere}
+:is(.lab-account,.access-list,.runtime-view) h2{font-size:18px;font-weight:600;margin:0 0 12px}
+:is(.lab-account,.access-list,.runtime-view,.lab-denied) p{color:var(--muted);line-height:1.6;margin:8px 0 16px}
+:is(.lab-account,.access-list,.runtime-view,.lab-denied) a{display:inline-block;color:var(--accent);text-decoration:none}
+:is(.lab-account,.access-list,.runtime-view,.lab-denied) a:hover{text-decoration:underline}
+.account-intro>a{display:block;margin:12px 0}
+.account-links{display:grid;margin-top:26px;gap:3px}
+.account-links a{padding:9px 13px;border-left:2px solid transparent;color:var(--muted)}
+.account-links a[aria-current=page]{background:var(--selection);color:var(--text);border-color:var(--accent)}
+.account-form{display:flex;flex-direction:column;gap:14px;min-width:0;padding:26px;border-radius:8px;background:var(--panel);border:1px solid var(--line)}
+.account-form label{display:grid;gap:7px;font-size:13px;font-weight:500}
+.account-form :is(input,select){display:block;width:100%;min-height:38px;border:1px solid var(--line);border-radius:4px;color:var(--text);background:var(--bg);padding:7px 10px;font:inherit;box-shadow:none}
+.account-form :is(input,select):focus{outline:2px solid var(--accent);outline-offset:1px}
+.account-form p{font-size:13px;margin:0}
+.account-form .account-message,.lab-account .account-role{color:var(--gold)}
+.aim-ide .acct-action{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;white-space:nowrap;background:var(--raised);color:var(--text);border:1px solid var(--line);padding:8px 16px;border-radius:5px;font:600 13px/1.5 'Segoe UI',sans-serif}
+.aim-ide .acct-action.primary{background:var(--accent);color:var(--bg)}
+.aim-ide .acct-action:hover{filter:brightness(1.1)}.aim-ide .acct-action:disabled{opacity:.55;cursor:wait}
+.account-columns{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:25px;margin-top:28px}
+.account-columns section,.runtime-view section{margin:0;padding:0}
+.member-row{display:flex;justify-content:space-between;text-align:left;align-items:center;cursor:pointer;background:transparent;color:var(--text);padding:14px 10px;gap:12px;width:100%;border:0;border-bottom:1px solid var(--line)}
+.member-row[aria-pressed=true]{background:var(--selection)}
+.member-row small,.runtime-row small{color:var(--muted);display:block;font-size:12px;overflow-wrap:anywhere}
+.runtime-heading{display:flex;justify-content:space-between;align-items:center;gap:20px}
+.runtime-sheet{border:1px solid var(--line);border-radius:6px;background:var(--panel);margin:15px 0;overflow:hidden}
+.runtime-view{padding-block:clamp(24px,5vh,52px)}
+:is(.runtime-view,.lab-account,.access-list) h1:focus{outline:2px solid var(--accent);outline-offset:4px}
+:is(.runtime-view,.lab-account,.access-list) h1:focus:not(:focus-visible){outline:none}
+.runtime-row{display:grid;grid-template-columns:45px 1.4fr 1fr .9fr 1.6fr;align-items:center;gap:18px;padding:20px}
+.runtime-row+.runtime-row{border-top:1px solid var(--line)}
+.runtime-row strong{display:block;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.runtime-emblem{font:600 14px var(--mono);display:grid;place-items:center;aspect-ratio:1;border-radius:7px;color:var(--accent);background:var(--selection)}
+.runtime-emblem[data-kind=Python]{color:var(--gold);background:var(--bg)}
+.runtime-emblem[data-kind=Rust]{color:var(--violet);background:var(--bg)}
+.runtime-emblem[data-kind=R]{color:var(--blue);background:var(--bg)}
+.runtime-state{color:var(--gold);font-weight:600}.runtime-state[data-ok=yes]{color:var(--accent)}
+.runtime-state:before{display:inline-block;content:"";width:7px;height:7px;border-radius:50%;margin-right:7px;background:currentColor}
+.runtime-detail{font-size:13px;color:var(--muted)}
+.runtime-view section{margin-top:34px;padding:20px 0;border-top:1px solid var(--line)}
+.lab-denied{--text:#e3e8ee;--muted:#b2bfce;--accent:#58d7c0;position:fixed;inset:0;max-width:none;background:#171a1f;color:var(--text)}
+@media(max-width:1120px){.ide-menu .runtime-link span{display:none}.ide-menu .ide-search{width:210px}.ide-menu .ide-search kbd{display:none}}
+@media(max-width:960px){.ide-menu .ide-search{width:auto}.ide-host .ide-status a.runtime{display:none}.runtime-row{grid-template-columns:38px 1fr 110px 90px}.runtime-detail{grid-column:2/-1}}
+@media(max-width:720px){.lab-account,.account-columns{grid-template-columns:1fr}.account-links{display:flex;flex-wrap:wrap}.runtime-row{grid-template-columns:36px 1fr 100px;padding:13px;gap:10px}.runtime-row>div:nth-child(4){grid-column:2/-1}.ide-menu .runtime-link{display:none}.ide-menu button[data-cmd=settings]{display:none}.ide-menu .account-link{max-width:95px!important}.runtime-heading{flex-wrap:wrap}}

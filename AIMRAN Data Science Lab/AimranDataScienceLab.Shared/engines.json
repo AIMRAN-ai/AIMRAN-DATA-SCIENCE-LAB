@@ -1,0 +1,43 @@
+{
+  "engines": [
+    {
+      "id": "python",
+      "displayName": "Python AI Engine",
+      "defaultPort": 8100,
+      "healthPath": "/health",
+      "executable": "python/python.exe",
+      "args": ["-u", "main.py", "--port", "{port}"],
+      "workingDirectory": "python",
+      "startupTimeoutSeconds": 30,
+      "requestTimeoutSeconds": 60,
+      "required": true,
+      "supervised": true
+    },
+    {
+      "id": "rust",
+      "displayName": "Rust Resource Engine",
+      "defaultPort": 8200,
+      "healthPath": "/health",
+      "executable": "rust/aimran-resource-engine.exe",
+      "args": ["--port", "{port}"],
+      "workingDirectory": "rust",
+      "startupTimeoutSeconds": 15,
+      "requestTimeoutSeconds": 10,
+      "required": true,
+      "supervised": true
+    },
+    {
+      "id": "r",
+      "displayName": "R Statistics Engine",
+      "defaultPort": 8300,
+      "healthPath": "/health",
+      "executable": "Rscript",
+      "args": ["entrypoint.R", "--port", "{port}"],
+      "workingDirectory": "r",
+      "startupTimeoutSeconds": 45,
+      "requestTimeoutSeconds": 60,
+      "required": false,
+      "supervised": false
+    }
+  ]
+}

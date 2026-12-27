@@ -1,0 +1,376 @@
+"""
+Codebase MCP tools: file operations, directory tree, shell execution, and git.
+"""
+from __future__ import annotations
+
+import fnmatch
+import logging
+import os
+import re
+import subprocess
+from pathlib import Path
+
+from src.aimran_config import get_config
+from src.mcp.registry import ToolDefinition, ToolRegistry, ToolResult
+
+logger = logging.getLogger(__name__)
+
+_SKIP_DIRS = frozenset(
+    ["__pycache__", ".git", "env", "env1", "env2", "node_modules"]
+)
+
+
+def file_read(
+    path: str,
+    start_line: int | None = None,
+    end_line: int | None = None,
+) -> ToolResult:
+    """Read a file and return line-numbered contents."""
+    try:
+        file_path = Path(path)
+        if not file_path.exists():
+            return ToolResult.error(f"File not found: {path}")
+        if not file_path.is_file():
+            return ToolResult.error(f"Path is not a file: {path}")
+
+        text = file_path.read_text(encoding="utf-8", errors="replace")
+        lines = text.splitlines()
+
+        start_idx = max(0, (start_line - 1)) if start_line is not None else 0
+        end_idx = min(len(lines), end_line) if end_line is not None else len(lines)
+
+        selected = lines[start_idx:end_idx]
+        numbered = [
+            f"{idx:>6}\t{line}"
+            for idx, line in enumerate(selected, start=start_idx + 1)
+        ]
+        return ToolResult.ok("\n".join(numbered))
+    except Exception as exc:
+        logger.warning("file_read failed for %s: %s", path, exc)
+        return ToolResult.error(str(exc))
+
+
+def file_write(
+    path: str,
+    content: str,
+    session_id: str = "",
+) -> ToolResult:
+    """Write content to a file after creating a snapshot if the file exists."""
+    try:
+        file_path = Path(path)
+        snapshot_id = 0
+        if file_path.exists() and file_path.is_file():
+            try:
+                from src.agent.snapshot_engine import SnapshotEngine
+
+                cfg = get_config()
+                engine = SnapshotEngine(
+                    db_path=cfg.sqlite_path, session_id=session_id
+                )
+                snapshot_id = engine.snapshot(str(file_path), operation="edit")
+            except Exception as snap_exc:
+                logger.warning(
+                    "file_write: snapshot failed for %s: %s", path, snap_exc
+                )
+
+        if file_path.parent:
+            file_path.parent.mkdir(parents=True, exist_ok=True)
+        file_path.write_text(content, encoding="utf-8")
+        return ToolResult.ok(
+            f"Wrote {len(content)} chars to {path} (snapshot_id={snapshot_id})"
+        )
+    except Exception as exc:
+        logger.warning("file_write failed for %s: %s", path, exc)
+        return ToolResult.error(str(exc))
+
+
+def file_search(
+    pattern: str,
+    path: str = ".",
+    include: str = "*.py",
+    max_results: int = 50,
+) -> ToolResult:
+    """Search files matching *include* glob for case-insensitive regex *pattern*."""
+    try:
+        regex = re.compile(pattern, re.IGNORECASE)
+        root_path = Path(path)
+        if not root_path.exists():
+            return ToolResult.error(f"Search path does not exist: {path}")
+
+        matches: list[str] = []
+        for dirpath, dirnames, filenames in os.walk(root_path):
+            dirnames[:] = [d for d in dirnames if d not in _SKIP_DIRS]
+            for fname in sorted(filenames):
+                if not fnmatch.fnmatch(fname, include):
+                    continue
+                fpath = Path(dirpath) / fname
+                try:
+                    lines = fpath.read_text(
+                        encoding="utf-8", errors="replace"
+                    ).splitlines()
+                except Exception:
+                    continue
+                for lineno, line_content in enumerate(lines, start=1):
+                    if regex.search(line_content):
+                        matches.append(f"{fpath}:{lineno}: {line_content}")
+                        if len(matches) >= max_results:
+                            return ToolResult.ok("\n".join(matches))
+
+        if not matches:
+            return ToolResult.ok("No matches found.")
+        return ToolResult.ok("\n".join(matches))
+    except re.error as exc:
+        return ToolResult.error(f"Invalid regex pattern '{pattern}': {exc}")
+    except Exception as exc:
+        logger.warning("file_search failed: %s", exc)
+        return ToolResult.error(str(exc))
+
+
+def file_tree(
+    path: str = ".",
+    depth: int = 3,
+    include_hidden: bool = False,
+) -> ToolResult:
+    """Generate a directory tree representation up to *depth*."""
+    try:
+        root_path = Path(path)
+        if not root_path.exists():
+            return ToolResult.error(f"Path not found: {path}")
+        if not root_path.is_dir():
+            return ToolResult.error(f"Path is not a directory: {path}")
+
+        lines: list[str] = [f"{root_path.name or str(root_path)}/"]
+
+        def _walk(current: Path, prefix: str, current_depth: int) -> None:
+            if current_depth > depth:
+                return
+            try:
+                entries = sorted(
+                    current.iterdir(),
+                    key=lambda p: (not p.is_dir(), p.name.lower()),
+                )
+            except PermissionError:
+                return
+
+            filtered: list[Path] = []
+            for entry in entries:
+                if entry.name in _SKIP_DIRS:
+                    continue
+                if not include_hidden and entry.name.startswith("."):
+                    continue
+                filtered.append(entry)
+
+            for idx, entry in enumerate(filtered):
+                is_last = idx == len(filtered) - 1
+                connector = "└── " if is_last else "├── "
+                suffix = "/" if entry.is_dir() else ""
+                lines.append(f"{prefix}{connector}{entry.name}{suffix}")
+                if entry.is_dir() and current_depth < depth:
+                    next_prefix = prefix + ("    " if is_last else "│   ")
+                    _walk(entry, next_prefix, current_depth + 1)
+
+        _walk(root_path, "", 1)
+        return ToolResult.ok("\n".join(lines))
+    except Exception as exc:
+        logger.warning("file_tree failed for %s: %s", path, exc)
+        return ToolResult.error(str(exc))
+
+
+def shell_exec(
+    command: str,
+    cwd: str = ".",
+    timeout: int = 30,
+) -> ToolResult:
+    """Execute a shell command subject to the 4-zone permission boundary."""
+    try:
+        from src.agent.permissions import PermissionBoundary, PermissionZone
+
+        cfg = get_config()
+        boundary = PermissionBoundary(cfg.ai_agent.permissions)
+        zone = boundary.classify_shell_command(command)
+
+        if zone == PermissionZone.RED:
+            return ToolResult.error("Operation denied: command is in RED zone")
+
+        warning_prefix = ""
+        if zone == PermissionZone.ORANGE:
+            warning_prefix = (
+                "[WARNING: command is in ORANGE zone (write/confirm)] \n"
+            )
+
+        proc = subprocess.run(
+            command,
+            shell=True,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            cwd=cwd,
+        )
+        combined = (proc.stdout or "") + (proc.stderr or "")
+        truncated = combined[:10_000]
+        output = f"{warning_prefix}{truncated}".strip()
+        if proc.returncode != 0 and not output:
+            output = f"{warning_prefix}Command exited with code {proc.returncode}"
+        return ToolResult.ok(output)
+    except subprocess.TimeoutExpired:
+        return ToolResult.error(f"Command timed out after {timeout}s")
+    except Exception as exc:
+        logger.warning("shell_exec failed: %s", exc)
+        return ToolResult.error(str(exc))
+
+
+def git_status() -> ToolResult:
+    """Run `git --no-pager status` and return the output."""
+    try:
+        proc = subprocess.run(
+            ["git", "--no-pager", "status"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        combined = ((proc.stdout or "") + (proc.stderr or "")).strip()
+        if proc.returncode != 0:
+            return ToolResult.error(combined or "git status failed")
+        return ToolResult.ok(combined)
+    except Exception as exc:
+        logger.warning("git_status failed: %s", exc)
+        return ToolResult.error(str(exc))
+
+
+def git_diff(staged: bool = False) -> ToolResult:
+    """Run `git --no-pager diff` (or `--cached` when *staged* is True)."""
+    try:
+        cmd = ["git", "--no-pager", "diff"]
+        if staged:
+            cmd.append("--cached")
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        combined = (proc.stdout or "") + (proc.stderr or "")
+        if proc.returncode != 0:
+            return ToolResult.error(combined.strip() or "git diff failed")
+        return ToolResult.ok(combined[:20_000])
+    except Exception as exc:
+        logger.warning("git_diff failed: %s", exc)
+        return ToolResult.error(str(exc))
+
+
+def register_codebase_tools(registry: ToolRegistry) -> None:
+    """Register all codebase tools in *registry*."""
+    registry.register(
+        ToolDefinition(
+            name="file_read",
+            description="Read a file with optional start/end line range.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "start_line": {"type": "integer"},
+                    "end_line": {"type": "integer"},
+                },
+                "required": ["path"],
+            },
+            handler=file_read,
+            category="codebase",
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="file_write",
+            description="Write UTF-8 content to a file with automatic pre-edit snapshot.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "content": {"type": "string"},
+                    "session_id": {"type": "string", "default": ""},
+                },
+                "required": ["path", "content"],
+            },
+            handler=file_write,
+            category="codebase",
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="file_search",
+            description="Search files using a case-insensitive regular expression.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pattern": {"type": "string"},
+                    "path": {"type": "string", "default": "."},
+                    "include": {"type": "string", "default": "*.py"},
+                    "max_results": {"type": "integer", "default": 50},
+                },
+                "required": ["pattern"],
+            },
+            handler=file_search,
+            category="codebase",
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="file_tree",
+            description="Generate a directory tree structure.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "default": "."},
+                    "depth": {"type": "integer", "default": 3},
+                    "include_hidden": {"type": "boolean", "default": False},
+                },
+                "required": [],
+            },
+            handler=file_tree,
+            category="codebase",
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="shell_exec",
+            description="Execute a shell command within the permission boundary.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "command": {"type": "string"},
+                    "cwd": {"type": "string", "default": "."},
+                    "timeout": {"type": "integer", "default": 30},
+                },
+                "required": ["command"],
+            },
+            handler=shell_exec,
+            category="codebase",
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="git_status",
+            description="Return the working tree status via git status.",
+            input_schema={
+                "type": "object",
+                "properties": {},
+                "required": [],
+            },
+            handler=git_status,
+            category="codebase",
+        )
+    )
+    registry.register(
+        ToolDefinition(
+            name="git_diff",
+            description="Return git diff output (unstaged or staged).",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "staged": {"type": "boolean", "default": False},
+                },
+                "required": [],
+            },
+            handler=git_diff,
+            category="codebase",
+        )
+    )

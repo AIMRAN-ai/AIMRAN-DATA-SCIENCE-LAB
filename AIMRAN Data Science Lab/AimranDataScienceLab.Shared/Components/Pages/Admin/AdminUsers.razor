@@ -1,0 +1,59 @@
+@page "/admin/users"
+@using AIMRAN_Data_Science_Lab.Services.Local
+@inject IAccountManagement Accounts
+@inject IAuthService Auth
+
+<PageTitle>Access management | AIMRAN</PageTitle>
+<div class="access-list">
+    <div class="account-tag">ADMINISTRATION &nbsp; / &nbsp; ACCESS</div>
+    <h1>Accounts</h1>
+    <p>People register through Create account. Confirm your password to grant or revoke access. Changes end the affected user's current session.</p>
+    <div class="account-columns">
+        <section>
+            @foreach(var member in Members){
+                <button class="member-row" @onclick="()=>Select(member)" aria-pressed="@(Selected==member)">
+                    <span>@member.Username <small>@member.Email</small></span>
+                    <span>@member.Role</span>
+                </button>
+            }
+        </section>
+        @if(Selected is not null){
+            <form class="account-form" @onsubmit="Apply" @onsubmit:preventDefault>
+                <h2>@Selected.Username</h2>
+                @if(Selected.UserId==Self){<p>You cannot change your own role.</p>}
+                else{
+                    <label>Access level<select @bind="Role">@foreach(var role in AimranRoles.All){<option value="@role">@role</option>}</select></label>
+                    <details><summary>Effective permissions (@RolePermissions.GetPermissions(Role).Count)</summary>
+                        @foreach(var p in RolePermissions.GetPermissions(Role)){<div>@p</div>}
+                    </details>
+                    <label>Your administrator password<input type="password" required @bind="Password" autocomplete="current-password" maxlength="256" /></label>
+                    <button class="acct-action primary" disabled="@(Busy||Selected.Role==Role)">Apply role</button>
+                }
+                <p role="status">@Message</p>
+            </form>
+        }
+    </div>
+</div>
+@code{
+    private Guid? Self;
+    private IReadOnlyList<AimranUser> Members=[];
+    private AimranUser? Selected;
+    private string Role="",Password="",Message="";
+    private bool Busy;
+    protected override async Task OnInitializedAsync(){
+        Self=(await Auth.GetCurrentUserAsync())?.UserId;
+        Members=Accounts.Members();
+        if(Members.Count>0)Select(Members[0]);
+    }
+    private void Select(AimranUser member){if(Busy||Selected?.UserId==member.UserId)return;Selected=member; Role=member.Role;Password=Message="";}
+    private async Task Apply(){
+        if(Busy||Selected==null||Selected.Role==Role)return;
+        Busy=true;
+        try{
+            Message=await Accounts.AssignAsync(Selected.UserId,Role,Password)??"Role saved.";
+            Members=Accounts.Members();
+            Selected=Members.FirstOrDefault(m=>m.UserId==Selected.UserId);
+        }catch{ Message="Access could not be updated."; }
+        finally{Busy=false;Password="";}
+    }
+}

@@ -1,0 +1,265 @@
+@page "/marketplace"
+@using System.Net.Http.Json
+@using System.Text.Json.Serialization
+@inject HttpClient Api
+
+<PageTitle>Marketplace - AIMRAN Data Science Lab</PageTitle>
+
+<div class="marketplace-page">
+    <section class="marketplace-hero">
+        <div>
+            <div class="eyebrow">AIMRAN ECOSYSTEM</div>
+            <h1>Discover your next <span>lab capability</span></h1>
+            <p>Search trusted Aimran bundles and the scientific ecosystem from one offline-first catalog.</p>
+        </div>
+        <div class="hero-status">
+            <span class="status-dot @(_offline ? "offline" : "online")"></span>
+            <span>@(_offline ? "Cached catalog" : "Live catalog")</span>
+        </div>
+    </section>
+
+    <section class="marketplace-toolbar">
+        <div class="search-box">
+            <span class="search-icon">⌕</span>
+            <input @bind="_query" @bind:event="oninput" @onkeydown="HandleSearchKeyDown"
+                   placeholder="Search extensions, models, Python, Rust, .NET, MCP..." aria-label="Marketplace search" />
+            @if (!string.IsNullOrWhiteSpace(_query))
+            {
+                <button class="clear-search" @onclick="ClearSearch" aria-label="Clear search">×</button>
+            }
+        </div>
+        <button class="marketplace-button primary" @onclick="() => SearchAsync(true)" disabled="@_isLoading">
+            @( _isLoading ? "Searching..." : "Search sources")
+        </button>
+        <button class="marketplace-button secondary" @onclick="() => SearchAsync(false)" disabled="@_isLoading">Cached results</button>
+    </section>
+
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <div class="marketplace-message @(_messageError ? "error" : "success")">@_message</div>
+    }
+
+    <div class="marketplace-layout">
+        <aside class="source-panel">
+            <div class="panel-heading">
+                <div>
+                    <h2>Sources</h2>
+                    <span>@_sources.Count(s => s.Enabled) enabled</span>
+                </div>
+                <button class="text-button" @onclick="ToggleAllSources">@(_sources.All(s => s.Enabled) ? "Clear" : "All")</button>
+            </div>
+            <p class="panel-caption">Choose where the catalog searches. Disable sources to stay fully local.</p>
+            @foreach (var source in _sources)
+            {
+                <button class="source-row @(source.Enabled ? "selected" : "")" @onclick="() => ToggleSourceAsync(source.Id)">
+                    <span class="source-mark">@SourceIcon(source.Id)</span>
+                    <span class="source-copy">
+                        <strong>@source.Name</strong>
+                        <small>@source.Description</small>
+                    </span>
+                    <span class="source-check">@(source.Enabled ? "✓" : "")</span>
+                </button>
+            }
+            <div class="source-note">🔒 External sources provide metadata. Only verified Aimran artifacts can be installed here.</div>
+        </aside>
+
+        <main class="results-panel">
+            <div class="results-heading">
+                <div>
+                    <h2>@(string.IsNullOrWhiteSpace(_query) ? "Explore the ecosystem" : $"Results for \"{_query}\"")</h2>
+                    <span>@_results.Count result@(_results.Count == 1 ? "" : "s") · cached results remain available offline</span>
+                </div>
+                <select @bind="_kindFilter" aria-label="Filter result type">
+                    <option value="all">All types</option>
+                    <option value="extension">Extensions</option>
+                    <option value="mcp-server">MCP / AI</option>
+                    <option value="python-package">Python</option>
+                    <option value="rust-package">Rust</option>
+                    <option value="dotnet-package">.NET</option>
+                    <option value="model">Models</option>
+                </select>
+            </div>
+
+            @if (_isLoading && _results.Count == 0)
+            {
+                <div class="marketplace-skeletons">
+                    @for (var i = 0; i < 6; i++) { <div class="skeleton-card"></div> }
+                </div>
+            }
+            else if (!FilteredResults.Any())
+            {
+                <div class="empty-marketplace">
+                    <div class="empty-orbit">⌁</div>
+                    <h3>No catalog matches yet</h3>
+                    <p>Try a broader search or refresh the selected sources. Your cached results remain safe for offline work.</p>
+                    <button class="marketplace-button primary" @onclick="() => SearchAsync(true)">Refresh catalog</button>
+                </div>
+            }
+            else
+            {
+                <div class="marketplace-grid">
+                    @foreach (var item in FilteredResults)
+                    {
+                        <article class="marketplace-card">
+                            <div class="card-topline">
+                                <span class="item-icon">@ItemIcon(item.ItemKind)</span>
+                                <span class="source-pill">@SourceName(item.SourceId)</span>
+                                @if (item.Trust is "bundled" or "signed" or "approved")
+                                {
+                                    <span class="trust-pill trusted">✓ Trusted</span>
+                                }
+                                else
+                                {
+                                    <span class="trust-pill">External</span>
+                                }
+                            </div>
+                            <h3>@item.Name</h3>
+                            <div class="item-meta">@(string.IsNullOrWhiteSpace(item.Version) ? "Latest" : $"v{item.Version}") · @item.ItemKind</div>
+                            <p>@(string.IsNullOrWhiteSpace(item.Description) ? "No description provided by this source." : item.Description)</p>
+                            <div class="tag-row">
+                                @foreach (var tag in item.Tags.Take(3)) { <span>@tag</span> }
+                            </div>
+                            <div class="card-footer">
+                                <span class="publisher">@(string.IsNullOrWhiteSpace(item.Publisher) ? "Community source" : item.Publisher)</span>
+                                @if (item.Installable)
+                                {
+                                    <button class="install-button" @onclick="() => InstallAsync(item)" disabled="@_isInstalling">Install</button>
+                                }
+                                else if (!string.IsNullOrWhiteSpace(item.SourceUrl))
+                                {
+                                    <a class="view-button" href="@item.SourceUrl" target="_blank" rel="noopener">View source ↗</a>
+                                }
+                                else
+                                {
+                                    <span class="metadata-only">Metadata only</span>
+                                }
+                            </div>
+                        </article>
+                    }
+                </div>
+            }
+        </main>
+    </div>
+</div>
+
+@code {
+    private List<MarketplaceSourceVm> _sources = [];
+    private List<MarketplaceItemVm> _results = [];
+    private string _query = "";
+    private string _kindFilter = "all";
+    private bool _isLoading;
+    private bool _isInstalling;
+    private bool _offline = true;
+    private string? _message;
+    private bool _messageError;
+
+    private IEnumerable<MarketplaceItemVm> FilteredResults =>
+        _kindFilter == "all" ? _results : _results.Where(item => item.ItemKind == _kindFilter);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSourcesAsync();
+        await SearchAsync(false);
+    }
+
+    private async Task LoadSourcesAsync()
+    {
+        try
+        {
+            var response = await Api.GetFromJsonAsync<SourceResponse>("marketplace/sources");
+            _sources = response?.Sources ?? [];
+        }
+        catch (Exception ex)
+        {
+            ShowMessage($"Marketplace API unavailable: {ex.Message}", true);
+        }
+    }
+
+    private async Task SearchAsync(bool refresh)
+    {
+        _isLoading = true;
+        try
+        {
+            var request = new SearchRequest(_query, _sources.Where(s => s.Enabled).Select(s => s.Id).ToList(), refresh, 60);
+            using var response = await Api.PostAsJsonAsync("marketplace/search", request);
+            response.EnsureSuccessStatusCode();
+            var result = await response.Content.ReadFromJsonAsync<SearchResponse>();
+            _results = result?.Results ?? [];
+            _offline = result?.Offline ?? true;
+            if (result?.Errors?.Count > 0)
+                ShowMessage($"Some sources were unavailable. Showing cached results ({string.Join(", ", result.Errors.Keys)}).", false);
+        }
+        catch (Exception ex)
+        {
+            ShowMessage($"Search failed: {ex.Message}", true);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task ToggleSourceAsync(string id)
+    {
+        var source = _sources.FirstOrDefault(s => s.Id == id);
+        if (source is null) return;
+        try
+        {
+            using var response = await Api.PutAsJsonAsync($"marketplace/sources/{id}", new { enabled = !source.Enabled });
+            response.EnsureSuccessStatusCode();
+            source.Enabled = !source.Enabled;
+            await SearchAsync(false);
+        }
+        catch (Exception ex) { ShowMessage($"Could not update source: {ex.Message}", true); }
+    }
+
+    private async Task ToggleAllSources()
+    {
+        var enable = !_sources.All(s => s.Enabled);
+        foreach (var source in _sources.ToList())
+        {
+            if (source.Enabled != enable) await ToggleSourceAsync(source.Id);
+        }
+    }
+
+    private async Task InstallAsync(MarketplaceItemVm item)
+    {
+        _isInstalling = true;
+        try
+        {
+            using var response = await Api.PostAsJsonAsync("marketplace/install", new { source_id = item.SourceId, item_id = item.ItemId, version = item.Version });
+            var body = await response.Content.ReadAsStringAsync();
+            if (!response.IsSuccessStatusCode) throw new InvalidOperationException(body);
+            ShowMessage($"Installed {item.Name}. Apply the extension from Extensions when ready.", false);
+        }
+        catch (Exception ex) { ShowMessage($"Install failed: {ex.Message}", true); }
+        finally { _isInstalling = false; }
+    }
+
+    private async Task HandleSearchKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter") await SearchAsync(true);
+    }
+
+    private async Task ClearSearch()
+    {
+        _query = "";
+        await SearchAsync(false);
+    }
+
+    private void ShowMessage(string message, bool error)
+    {
+        _message = message;
+        _messageError = error;
+    }
+
+    private string SourceName(string id) => _sources.FirstOrDefault(s => s.Id == id)?.Name ?? id;
+    private static string SourceIcon(string id) => id switch { "aimran" => "✦", "mcp" => "⚡", "open-vsx" => "▣", "pypi" => "🐍", "conda" => "◈", "crates" => "🦀", "nuget" => "▦", "huggingface" => "◉", _ => "•" };
+    private static string ItemIcon(string kind) => kind switch { "python-package" => "🐍", "rust-package" => "🦀", "dotnet-package" => "▣", "mcp-server" => "⚡", "model" => "🤖", "editor-extension" => "🧩", _ => "✦" };
+
+    private sealed class SourceResponse { public List<MarketplaceSourceVm> Sources { get; set; } = []; }
+    private sealed class SearchResponse { public bool Offline { get; set; } public List<MarketplaceItemVm> Results { get; set; } = []; public Dictionary<string, string> Errors { get; set; } = []; }
+    private sealed class SearchRequest(string query, List<string> sources, bool refresh, int limit) { public string Query { get; } = query; public List<string> Sources { get; } = sources; public bool Refresh { get; } = refresh; public int Limit { get; } = limit; }
+    private sealed class MarketplaceSourceVm { public string Id { get; set; } = ""; public string Name { get; set; } = ""; public string Description { get; set; } = ""; public bool Enabled { get; set; } }
+    private sealed class MarketplaceItemVm { public string SourceId { get; set; } = ""; public string ItemId { get; set; } = ""; public string Version { get; set; } = ""; public string Name { get; set; } = ""; public string Description { get; set; } = ""; public string ItemKind { get; set; } = ""; public string Publisher { get; set; } = ""; public string? SourceUrl { get; set; } public string Trust { get; set; } = ""; public bool Installable { get; set; } public List<string> Tags { get; set; } = []; }
+}

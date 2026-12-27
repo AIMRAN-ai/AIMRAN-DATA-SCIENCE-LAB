@@ -1,0 +1,147 @@
+@inherits LayoutComponentBase
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+@inject IServiceProvider Services
+@inject IExecutionSandbox Runner
+@inject RuntimeMonitor Monitor
+@inject IAuthService Auth
+@inject ISessionManager Session
+@using LabMenu = AIMRAN_Data_Science_Lab.Components.Layout.NavMenu
+
+@if (Classic)
+{
+    <LayoutView Layout="typeof(ClassicLayout)">@Body</LayoutView>
+}
+else
+{
+    <link rel="stylesheet" href="_content/AimranDataScienceLab.Shared/workbench.css" />
+    <link rel="stylesheet" href="_content/AimranDataScienceLab.Shared/ideData.css" />
+    <link rel="stylesheet" href="_content/AimranDataScienceLab.Shared/access.css" />
+    <div class="aim-ide" @ref="_root">
+        <div class="ide-host" @ref="_host"></div>
+        @if (!Workspace)
+        {
+            <div class="tool-route">
+                <div class="tool-bar"><a href="">‹ Workspace</a><strong>@RouteName</strong></div>
+                <article>@Body</article>
+            </div>
+        }
+        @if (_failed)
+        {
+            <div class="tool-route">Workspace failed to load. <a href="?classic">Use the original layout</a></div>
+        }
+    </div>
+}
+
+@code {
+    private ElementReference _root, _host;
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<MainLayout>? _self;
+    private DotNetObjectReference<WorkspaceRecoveryJournal>? _journalRef;
+    private readonly WorkspaceRecoveryJournal _journal = new();
+    private readonly Dictionary<string, CancellationTokenSource> _jobs = new();
+    private bool _failed;
+    private string? _last;
+    private IWorkspaceWindows? Windows => Services.GetService(typeof(IWorkspaceWindows)) as IWorkspaceWindows;
+    private string Route => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
+    private string RouteName => Route switch
+    {
+        "ai-engine" => "Runtimes", "login" => "Sign in", "signup" => "Create account",
+        "profile" => "Profile", "administrator" => "Administrator access", "admin/users" => "Manage accounts",
+        _ => LabMenu.Tools.FirstOrDefault(x => x.Url == Route)?.Label ?? Route
+    };
+    private bool Classic => new Uri(Navigation.Uri).Query == "?classic";
+    private bool Workspace => Route is "" or "code-editor" or "notebook" or "data-viewer";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Classic || _failed) return;
+        try
+        {
+            if (firstRender)
+            {
+                _module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/AimranDataScienceLab.Shared/workbench.js");
+                var scope = await _journal.InitializeAsync(Services, "local");
+                _journalRef = DotNetObjectReference.Create(_journal);
+                _self = DotNetObjectReference.Create(this);
+                await _module.InvokeVoidAsync("start", _root, _host, _self, _journalRef, scope, Windows is not null, LabMenu.Tools);
+            }
+            if (_module is not null && _last != Route)
+            {
+                _last = Route;
+                await _module.InvokeVoidAsync("route", Route);
+            }
+        }
+        catch (JSDisconnectedException) { }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine($"Workspace initialization failed: {e.Message}");
+            _failed = true;
+            StateHasChanged();
+        }
+    }
+
+    [JSInvokable] public Task<bool> OpenWorkspaceWindow(string token) => Windows?.OpenAsync(token) ?? Task.FromResult(false);
+    [JSInvokable] public Task<bool> CloseWorkspaceWindow(string token) => Windows?.CloseAsync(token) ?? Task.FromResult(false);
+    [JSInvokable] public Task<bool> IsWorkspaceWindowOpen(string token) => Windows?.IsOpenAsync(token) ?? Task.FromResult(false);
+
+    [JSInvokable]
+    public Task<RuntimeReading[]> RuntimeHealth() => Monitor.ReadAsync();
+
+    [JSInvokable]
+    public async Task<object?> Account() => await Auth.GetCurrentUserAsync() is {} user
+        ? new { name=user.Username, role=user.Role } : null;
+
+    [JSInvokable] public void Active() => Session.RecordActivity();
+
+    [JSInvokable]
+    public void CancelJob(string id)
+    {
+        if (_jobs.TryGetValue(id, out var source)) source.Cancel();
+    }
+
+    [JSInvokable]
+    public async Task<object> Execute(string id, string language, string code)
+    {
+        using var cancel = new CancellationTokenSource();
+        if (!_jobs.TryAdd(id, cancel)) throw new InvalidOperationException("Job already running");
+        try
+        {
+            if (language is not ("Python" or "R"))
+                return new { isSuccess = false, stderr = "No runner configured for this language." };
+            var result = await Runner.ExecuteSecureAsync(code, language.ToLowerInvariant(), null, cancel.Token);
+            return new { result.Stdout, result.Stderr, result.IsSuccess, result.ExecutionTimeSeconds, result.FigureBase64, cancelled = cancel.IsCancellationRequested };
+        }
+        catch (OperationCanceledException) { return new { cancelled = true }; }
+        catch (Exception failure)
+        {
+            // Keep server stack traces out of shared screens and recovery records.
+            var message = failure switch
+            {
+                UnauthorizedAccessException => "This account does not have permission to run code.",
+                HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.Unauthorized }
+                    => "The engine denied access. Check your sign-in and execution permissions.",
+                HttpRequestException or ObjectDisposedException
+                    => "The engine did not confirm completion. Check the engine and job status before retrying.",
+                _ => "Could not confirm this run. Check execution permissions and engine status."
+            };
+            return new { isSuccess = false, stderr = language + " · " + message };
+        }
+        finally { _jobs.Remove(id); }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_module is not null)
+            {
+                await _module.InvokeVoidAsync("dispose", _host);
+                await _module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException) { }
+        finally { _self?.Dispose(); _journalRef?.Dispose(); }
+    }
+}

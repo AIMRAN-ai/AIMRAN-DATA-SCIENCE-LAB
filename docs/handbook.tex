@@ -1,0 +1,904 @@
+% Aimran Data Science Lab — project handbook and system design
+% Compile with: pdflatex handbook.tex (run twice for references/TOC)
+\documentclass[11pt,oneside]{book}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=25mm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,shapes.geometric,shapes.multipart,calc}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{url}
+
+% Proposed document palette. These are not claimed to be existing product tokens.
+\definecolor{AimranInk}{HTML}{172554}
+\definecolor{AimranBlue}{HTML}{2563EB}
+\definecolor{AimranTeal}{HTML}{0F766E}
+\definecolor{AimranGold}{HTML}{D97706}
+\definecolor{AimranPaper}{HTML}{F1F5F9}
+\definecolor{AimranMuted}{HTML}{475569}
+\definecolor{AimranGreen}{HTML}{15803D}
+\definecolor{AimranRed}{HTML}{B91C1C}
+\hypersetup{colorlinks=true,linkcolor=AimranBlue,urlcolor=AimranTeal,citecolor=AimranBlue,
+  pdftitle={Aimran Data Science Lab — Project Handbook},
+  pdfauthor={Aimran Data Science Lab}}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Aimran Data Science Lab}
+\fancyhead[R]{\small Project Handbook and System Design}
+\fancyfoot[C]{\thepage}
+\setlength{\headheight}{14pt}
+\setlength{\emergencystretch}{2em}
+\titleformat{\chapter}[display]{\normalfont\bfseries\color{AimranInk}}{\filleft\Large\chaptername\ \thechapter}{1ex}{\titlerule\vspace{1ex}\Huge}
+\renewcommand{\arraystretch}{1.18}
+\setlist{nosep,leftmargin=*}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\lstset{basicstyle=\ttfamily\small,breaklines=true,frame=single,
+  backgroundcolor=\color{AimranPaper},rulecolor=\color{AimranMuted},
+  showstringspaces=false,columns=fullflexible}
+\newcommand{\verified}{\textbf{Verified in repository}}
+\newcommand{\proposed}{\textbf{Proposed design}}
+\newcommand{\notimplemented}{\textbf{Not established by inspected code}}
+\newcommand{\path}[1]{\texttt{#1}}
+\tikzset{
+  box/.style={draw=AimranInk,rounded corners,fill=AimranPaper,align=center,
+    minimum height=9mm,text width=29mm,font=\small},
+  store/.style={draw=AimranTeal,rounded corners,fill=white,align=center,
+    minimum height=10mm,text width=30mm,font=\small},
+  opt/.style={draw=AimranGold,dashed,rounded corners,fill=white,align=center,
+    minimum height=9mm,text width=27mm,font=\small},
+  arrow/.style={-{Stealth[length=2mm]},draw=AimranMuted,thick},
+  rel/.style={-{Stealth[length=1.7mm]},draw=AimranTeal,thin}
+}
+
+\title{\Huge\bfseries\color{AimranInk}Aimran Data Science Lab\\[4mm]
+  \Large Project Handbook and System Design\\[2mm]
+  \normalsize Current-state review, offline-first architecture, and a staged path to production}
+\author{Project engineering handbook}
+\date{Repository review: 10 December 2026\\\small Status statements are based on checked-in files; roadmap items are explicitly proposals.}
+
+\begin{document}
+\frontmatter
+\maketitle
+\thispagestyle{empty}
+\vfill
+\begin{center}
+\fcolorbox{AimranBlue}{AimranPaper}{\parbox{0.88\textwidth}{\centering
+\textbf{Purpose.} Give a solo maintainer a reliable map of the code that exists, the gaps that matter, and a manageable route from local work to a hardened service.\\[2mm]
+\textbf{Important.} This handbook is an engineering assessment, not a certification that every documented feature is production-ready.}}
+\end{center}
+\vfill
+\noindent\textbf{Project identity in the repository:} Aimran Data Science Lab; Python project metadata version 0.3.0; MIT license. Configuration and service version strings are not fully aligned (for example, \path{aimran.toml} identifies platform 0.4.0 and the MCP service reports 3.0.0). Establish one release-version policy before publishing a release.
+\clearpage
+\tableofcontents
+\listoffigures
+\listoftables
+\mainmatter
+
+\chapter{How to Read This Handbook}
+This document distinguishes three evidence levels throughout:
+\begin{itemize}
+  \item \verified{} means the repository contains the named source, configuration, schema, or test. It does not automatically mean the capability is fully wired, secure, or operational under every deployment.
+  \item \proposed{} means a recommendation for the future architecture. It must be implemented and tested before it is advertised as shipped.
+  \item \notimplemented{} means the checked source does not establish the claimed operational behavior. It may exist elsewhere or be planned; verify before relying on it.
+\end{itemize}
+The review is grounded mainly in \path{pyproject.toml}, \path{aimran.toml}, \path{src/}, \path{tests/}, \path{docker-compose.yml}, \path{docs/system_architecture_v3.md}, and the nested .NET project. Older overview documents contain aspirational or conflicting descriptions; where code and plans differ, the code is treated as stronger evidence.
+
+\chapter{Executive Summary and Product Position}
+\section{What the project is}
+The repository combines a Python data-science / MLOps platform with a .NET MAUI/Blazor application and Python, Rust, and R engine subprojects. Its Python side contains a FastAPI API, classical ML/AutoML modules, data and feature utilities, a model registry, experiment tracking, explainability, drift monitoring, authentication/audit code, and a solo-first runtime control plane. The intended product is a local-first lab that can grow into an online and production deployment without forcing the individual developer to operate a distributed stack on day one.
+
+\section{What makes the design promising}
+\begin{itemize}
+  \item One repository already contains modular seams for API, data, models, storage, modes, engines, MCP tools, extensions, and runtime transactions.
+  \item \path{aimran.toml} defaults to Solo mode with SQLite, optional Redis/PostgreSQL, local engines, and a package cache.
+  \item The SQLite schema includes runtime state, extension inventory, package records/locks, transactions, sync queue, snapshots, audit events, experiments, model registry, and full-text search.
+  \item Tests cover core ML/data behaviors as well as v3.1 mode, package, extension, marketplace, admin, and runtime control-plane paths.
+\end{itemize}
+
+\section{Main product risk}
+The main risk is not a lack of modules; it is too many parallel implementations and promises. The legacy architecture describes an always-on multi-service product, while the newer control plane aims for a lightweight, reversible solo experience. Make the local-first Python runtime the authoritative product path first. Keep other engines, dashboards, cloud services, and large ML frameworks optional. Do not equate extension metadata, a plan, or a passing unit test with isolated execution or a complete deployment.
+
+\section{Recommended product statement}
+\textit{Aimran Data Science Lab is a local-first, extensible workspace for reproducible data preparation, model experiments, and managed model operations. It starts with a small local core and adds explicitly selected tools and services through versioned, auditable runtime plans.}
+
+\chapter{Repository Facts and Existing Capabilities}
+\section{Verified technology and project facts}
+\begin{longtable}{L{0.23\textwidth}L{0.68\textwidth}}
+\toprule
+Area & Evidence from checked-in project files \\
+\midrule
+\endhead
+Python packaging & \path{pyproject.toml}: package name \path{aimran-data-science-lab}, version 0.3.0, Python >=3.10; setuptools build; CLI entry point \path{aimran-lab}. \\
+Core Python dependencies & NumPy, pandas, scikit-learn, FastAPI, Uvicorn, Pydantic, SQLAlchemy, Alembic, MLflow, Redis, Celery, Rich, Click, httpx, Prometheus client, authentication/rate-limit utilities, gRPC, Plotly. Dependency list is broad and largely mandatory in project metadata today. \\
+Runtime configuration & \path{aimran.toml}: mode/profile defaults to \path{solo}; SQLite primary at \path{./data/aimran.db}; WAL enabled; Redis/Postgres/cloud sync disabled by default; Python engine auto-start; extension and package settings; local-first Ollama values; observability choices. \\
+API and background work & \path{src/api/main.py} defines a FastAPI app, custom auth middleware, rate limiting, model/experiment/AutoML/drift/explanation components, and separate thread pools for longer jobs and inference. It imports a Celery app and storage adapters. \\
+Data/ML modules & \path{src/data/}, \path{src/features/}, \path{src/automl/}, \path{src/models/}, \path{src/experiments/}, \path{src/explainability/}, and \path{src/monitoring/} are present. Algorithm inventory and behavior must be confirmed per implementation before advertising breadth. \\
+Persistence & \path{src/db/sqlite_schema.py} provides stdlib SQLite schema initialization, WAL, indexes, and FTS5. SQLAlchemy/Alembic and PostgreSQL-related code/configuration also exist. \\
+Extensions & \path{src/extensions/} implements manifest validation, permission normalization, catalog/registry, state persistence, and local directory/archive install. The install registry records desired/active state. \\
+Packages & \path{src/packages/manager.py} stores artifact metadata and SHA-256-addressed cached artifacts, checks plans, tracks owners, writes a lock revision, and records transactions. Its own docstring says caching does not execute package code. \\
+MCP & \path{src/mcp/} contains a tool registry, a FastAPI JSON-RPC-style dispatcher, and codebase/platform/snapshot tool registration. The standalone service code shown does not itself demonstrate authentication on those routes. \\
+Modes & \path{src/modes/} declares Solo Local, Offline-First + Online, and Production-Ready presets and a resolver for services, engines, extensions, packages, and policy. \path{aimran.toml} also retains older profile terminology. \\
+UI / clients & Root \path{ui/} has a Streamlit dashboard and an HTML management panel. A nested MAUI/Blazor solution and other engine projects exist. The checked paths do not establish one authoritative visual design system. \\
+Deployment & A Dockerfile, Compose configuration, Nginx config, monitoring config, migrations, Makefile, CI workflows, and deployment documentation are present. Their presence alone is not proof of secure production readiness. \\
+License & Root \path{LICENSE} declares MIT. Confirm that all nested components and third-party assets are compatible before distribution. \\
+\bottomrule
+\end{longtable}
+
+\section{Version and documentation drift}
+Treat versions as inconsistent until reconciled: \path{pyproject.toml} lists 0.3.0, \path{aimran.toml} lists 0.4.0, the API sets an API version independently, the MCP implementation reports 3.0.0, and some architecture documents refer to different platform versions. Several project documents name features or counts (endpoint counts, algorithm counts, production services) that are not established by this review. Generate version strings from one release source and maintain a capability status table with code and test references.
+
+\chapter{System Design: Current and Target}
+\section{Current module view}
+The following diagram intentionally shows repository seams, not a claim that every box has end-to-end lifecycle integration.
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=7mm and 8mm]
+  \node[box] (clients) {CLI / FastAPI clients\\Streamlit / HTML\\MAUI/Blazor};
+  \node[box,right=of clients] (api) {FastAPI API\\auth, routes, schemas};
+  \node[box,right=of api] (svc) {ML services\\AutoML, models, data\\explain, drift};
+  \node[store,below=of api] (sqlite) {SQLite + WAL\\control-plane schema};
+  \node[store,left=of sqlite] (files) {Local artifacts\\data / models / Parquet};
+  \node[opt,right=of sqlite] (redis) {Optional Redis\\cache / broker};
+  \node[opt,right=of svc] (workers) {Celery / engines\\Rust, R, remote};
+  \node[box,above=of api] (mcp) {MCP tool service\\codebase / platform / snapshots};
+  \draw[arrow] (clients)--(api);
+  \draw[arrow] (api)--(svc);
+  \draw[arrow] (api)--(sqlite);
+  \draw[arrow] (svc)--(files);
+  \draw[arrow] (sqlite)--(files);
+  \draw[arrow] (api)--(redis);
+  \draw[arrow] (svc)--(workers);
+  \draw[arrow] (mcp)--(api);
+\end{tikzpicture}
+\caption{Repository-oriented current architecture. Optional connections require deployment and integration validation.}
+\end{figure}
+
+\section{Target architecture: modular monolith first}
+\proposed{} Keep one deployable core with explicit internal contracts. Split a capability into a process only when isolation, independent scaling, incompatible dependencies, or operational ownership justifies that cost.
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=7mm and 9mm]
+  \node[box] (ui) {Interfaces\\CLI / Web / Desktop / MCP};
+  \node[box,below=of ui] (control) {Control plane\\config, auth, policy, plans, audit};
+  \node[box,left=of control] (plugin) {Extension host\\manifest, permissions, lifecycle};
+  \node[box,right=of control] (jobs) {Job scheduler\\local queue, later workers};
+  \node[store,below=of control] (repo) {Repository ports\\domain services};
+  \node[store,left=of repo] (db) {SQLite local\\PostgreSQL adapter};
+  \node[store,right=of repo] (objects) {Artifact interface\\filesystem / object store};
+  \node[opt,below=of repo] (sandbox) {Per-extension environment\\subprocess/container boundary};
+  \node[opt,right=of jobs] (providers) {Optional providers\\Redis, cloud, LLM, engines};
+  \draw[arrow] (ui)--(control);
+  \draw[arrow] (control)--(repo);
+  \draw[arrow] (plugin)--(control);
+  \draw[arrow] (control)--(jobs);
+  \draw[arrow] (repo)--(db);
+  \draw[arrow] (repo)--(objects);
+  \draw[arrow] (jobs)--(sandbox);
+  \draw[arrow] (jobs)--(providers);
+\end{tikzpicture}
+\caption{Proposed target. Extensions communicate with core over narrow, versioned contracts rather than shared mutable globals.}
+\end{figure}
+
+\section{Design rule: isolate the fault domain}
+Use this boundary ladder, increasing only when risk/need warrants:
+\begin{enumerate}
+  \item Pure Python module and dependency injection for trusted core code.
+  \item Separate virtual environment for each extension or compatible dependency group; run as a child process with an RPC contract.
+  \item Container sandbox for untrusted code, native libraries, network-sensitive jobs, or production multi-tenancy.
+  \item Dedicated host/cluster boundary for sensitive data, regulated workloads, or high blast-radius workloads.
+\end{enumerate}
+A Python virtual environment separates dependency resolution; it is \textbf{not} a security sandbox. Containers also need restricted users, filesystem mounts, capabilities, network egress rules, CPU/memory/time limits, and image provenance. Do not claim a module is sandboxed merely because its package is listed as optional.
+
+\chapter{Data Architecture and Database Visualisation}
+\section{Storage responsibilities}
+\begin{longtable}{L{0.18\textwidth}L{0.27\textwidth}L{0.44\textwidth}}
+\toprule
+Store & Appropriate contents & Guidance \\
+\midrule
+\endhead
+SQLite (solo) & Structured metadata and local control state & Strong local default. Use transactions, foreign keys, explicit busy timeout, WAL backup/checkpoint policy, and schema migration tests. Keep write concurrency modest. \\
+PostgreSQL (production) & Multi-user durable relational state & Use when concurrent writers, remote access, HA, or operational governance justify a DB service. Back up and test restore; do not silently dual-write to SQLite as a fallback. \\
+Filesystem / object store & Datasets, model artifacts, reports, extension files & Store immutable artifacts by content digest; database records reference URI, size, media type, digest, and provenance. Avoid large blobs in relational tables except small local use cases. \\
+Redis (optional) & Cache, ephemeral coordination, distributed rate limits/broker & Never make a cache the only durable copy of jobs, model metadata, or desired runtime state. Define TTL, eviction, auth, and failure behavior. \\
+Parquet / columnar files & Tabular snapshots / feature groups & Good for analytical files and reproducible snapshots. Add schema/partition metadata and avoid turning a folder into an undocumented database. \\
+MLflow / tracking store & Experiment tracking & Select a backend and artifact store intentionally. Current Compose uses SQLite for its MLflow backend; review concurrency and backup requirements before production. \\
+\bottomrule
+\end{longtable}
+
+\section{Existing SQLite entities}
+The checked schema has these core tables (the detailed column list is in \path{src/db/sqlite_schema.py}): \path{model_registry}, \path{experiments}, \path{experiment_runs}, \path{automl_jobs}, \path{users}, \path{audit_log}, \path{file_snapshots}, \path{metrics}, \path{sync_queue}, \path{runtime_state}, \path{mode_overrides}, \path{runtime_transactions}, \path{restart_requests}, \path{runtime_health}, \path{extension_catalog}, \path{extension_installations}, \path{extension_components}, \path{extension_settings}, \path{package_records}, \path{package_locks}, \path{marketplace_sources}, \path{marketplace_items}, plus FTS5 \path{search_index}. Table-level presence is verified; usage completeness and referential integrity should be separately tested.
+
+\section{Entity relationship overview}
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=11mm and 12mm]
+ \node[store] (exp) {experiments\\PK id / unique name};
+ \node[store,right=of exp] (run) {experiment\_runs\\FK experiment\_id};
+ \node[store,below=of exp] (model) {model\_registry\\PK id, version, champion};
+ \node[store,right=of model] (jobs) {automl\_jobs\\status, config, result};
+ \node[store,below=of model] (runtime) {runtime\_state\\mode and revisions};
+ \node[store,right=of runtime] (txn) {runtime\_transactions\\before / after / rollback};
+ \node[store,below=of runtime] (ext) {extension\_installations\\desired / active states};
+ \node[store,right=of ext] (pkg) {package\_records\\digest and owner list};
+ \node[store,below=of ext] (sync) {sync\_queue\\entity operation and payload};
+ \node[store,right=of sync] (artifact) {Artifact files\\dataset / model / snapshot};
+ \draw[rel] (exp)--node[above,font=\scriptsize]{1:N}(run);
+ \draw[rel] (runtime)--(txn);
+ \draw[rel] (ext)--(pkg);
+ \draw[rel] (sync)--(artifact);
+ \draw[rel,dashed] (jobs)--(model);
+\end{tikzpicture}
+\caption{Simplified conceptual view of tables and file references. Dashed edges are logical relationships; they are not asserted foreign keys.}
+\end{figure}
+
+\section{Recommended target data model}
+\begin{enumerate}
+  \item Keep relational metadata normalized: tenants/workspaces (only when multi-user becomes real), datasets and dataset versions, runs, artifacts, model versions, evaluations, deployments, users/roles, extension installations, package locks, and audit records.
+  \item Give each durable object a stable ID, creation/update timestamps in UTC, schema version, owner/workspace scope, and lifecycle status. Use explicit FK constraints where they represent real ownership.
+  \item Represent models and datasets as immutable versions; promotion changes an alias or deployment pointer, never rewrites artifact bytes.
+  \item Record provenance: source revision, environment lock digest, data fingerprint, code revision, seed, parameters, metrics, and artifact hashes.
+  \item Persist event history for audit and recovery, but do not treat a JSON log as the only transactional source of truth. Use an outbox table for reliable external sync events.
+  \item Separate secrets from ordinary settings. Persist references to an OS secret store or deployment secret manager, not raw tokens in SQLite or extension manifests.
+\end{enumerate}
+
+\section{Offline sync and consistency}
+\path{sync_queue} exists, but schema presence is not evidence of conflict-safe cloud replication. Initially sync immutable artifacts and append-only records. For mutable metadata, assign an authoritative writer and use optimistic concurrency with a revision/ETag. On conflict, show both values or apply a documented domain merge. Do not promise CRDT-style merge without a data-type-specific CRDT, tested convergence, deletion semantics, and conflict-resolution UX. Require idempotency keys, retry/backoff, dead-letter visibility, checksums, and a user-controlled sync pause.
+
+\section{Backup and restore contract}
+For solo: stop or quiesce writes as appropriate; use SQLite's backup API or a supported snapshot process rather than copying a live database file blindly; include database, artifact directories, package lock/cache selection, and configuration; verify hashes; test restore to a clean directory. For production: database point-in-time/recovery strategy, object-store versioning, encryption, backup retention, restore drills, and documented RPO/RTO. Define these numbers with the operator; do not invent service-level guarantees.
+
+\chapter{Algorithms and Data-Science Workflow}
+\section{End-to-end path}
+\begin{center}
+\texttt{ingest -> validate -> profile -> split -> transform -> train -> evaluate -> register -> deploy -> monitor -> retrain decision}
+\end{center}
+Keep each stage explicit and reproducible. Training and inference must share a versioned preprocessing pipeline to avoid train/serve skew. Never automatically promote a model solely because one metric improved; require evaluation gates, safety checks, and an auditable human/policy decision.
+
+\section{Algorithm selection guide}
+\begin{longtable}{L{0.19\textwidth}L{0.27\textwidth}L{0.43\textwidth}}
+\toprule
+Problem / task & Candidates & Practical selection notes \\
+\midrule
+\endhead
+Tabular classification & Logistic regression, random forest, gradient boosting, calibrated linear/SVM models & Establish a simple baseline first. Use stratified split and class-aware metrics. Tune only after a leakage-safe baseline. Consider calibration when probabilities drive decisions. \\
+Tabular regression & Mean/median baseline, regularized linear models, random forest/boosting & Compare MAE/RMSE and residuals; inspect target transforms and time/group leakage. Avoid extrapolation assumptions from tree models. \\
+Clustering & k-means, hierarchical, density methods & No universal quality metric; scale appropriate features, assess stability and domain utility, and report parameter sensitivity. \\
+Time series & Seasonal naive baseline, rolling-origin evaluation, suitable statistical/boosted models & Respect temporal ordering and availability time. Random shuffling is usually invalid. Use horizon-specific metrics and backtesting. \\
+Anomaly detection & Robust statistical rules, isolation forest, one-class methods & Define expected alert volume and labeled review process; validate against operational false-positive costs. \\
+Feature selection / preprocessing & Train-fold-only imputation, scaling, encoding, feature selection & Place transforms in a fit/transform pipeline to prevent leakage. Track feature schema and missingness. \\
+Explainability & Permutation importance, partial dependence, SHAP where appropriate & Explanations are model/data-context dependent, not causal proof. Document sampling, background data, and limitations. \\
+Data drift & Quantile/KS or PSI-style numeric checks; categorical frequency/chi-square checks & Thresholds need a baseline window, sample-size awareness, multiplicity control, and alert calibration. Drift is not equivalent to model quality loss. \\
+\bottomrule
+\end{longtable}
+
+\section{Evaluation protocol}
+\begin{enumerate}
+  \item Validate labels, schema, duplicates, missingness, ranges, and sensitive fields. Fail loudly on target leakage candidates.
+  \item Create deterministic train/validation/test splits suitable to the data-generating process: stratified for class balance, group-aware for shared entities, chronological for temporal prediction.
+  \item Fit every learned transform on training folds only. Use nested or otherwise unbiased validation for model selection when the risk justifies the cost.
+  \item Compare against a trivial baseline. Select metric(s) from business/lab costs; include uncertainty or repeated-split stability where feasible.
+  \item Store evaluation data boundaries, metrics, confusion/error analysis, calibration, artifact digest, environment lock, and random seeds.
+  \item For production, use shadow/canary rollout, monitor latency/error/data quality, and retain a fast rollback pointer.
+\end{enumerate}
+No algorithm is best for every problem. For a single developer, a small curated baseline set and robust evaluation templates are more valuable than shipping many algorithms without reproducible comparison.
+
+\chapter{Modes: Solo, Offline-First + Online, Production}
+\section{Mode definitions}
+Mode identifiers and presets are declared in \path{src/modes/}; the names below align with those presets. Modes should be non-destructive capability/policy selections, not separate products.
+\begin{longtable}{L{0.18\textwidth}L{0.25\textwidth}L{0.24\textwidth}L{0.22\textwidth}}
+\toprule
+Mode & What is active & Advantages & Trade-offs / gate \\
+\midrule
+\endhead
+Solo Local & Local API and Python engine, SQLite/WAL, local metrics; memory/local fallbacks; optional tools opt-in. & Minimal operational burden, privacy, no network dependency, easiest debugging. & Single-machine durability/concurrency limits; trusted-local authentication is not safe for an exposed network service. \\
+Offline-First + Online & Local source of truth plus selected optional Redis, Postgres, cloud sync, remote providers, notebooks. & Can work disconnected and use online accelerators when available. & Requires sync conflict semantics, credential management, optional-service health and fallback tests. \\
+Production-Ready & Explicitly governed multi-user services, database/cache/queue as selected, auth, TLS, audit, monitoring, backups. & Better multi-user operation, scaling, centralized control. & Larger operational surface; needs threat model, reliable migrations, secrets, restore drills, SLOs, and secured extension execution. \\
+\bottomrule
+\end{longtable}
+
+\section{Mode-by-mode delivery checklist}
+\subsection{Stage 1: Solo Local}
+\begin{enumerate}
+  \item Install only the smallest supported Python environment; make a clean virtual environment and use a tested lock file.
+  \item Initialize local config and a writable data directory; verify SQLite schema/version and startup health.
+  \item Start the API and CLI/dashboard only as needed. Verify a small end-to-end dataset-to-model-to-prediction workflow.
+  \item Keep authentication/network exposure defaults explicit. Bind to localhost unless the operator knowingly changes it.
+  \item Document backup, restore, package-cache cleanup, artifact locations, and recovery from a failed config change.
+\end{enumerate}
+\subsection{Stage 2: Offline-First + Online}
+\begin{enumerate}
+  \item Add one service at a time (for example Redis, then remote artifact sync), each through a preflight plan and health check.
+  \item Keep SQLite/local artifacts usable when a noncritical online service is down. Persist queued sync work locally and expose its state.
+  \item Require explicit user/admin opt-in for outbound network, model/provider calls, package downloads, and telemetry.
+  \item Cache only immutable, verified artifacts; pin versions and digests. Make import/export available for disconnected environments.
+  \item Test offline startup, reconnect, duplicate delivery, retry, partial failure, credential expiry, and conflict resolution.
+\end{enumerate}
+\subsection{Stage 3: Production-Ready}
+\begin{enumerate}
+  \item Move to managed PostgreSQL when required; exercise migrations and rollback/forward recovery on staging snapshots.
+  \item Use private networking, TLS termination, restricted service accounts, secret manager, rate limits, authorization checks, and secure headers.
+  \item Separate API, compute workers, and untrusted extension execution. Apply per-job CPU/memory/time/resource quotas and queue limits.
+  \item Require signed/allowlisted extension artifacts; verify signatures and digests before install and at activation.
+  \item Add logs/metrics/traces with sensitive-data redaction, alerts, backup retention, restore tests, incident response, and capacity review.
+  \item Define concrete availability, latency, recovery, retention, and support objectives before claiming production suitability.
+\end{enumerate}
+
+\section{Progressive infrastructure decision}
+Do not start with every service in Compose. The minimal validated path should be: local CLI/API + SQLite + local artifact directory. Add the Streamlit dashboard if it materially helps workflow. Add PostgreSQL/Redis/workers only when real concurrency, queue persistence, shared access, or scale requires them. Add telemetry and reverse proxy before exposing the service. Re-evaluate package weight after every optional capability.
+
+\chapter{Extension, Plugin, and Package Architecture}
+\section{What exists now}
+\begin{itemize}
+  \item Extension manifest v2 parses identity, compatibility modes, entrypoint paths, components, dependencies, contributions, settings schema, permissions, lifecycle, and integrity metadata.
+  \item Registry discovers local paths, validates mode and permissions, installs a directory or ZIP into an extension folder, records state in SQLite, and retains extension data on uninstall.
+  \item Package manager can hash/cache local artifacts, plan against exact versions, record package owners and transaction/lock revisions, and roll back recorded state.
+  \item Mode resolver can include enabled extension requirements and package declarations in a plan.
+\end{itemize}
+\section{Critical boundary in current implementation}
+The extension registry's \path{apply()} implementation marks desired extensions healthy after checking permissions and that a manifest exists; its own docstring says activation is state-only until a host loads code. The inspected package manager copies artifacts into a cache and tracks metadata; that is not the same as installing them into isolated environments. The permission model validates declared permissions but cannot contain arbitrary in-process Python code. Treat these as control-plane foundations, not a sandbox guarantee.
+
+\section{Proposed extension lifecycle}
+\begin{center}
+\texttt{catalogued -> inspected -> signature/hash verified -> planned -> staged -> installed -> enabled(desired) -> activated -> health checked -> committed}
+\end{center}
+For any failure: rollback to last-known-good plan, preserve extension data by default, surface logs and repair actions, and never silently delete the only working version. Separate installed, selected, desired-enabled, active, healthy, and compatible states in both data model and UI.
+
+\section{Package isolation plan}
+\begin{enumerate}
+  \item Core environment: minimum runtime and API dependencies only; pinned, generated lock file; no optional GPU or large language-model frameworks.
+  \item Feature environment: install each optional tool group into a named, reproducible environment (such as a project-managed venv) with exact lock and Python/platform constraints.
+  \item Extension execution: run plugin code out-of-process with a narrow JSON/RPC or gRPC contract, timeouts, structured errors, and health checks. Avoid importing arbitrary third-party plugins in the API process.
+  \item High-risk code: execute in hardened containers or OS sandbox with least privilege, read-only code, explicit data mounts, disabled-by-default network, resource limits, and audit records.
+  \item Reuse: share one environment only for compatible, trusted extensions with identical lock digest; otherwise separate it. Track owners so uninstalling one extension cannot remove a dependency still required by another.
+  \item Supply chain: cache by content digest; verify index/TLS and signed metadata, lock transitive dependencies, record source/license/SBOM, scan according to policy, and support offline import/export.
+\end{enumerate}
+A separate sandbox per individual dependency package would create excessive disk and operational cost. Use one isolated environment per extension or compatible dependency set; for untrusted execution use process/container boundaries. Keep caches content-addressed and garbage-collect only unreachable artifacts after a retention window.
+
+\section{Extension manifest recommendations}
+Version the schema and host API independently. Add signed publisher identity, artifact digest, license, supported OS/CPU/Python/ABI, resource requests, declared network destinations, data scopes, secret references, migration plan, rollback compatibility, health/startup contract, and a clear capability list. Reject unknown privileged fields, traversal paths, unsupported versions, undeclared network access, and dependency conflicts before installation. Treat manifest permission declarations as requests, not enforcement.
+
+\chapter{MCP, Automation, and AI Safety}
+\section{Current MCP surface}
+\path{src/mcp/server.py} builds a FastAPI service exposing discovery, health, tool listing, and tool call dispatch. The registry registers codebase, platform, and snapshot tools. The server reports protocol version \path{2024-11-05}. Its inspected route implementation does not show request authentication or transport authorization. Bind to localhost for local development and do not expose it to an untrusted network until authentication, authorization, origin policy, and abuse limits are implemented and tested.
+
+\section{Recommended safe capability model}
+\begin{itemize}
+  \item Read operations can be available under workspace-scoped policy; redact secrets and sensitive data by default.
+  \item File writes require a diff preview, snapshot, scope check, and user approval for consequential edits. Deletes and arbitrary shell commands require explicit confirmation or are denied.
+  \item Package install, network calls, model training, model promotion, database changes, and external sync should be separate capabilities with distinct approval policies.
+  \item Validate all tool inputs with schemas and strict path normalization; enforce workspace roots after resolving symlinks. Apply per-tool timeout, output cap, and audit identity.
+  \item Use least-privilege service identity. A snapshot aids undo but does not make dangerous actions safe or replace backups.
+\end{itemize}
+The repository contains file snapshot tables and policy-like values in configuration. A complete security claim requires testing the actual execution boundary and every registered tool handler, not merely the presence of policy text.
+
+\chapter{Ten Priority Innovation Requirements}
+The following ten features balance novelty with solo-maintainer feasibility. Phase them; do not implement all as a large rewrite.
+\begin{longtable}{L{0.055\textwidth}L{0.19\textwidth}L{0.29\textwidth}L{0.34\textwidth}}
+\toprule
+\# & Capability & Current evidence / gap & Innovation requirement and acceptance signal \\
+\midrule
+\endhead
+1 & One-command local lab & Solo mode and CLI/config exist; validate exact boot path end to end. & One command starts only core services, prints URLs and health, and shuts down cleanly. Clean-machine offline smoke test succeeds. \\
+2 & Explainable runtime plan & Mode resolver, plans, SQLite desired state/transactions exist. & Preview exact package/service/security/network diff; require confirmation; record revision; preflight, health-check, and rollback automatically. \\
+3 & True plugin isolation & Manifests, permissions, install state exist; execution isolation is not established. & Out-of-process host first; per-extension environments; restricted container option. A crashing or hostile test plugin cannot access undeclared files/network or stop core API. \\
+4 & Reproducible package system & SHA-256 cache, lock revisions, owner records exist; cache is not environment installation. & Resolve immutable artifacts; generate platform-specific lock/SBOM; offline export; conflict display; transactional apply and verified rollback. \\
+5 & Offline-first sync & Sync queue schema and cloud settings exist; convergence semantics are not proven. & Idempotent outbox, retry/backoff, pause/resume, conflict UX, integrity checks, and lossless reconnect tests across interrupted writes. \\
+6 & Secure MCP & Tool registry/server and snapshot support exist; inspected server routes have no auth enforcement. & Local-only default; authenticated transport for remote; per-tool scopes/approval, bounded execution, redaction, audit, and adversarial path tests. \\
+7 & Reproducible ML lineage & Experiments/model registry/features exist. & Dataset fingerprint + preprocessing/model/environment/code digests linked to every run; reproducibility test from clean locked environment. \\
+8 & Data quality and drift actions & Quality/drift modules and tables are present. & Typed validation contracts, baseline-aware thresholds, alert review, drift-to-investigation workflow; no automatic retrain/promote without gate. \\
+9 & Adaptive resource-aware jobs & Thread pools, Celery and engine concepts exist. & Estimate/cap memory and concurrency; queue priorities; cancellation/timeouts; per-job logs and resource metrics. Default remains local/simple. \\
+10 & Stable UI and extension experience & Multiple clients exist; no authoritative design tokens were identified. & Shared accessible design tokens, searchable catalog, mode-aware feature cards, dependency explanation, status/rollback controls, responsive and keyboard tests. \\
+\bottomrule
+\end{longtable}
+
+\chapter{Core Versus Optional Requirements}
+\section{Core should always be available}
+\begin{itemize}
+  \item Typed config with defaults, validation, safe secret references, and one documented precedence order.
+  \item CLI and health/status command; API schemas and versioned internal interfaces.
+  \item Local relational metadata store with migrations and tested backup/restore.
+  \item Data validation, deterministic train/evaluate workflows, baseline models, artifact registry, and reproducible run records.
+  \item Local job execution with cancellation/limits; clear logs and error messages.
+  \item Authentication policy that refuses insecure network exposure; authorization and audit on sensitive operations.
+  \item Extension catalog metadata and capability contracts, even when no optional extensions are installed.
+  \item Test suite for core workflows, migration integrity, and offline behavior.
+\end{itemize}
+\section{Optional and install only on demand}
+GPU frameworks, deep learning stacks, large language models, cloud SDKs, additional language runtimes, Jupyter, Redis, PostgreSQL in solo mode, Celery, distributed execution, external tracking providers, and specialized algorithms. An optional package should be described with size, platform support, licenses, network behavior, data access, and purpose before install.
+\section{Dependency policy}
+The current \path{pyproject.toml} places a broad list of services and libraries in project dependencies. To meet the stated goal of avoiding large installs, split dependency groups into minimal core and extras (for example API, dashboard, tracking, production, MCP, engine adapters, GPU), while retaining reproducible constraints. Avoid duplicating dependency truth between requirements and project metadata; generate or validate one lock source in CI. Do not drop a dependency just because it is large if core imports it unconditionally—first refactor imports and test the optional path.
+
+\chapter{UI, Brand, and Product Experience}
+\section{Current brand facts}
+The checked project identifies its name as Aimran Data Science Lab and uses MIT licensing. Existing README and docs mention Streamlit, HTML management UI, and MAUI/Blazor. The inspected sources did not establish a canonical UI color-token file or one brand palette. Therefore the colors below are a \textbf{proposal}, not a recovered existing brand standard. Search and consolidate nested clients/assets before adopting them.
+\section{Proposed design tokens}
+\begin{longtable}{L{0.2\textwidth}L{0.22\textwidth}L{0.46\textwidth}}
+\toprule
+Token & Proposed value & Use \\
+\midrule
+\endhead
+Ink / primary text & \texttt{\#172554} & High-contrast headings and navigation; verify contrast in all themes. \\
+Primary blue & \texttt{\#2563EB} & Main actions, focus state, links. \\
+Teal & \texttt{\#0F766E} & Data/healthy state accents; do not use color alone to encode meaning. \\
+Gold & \texttt{\#D97706} & Optional/pending state and caution highlights. \\
+Paper & \texttt{\#F1F5F9} & Neutral surfaces and diagrams. \\
+Muted text & \texttt{\#475569} & Secondary text after contrast testing. \\
+Success / danger & \texttt{\#15803D} / \texttt{\#B91C1C} & Pair with explicit labels/icons and accessible contrast. \\
+\bottomrule
+\end{longtable}
+Use these as centralized semantic tokens, not hard-coded colors in each screen. Include dark theme, focus-visible outlines, text labels/icons, reduced-motion preference, keyboard navigation, scalable typography, and WCAG contrast checks as acceptance tests. Do not imply a particular logo, font, or existing visual identity without confirming actual assets and owner approval.
+
+\section{Recommended navigation and key screens}
+\begin{enumerate}
+  \item \textbf{Home / Lab status}: current mode, service health, pending transactions, recent experiments, storage/queue alerts.
+  \item \textbf{Data}: import, schema/quality profile, lineage, version snapshots, privacy classification, export/delete policy.
+  \item \textbf{Experiments}: create run, choose evaluation plan, compare metrics, inspect artifacts, reproduce run.
+  \item \textbf{Models}: versions, validation gates, explanations/limitations, deployment aliases, rollback.
+  \item \textbf{Extensions}: catalog, trust/license/size/permissions, dependencies, environment isolation level, install plan, enable state, logs/uninstall with data retention choice.
+  \item \textbf{Settings}: mode comparison and effective runtime plan, providers/secrets, storage, security, packages, backups, network policy.
+  \item \textbf{Operations}: logs, metrics, job cancellation, sync conflicts, audit trail, restore/repair guidance.
+\end{enumerate}
+
+\chapter{Security and Production Readiness}
+\section{Minimum threat model}
+Protect dataset confidentiality, model integrity, credentials, runtime control plane, extension supply chain, and API availability. Assume uploaded datasets, model files, archives, extension code, notebook code, and MCP arguments may be malicious. Define trust boundaries between browser/client, API, database, artifact storage, worker, plugin host, and remote provider.
+\section{Required controls before networked production}
+\begin{itemize}
+  \item Require authentication and per-resource authorization; use secure password hashing, short-lived tokens, rotation/revocation, and least privilege. Verify every admin route, WebSocket, MCP tool, and background operation independently.
+  \item Keep secrets outside versioned config and logs. Rotate exposed credentials. Restrict CORS to exact trusted origins; bind services privately; use TLS at the edge.
+  \item Validate uploads (size/type/content), archive extraction, paths, model deserialization, SQL construction, and all user-controlled inputs. Scan or safely parse untrusted artifacts.
+  \item Use pinned and scanned dependencies, lockfiles, provenance, signed releases/extensions, and vulnerability response process.
+  \item Rate-limit and bound CPU/memory/time/output for API and job tasks. Add request IDs and audit events, but redact credentials and sensitive row content.
+  \item Run migrations as a controlled release step, take backups, and test restore. No implicit SQLite/Postgres dual-write fallback for authoritative writes.
+  \item Set secure defaults: local bind in solo mode, auth on production, no public debug docs by accident, no default passwords, no open Redis/Postgres/Jupyter ports.
+\end{itemize}
+The checked Compose file contains sample credentials and publishes several service ports; it is a development scaffold, not a safe production template. Replace fixed/default credentials, bind internal services to private networks, use secrets, pin image versions/digests, and review Nginx/TLS configuration before external use.
+
+\chapter{Testing, Observability, and Quality Gates}
+\section{Testing pyramid}
+\begin{enumerate}
+  \item Unit tests: data transforms, algorithm behavior, schemas, auth decisions, manifest parsing, permission policy, mode resolution, transaction state transitions.
+  \item Integration tests: SQLite migrations, PostgreSQL adapter, Redis unavailable/available, artifact storage, API auth, package cache and rollback, extension lifecycle.
+  \item Contract tests: API OpenAPI compatibility, engine health and RPC schema, MCP tool schema/version, extension host API compatibility.
+  \item End-to-end tests: clean install to import/train/evaluate/register/predict; Solo startup offline; online outage/reconnect; upgrade and rollback.
+  \item Security tests: traversal archives, malicious manifests, privilege escalation, unauthorized route/tool, oversized uploads, path symlinks, secret leakage, plugin resource exhaustion.
+  \item Performance tests: define representative datasets and load, measure latency/throughput/memory, and publish machine/test settings. Avoid flaky absolute benchmarks in ordinary CI.
+\end{enumerate}
+Existing test files cover API, data, feature, model, performance, offline capability, and multiple v3.1 control-plane areas. A green unit suite is necessary but does not replace packaging, clean-machine, deployment, security, or restore tests.
+
+\section{Operational signals}
+Instrument structured logs, metrics, and traces around API requests, queue age, job duration/failure, model inference latency, artifact I/O, sync backlog/conflicts, extension activation, package cache, DB connection health, and resource use. Keep cardinality bounded; do not put user IDs, dataset values, prompts, or secrets into metric labels. Add correlation IDs across API, worker, and engine calls. Define actionable alerts and dashboards before collecting high-volume telemetry.
+
+\chapter{Ten-Step Implementation Roadmap}
+One maintainer should keep the roadmap deliverable in small verifiable increments. Each step may be released independently.
+\begin{longtable}{L{0.07\textwidth}L{0.21\textwidth}L{0.59\textwidth}}
+\toprule
+Step & Focus & Exit criterion \\
+\midrule
+\endhead
+1 & Truth and version policy & Capability inventory maps each user-visible feature to module, test, status, and limitations. One authoritative version source; stale claims corrected. \\
+2 & Minimal Solo path & A clean environment boots the core offline; documented health, stop, backup, restore, and smoke-test commands. \\
+3 & Core dependencies & Split optional extras safely; CI tests core-only install and each supported extra; reproducible lock per platform where required. \\
+4 & Data/model provenance & Every run links dataset/code/environment/artifact digests and a leakage-safe evaluation plan. \\
+5 & Database safety & Explicit migration discipline, consistent repository interfaces, failure handling, backup/restore and concurrency tests. \\
+6 & Runtime plan transactions & Preview/apply, preflight, pending restart, last-known-good, health verification and tested rollback work as one lifecycle. \\
+7 & Extension execution boundary & Host process protocol, environment ownership, resource limits and permission tests before arbitrary plugin loading is enabled. \\
+8 & MCP and security hardening & Local-only default verified; authenticated remote transport, tool authorization, approval, audit and redaction tests. \\
+9 & Offline sync & Immutable artifact transfer first, idempotent outbox, conflict workflow, pause/retry, and fault-injection tests. \\
+10 & Production profile & Staging deployment, secrets, TLS, private ports, DB/worker monitoring, signed supply chain, restore drill, and written operational objectives. \\
+\bottomrule
+\end{longtable}
+Avoid rewriting everything into microservices. Prefer a short change with a test, a migration note, and an observable outcome. Stop adding capabilities when support/upgrade cost exceeds user value.
+
+\chapter{Pros, Cons, and Technology Decisions}
+\begin{longtable}{L{0.18\textwidth}L{0.35\textwidth}L{0.35\textwidth}}
+\toprule
+Choice & Pros & Cons / condition \\
+\midrule
+\endhead
+SQLite for solo & Bundled, simple backup story when handled correctly, offline, low ops. & Single-writer constraints and local file lifecycle; not a shared distributed DB. \\
+PostgreSQL in production & Mature concurrent relational service, transactions, ecosystem. & Operations, migrations, credentials, backup/restore and network complexity. \\
+Modular monolith first & Easier debugging and deployment for one maintainer; fewer network boundaries. & Must enforce module contracts or imports/globals can couple components. \\
+Optional subprocess plugins & Dependency separation and crash containment. & IPC/versioning/packaging complexity; OS process is not a full hostile-code sandbox. \\
+Containers for untrusted work & Stronger resource/filesystem/network boundaries when configured correctly. & More setup and image lifecycle; container defaults alone do not guarantee security. \\
+Parquet for analytical artifacts & Efficient columnar reads and portable files. & Not a transactional metadata store; schema and small-file management required. \\
+Redis/Celery & Familiar distributed cache/queue patterns and worker scaling. & Additional services; retries/idempotency and broker outages complicate correctness. Keep optional until justified. \\
+MCP tool layer & Reusable AI/client integration surface. & Expands attack surface; must authorize every operation and protect secrets/data. \\
+\bottomrule
+\end{longtable}
+There is no universally best framework. Select by measurable workload, maintainer skill, platform support, licenses, and recoverability. Optimize for reliable workflows and dependency footprint, not for the largest algorithm count or service count.
+
+\chapter{Operational Runbook Outline}
+\section{Local developer checklist}
+\begin{enumerate}
+  \item Confirm Python version supported by package metadata and create a fresh virtual environment.
+  \item Install documented core dependencies only; avoid using an existing global environment as the test environment.
+  \item Review the effective configuration and ensure data paths are outside tracked source unless intended.
+  \item Run targeted unit tests, the whole test suite, format/type/security checks available in CI, and the Solo offline smoke test.
+  \item Start the API bound to localhost, inspect health and logs, then exercise one data-to-model workflow.
+\end{enumerate}
+Exact launch commands should be taken from the current CLI help and verified against the current code before publishing; architecture documents mention \path{python cli.py lab}, while the package entry point is \path{aimran-lab}. Document which is canonical and test it in CI.
+\section{Incident checklist}
+\begin{enumerate}
+  \item Identify affected service, mode, last-known-good revision, transaction ID, and data/artifact scope.
+  \item Stop or disable only the failing optional component where possible; preserve evidence and logs.
+  \item Restore known-good config/package lock/model alias using tested recovery steps; do not delete user data to fix code.
+  \item If data integrity is uncertain, stop writes and restore to a separate location for verification.
+  \item Record root cause, affected versions, timeline, and a regression test before re-enabling the capability.
+\end{enumerate}
+
+\chapter{Gaps and Decisions Still Required}
+The repository does not settle the following decisions; treat them as explicit product work:
+\begin{enumerate}
+  \item Canonical released version and API compatibility policy.
+  \item The primary supported user journey and authoritative UI/client.
+  \item Whether Python is the only supported core runtime; support matrix for .NET, Rust, and R.
+  \item Whether the project is personal research software or a multi-tenant hosted product. The security, audit, isolation, and operating-cost bar differs substantially.
+  \item Data retention, sensitive-data classification, telemetry opt-in, licensing and model/data usage policy.
+  \item Concrete extension trust root, signing process, vulnerability response, and supported sandbox level.
+  \item Sync conflict policy and authoritative data ownership.
+  \item Supported operating systems, architecture, Python versions, package lock and offline install method.
+  \item Stable branding assets, token owner, accessibility target, and UI design authority.
+  \item Production SLO, RPO/RTO, backup retention, support expectations, and release/rollback process.
+\end{enumerate}
+Do not claim “production-grade,” “fully offline,” “secure sandbox,” “automatic evolution,” or “all algorithms” without specific acceptance evidence. Prefer modest, testable promises such as “offline local training on the supported workflow” and “extension permission declarations are validated.”
+
+\chapter{Detailed Component Contracts}
+This chapter describes the recommended responsibility boundary for each subsystem. The contracts are intentionally technology-neutral where the repository has multiple implementations. Existing code is not assumed to conform until contract tests prove it.
+
+\section{Component ownership and dependency direction}
+\begin{longtable}{L{0.18\textwidth}L{0.26\textwidth}L{0.42\textwidth}}
+\toprule
+Component & Owns & Must not own \\
+\midrule
+\endhead
+Configuration & Typed settings, defaulting, validation, source precedence, secret references. & Mutable copies of settings scattered across API handlers or extension processes. \\
+API / CLI adapters & Input parsing, authentication context, response mapping, request correlation. & ML domain logic, direct SQL scattered in routes, or plugin imports. \\
+Data application service & Dataset registration, schema, validation, transformations, fingerprints. & UI concerns or implicit network uploads. \\
+Training service & Split strategy, pipeline execution, fit/evaluate, resource budget, provenance. & A production deployment decision without an explicit promotion gate. \\
+Model registry & Immutable model versions, checksums, aliases, validation status. & Rewriting the artifact of an existing version. \\
+Repository adapters & Transactional persistence for domain records. & Business policy that differs between SQLite and PostgreSQL. \\
+Artifact service & Immutable artifact bytes, integrity, metadata, retention. & User identity or authorization decisions (those belong to service layer). \\
+Runtime control plane & Desired/active state, plans, preflight, transaction and rollback status. & Arbitrary plugin code execution inside a state-store operation. \\
+Extension host & Isolated activation, RPC contract, capability enforcement, lifecycle. & Direct access to host credentials or unrestricted host filesystem. \\
+Workers / engines & Bounded jobs and engine-specific execution. & Changing shared global settings or bypassing audit/provenance. \\
+\bottomrule
+\end{longtable}
+
+Enforce dependency direction: adapters call application services; services use repository and artifact interfaces; infrastructure implements those interfaces. Domain modules must not import a UI package. Extension entry points must not be imported during API module import or application startup before policy checks.
+
+\section{Recommended request and job contracts}
+For a long-running operation, return a durable job identifier rather than holding a web request open. Every job records requester/workspace, type, accepted configuration digest, creation and update time, progress, cancellation state, result references, error category, and trace/correlation ID. Job messages must be idempotent or have deduplication keys. A retry must not create a second model version or repeat an irreversible external side effect.
+
+\begin{lstlisting}[caption={Illustrative job response contract; not a claim about a current endpoint}]
+{
+  "job_id": "stable opaque identifier",
+  "state": "queued",
+  "created_at": "UTC timestamp",
+  "progress": {"completed": 0, "total": 1},
+  "links": {"status": "relative status URL", "cancel": "relative cancel URL"}
+}
+\end{lstlisting}
+
+Use a finite state set such as \path{queued}, \path{running}, \path{succeeded}, \path{failed}, \path{cancelled}, and \path{timed_out}. Terminal states are immutable except for adding separately-versioned annotations. Progress is telemetry; it must not be used as a correctness signal. Cancellation is cooperative and must release resources even when a child process is terminated.
+
+\section{API compatibility rules}
+\begin{enumerate}
+  \item Publish OpenAPI from the running application and test the generated schema in CI.
+  \item Add fields compatibly; make breaking changes under a new API version and publish deprecation periods.
+  \item Validate request bodies with strict schemas, size limits, and explicit error types. Do not return stack traces or raw secret values to callers.
+  \item Use pagination for catalog/list APIs, stable sorting, bounded page sizes, and a continuation cursor where datasets can change during browsing.
+  \item Use idempotency keys on operations that create jobs, install packages, mutate mode state, or trigger sync.
+  \item Return an operation/transaction ID for every admin mutation; expose a status endpoint and meaningful failure diagnostics.
+  \item Define CORS, authentication, authorization, rate limits, timeout, and audit policy per route class, including WebSocket and MCP transports.
+\end{enumerate}
+
+\chapter{Database Technical Reference and Evolution}
+\section{Current SQLite table catalogue}
+The following summarizes the current DDL in \path{src/db/sqlite_schema.py}. It is a source-oriented reference; the schema file remains authoritative. JSON-encoded columns are convenient locally but should receive validated schemas and versioning.
+\begin{longtable}{L{0.19\textwidth}L{0.35\textwidth}L{0.34\textwidth}}
+\toprule
+Table(s) & Current role / notable columns & Engineering note \\
+\midrule
+\endhead
+\path{model_registry} & Model ID, name/version, task type, metrics, hyperparameters, artifact path/checksum, champion flag, feature names and optional blob. & Add uniqueness policy for (name, version), champion uniqueness per model family, immutable artifact semantics and explicit status. \\
+\path{experiments}, \path{experiment_runs} & Experiment metadata and run parameters/metrics/status/timing; run references experiment. & Keep metric schema/version, failure detail, source/environment digest and split provenance. \\
+\path{automl_jobs} & Job ID/status/config/result/progress/expiry. & Persist execution lease/heartbeat and cancellation safely; keep large results in artifacts. \\
+\path{users}, \path{audit_log} & User credentials hash, role/active state; audit action/resource/client/status/details. & Enforce role references and append-only audit policy; redact details and define retention. \\
+\path{file_snapshots} & Path, hash, content, agent session, edit/create/delete operation and timestamp. & Enforce workspace root and retention quota; encrypt or exclude sensitive files. \\
+\path{metrics} & Timestamp, name/value/labels. & Control cardinality and retention; this simple table is not a high-volume time-series database. \\
+\path{sync_queue} & Entity, operation, payload, created/synced times. & Add retry count, next-attempt, idempotency key, error class and dead-letter state before relying on it operationally. \\
+\path{runtime_state}, \path{mode_overrides} & Current/desired mode, revisions, restart and last-good state; per-mode setting overrides. & Validate allowed setting paths/types and serialize concurrent apply requests. \\
+\path{runtime_transactions}, \path{restart_requests}, \path{runtime_health} & Before/after/rollback snapshots, transaction status/logs, process/restart request, component health. & Redact transaction logs, define state transitions, protect against stale health and duplicate restart. \\
+\path{extension_catalog}, \path{extension_installations} & Versioned manifest source/trust/hash; installed path/checksum/data path and desired/active states. & Verify artifact digest and publisher signature; preserve extension data independently of code. \\
+\path{extension_components}, \path{extension_settings} & Component desired/active state; setting path/value/type/schema version/secret reference. & Validate each value against a manifest schema; secret values must live outside plaintext settings. \\
+\path{package_records}, \path{package_locks} & Manager/name/version/source/hash/artifact/owners; exact platform lock revisions. & Normalize owner relationships if querying grows; tie lock to platform/runtime ABI and artifact provenance. \\
+\path{marketplace_sources}, \path{marketplace_items} & Source URL/trust/sync status and cached item metadata/installability. & Metadata discovery is not package trust; network refresh and install must remain separate explicit actions. \\
+\path{search_index} & FTS5 virtual table for entity name/description/tags. & Index only authorized, non-secret searchable fields; update/delete index transactionally. \\
+\bottomrule
+\end{longtable}
+
+\section{Index, constraint, and migration policy}
+The existing schema declares indexes for common model, run, snapshot, metric, runtime, extension, package, and marketplace access paths. Add a new index only after measuring a query plan and expected write overhead. For each migration: record the prior and target schema version; make the migration deterministic; test empty database and upgrade from the previous release; test interruption and rollback strategy; preserve user data; and provide an explicit backup requirement for destructive transforms. Avoid relying solely on \path{CREATE TABLE IF NOT EXISTS} as a migration system: it creates missing objects but does not evolve changed columns.
+
+\section{Recommended future relational model}
+Separate artifact metadata from bytes and model identity from deployment state. A useful normalized target is:
+\begin{itemize}
+  \item \path{datasets} and \path{dataset_versions}: source, schema fingerprint, content digest, size, storage URI, license/classification, creation time.
+  \item \path{runs}: task, code revision, environment lock digest, dataset-version IDs, split definition, seed, status and requester.
+  \item \path{run_metrics} and \path{run_artifacts}: typed name/value/scope and immutable artifact references.
+  \item \path{model_versions}: run reference, task/schema, serialized format, digest, validation state, creation time.
+  \item \path{model_aliases} and \path{deployments}: mutable pointer separated from immutable version; rollout state and rollback target.
+  \item \path{outbox_events}: durable event ID, aggregate/version, payload schema version, retry data, delivered time.
+\end{itemize}
+These are target names, not claims that those tables already exist. Add workspace/tenant scope only when authorization and isolation are implemented end to end; adding a tenant column alone does not create tenant isolation.
+
+\section{Query and transaction patterns}
+Use parameterized statements, bounded result sets, short transactions, and a consistent repository interface. In SQLite, set and test busy timeout, foreign keys, and WAL policy on every connection. Keep network calls outside a DB transaction. Use compare-and-swap revision checks for runtime state updates, and transactionally commit desired state plus its audit/transaction record. For file/database atomicity, stage files under a temporary name, fsync where needed, then atomically rename and commit metadata with a recoverable journal; design cleanup for crash points on both sides of the commit.
+
+\chapter{Algorithm Engineering and Data Structures}
+\section{Streaming data profiling}
+For larger files, inspect file metadata and sample/schema first, then read bounded chunks instead of loading the whole file. A streaming mean and variance can be updated per observation using Welford's method; for a new observation $x_n$:
+\[
+  \delta = x_n - \mu_{n-1},\qquad
+  \mu_n = \mu_{n-1} + \frac{\delta}{n},\qquad
+  M_{2,n}=M_{2,n-1}+\delta(x_n-\mu_n).
+\]
+Then sample variance is $M_{2,n}/(n-1)$ when $n>1$. Use bounded sketches or stratified samples for approximate quantiles/cardinality at scale and report that they are approximate. Exact distinct counts and exact quantiles may require memory proportional to data size. Profile operations should have a configurable row/time budget and cancellation.
+
+\section{Dataset fingerprints and leakage protection}
+A byte digest identifies exact file bytes; it does not alone capture semantic equality if equivalent files differ in row order or metadata. Store both the original artifact digest and a canonical schema/content fingerprint definition. A canonical fingerprint must specify column order, type normalization, null encoding, row order treatment, string normalization, and hashing algorithm. Never silently sort data for fingerprinting if row order carries meaning.
+
+Feature preparation belongs inside a fit/transform pipeline. Split before fitting imputers, scalers, encoders, feature selectors, target encoders, or resampling operations. Fit those only on training folds. For time-dependent labels, define the prediction timestamp and ensure every feature was available at that timestamp. For grouped observations, keep entities together across folds. These checks are more valuable than adding another estimator to AutoML.
+
+\section{Evaluation metrics and decision thresholds}
+Use metrics that match the task and cost. For $N$ regression observations, mean absolute error and root mean squared error are:
+\[
+  \operatorname{MAE}=\frac{1}{N}\sum_{i=1}^{N}|y_i-\hat y_i|,
+  \qquad
+  \operatorname{RMSE}=\sqrt{\frac{1}{N}\sum_{i=1}^{N}(y_i-\hat y_i)^2}.
+\]
+RMSE penalizes large residuals more heavily; neither metric is universally superior. For binary classification, report at least a confusion matrix with class prevalence and task-relevant precision/recall; accuracy alone is misleading under class imbalance. For probability consumers, add calibration assessment. For time series, report performance by forecast horizon and use rolling-origin evaluation. Thresholds are a policy decision supported by validation, not a universal constant.
+
+\section{AutoML search without unbounded compute}
+A solo-friendly search should use: a fixed time/fit budget; a baseline; a small task-specific candidate set; deterministic data splits; explicit random seeds; pruning of invalid candidates; and early stopping only where supported and statistically defensible. Grid search is appropriate for a tiny known grid; randomized search is often more efficient for broad spaces; successive-halving methods allocate more budget to promising candidates but require compatible estimators and careful resource definitions. Record failed candidates and reasons. Never let an AutoML request silently consume unbounded workers, memory, GPU, or network.
+
+\section{Drift and alert statistics}
+For numeric data, compare distributions over a reference and current window using a declared test or distance. For categorical data, compare frequencies while considering expected counts. Correct or control false discoveries when many features are checked. Choose thresholds with historical backtesting and monitor alert rate. A detected distribution change is a signal for investigation; it does not prove the deployed model has degraded or justify automatic retraining by itself.
+
+\section{Data structures by workload}
+\begin{longtable}{L{0.22\textwidth}L{0.27\textwidth}L{0.38\textwidth}}
+\toprule
+Workload & Suitable structure & Trade-off \\
+\midrule
+\endhead
+Relational control state & Indexed relational tables & Strong constraints/transactions, but poor for large blobs and analytical scans. \\
+Large immutable table snapshots & Parquet files + catalog metadata & Columnar scans and compression; updates create new versions and small files need compaction. \\
+In-process lookup & Dict/hash map for bounded hot metadata & Average constant-time lookup, but process-local and not authoritative across replicas. \\
+Job scheduling & Durable DB queue locally; broker/worker queue when distributed & Local approach is simple; distributed execution adds lease, duplicate, retry and ordering concerns. \\
+Time-window metrics & Bounded rolling aggregates or external TSDB at scale & Avoid unbounded in-memory samples and high-cardinality dimensions. \\
+Artifact lookup & Digest-to-URI index and content-addressed paths & Deduplication and integrity; needs garbage collection and access control. \\
+\bottomrule
+\end{longtable}
+
+\chapter{Runtime Plans, State Machines, and Recovery}
+\section{Desired state versus observed state}
+Configuration declares intent. The runtime plan resolves that intent into services, engines, extensions, package requirements, network policy, security policy, and health checks. Execution separately records observed state. A plan preview must not mutate active state. Use monotonically increasing revisions and reject stale apply requests.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=8mm and 10mm]
+  \node[box] (draft) {Draft desired state};
+  \node[box,right=of draft] (plan) {Resolve plan\\validate dependencies};
+  \node[box,right=of plan] (preflight) {Preflight\\policy, disk, artifacts};
+  \node[box,below=of preflight] (stage) {Stage changes\\without activation};
+  \node[box,left=of stage] (activate) {Activate / restart\\supervised};
+  \node[box,left=of activate] (health) {Health checks\\and smoke tests};
+  \node[store,below=of activate] (commit) {Commit revision\\last-known-good};
+  \node[opt,right=of commit] (rollback) {Rollback staged state\\report repair action};
+  \draw[arrow] (draft)--(plan);
+  \draw[arrow] (plan)--(preflight);
+  \draw[arrow] (preflight)--(stage);
+  \draw[arrow] (stage)--(activate);
+  \draw[arrow] (activate)--(health);
+  \draw[arrow] (health)--(commit);
+  \draw[arrow] (health)--(rollback);
+\end{tikzpicture}
+\caption{Proposed transactional runtime apply flow. Every transition should be durable and observable.}
+\end{figure}
+
+\section{State transition requirements}
+\begin{longtable}{L{0.22\textwidth}L{0.31\textwidth}L{0.34\textwidth}}
+\toprule
+Transition & Preconditions & Failure behavior \\
+\midrule
+\endhead
+Draft to planned & Valid config and known catalog/manifest schema. & Return validation errors; do not change active state. \\
+Planned to preflighted & Dependencies resolve; trust and permissions pass; required disk/runtime resources available. & List missing resources and remediation; no downloads without network approval. \\
+Preflighted to staged & Exact artifacts are cached and verified; backup/snapshot policy satisfied. & Remove only temporary staging; keep previous working install. \\
+Staged to active & Admin policy allows activation and runtime host is healthy. & Mark activation failed; stop child process; keep last-known-good revision. \\
+Active to committed & Health probes succeed for configured window and smoke checks pass. & Roll back using recorded state; emit transaction ID and sanitized diagnostics. \\
+Committed to reverted & Explicit rollback or health-triggered policy. & Preserve audit trail and artifacts; never silently erase user data. \\
+\bottomrule
+\end{longtable}
+
+\section{Concurrency and crash recovery}
+Allow only one mode/package/extension apply transaction per installation at a time, or implement explicit resource-scoped locks. Acquire a lock with an owner, lease, expiry, and fencing revision; a stale process must not commit after lease expiry. Store phase transitions before external side effects, then reconcile incomplete transactions at startup. Recovery should be idempotent: re-running it either completes the same transaction or safely rolls it back. Keep a human-readable transaction log separate from the canonical before/after state snapshot.
+
+\chapter{Extension Host and Package Isolation Specification}
+\section{Trust levels and execution levels}
+Use separate concepts for publisher trust and runtime containment. Example trust labels are bundled, signed-by-approved-publisher, locally trusted, and untrusted. Example execution levels are in-process trusted code, restricted subprocess, and hardened container. A signature proves artifact provenance relative to a trusted key; it does not prove code is benign.
+
+\section{Process protocol}
+A plugin process should receive a minimal startup envelope containing protocol version, extension ID/version, a short-lived scoped capability token, bounded configuration, and explicit data mount handles. Communicate over local stdio or a protected local socket with framed messages, strict JSON schemas, request IDs, deadlines, and maximum payload sizes. The core owns authentication and data authorization; the extension host validates every requested capability. Do not pass the full environment, inherited cloud credentials, or database URL into a plugin process.
+
+\begin{lstlisting}[caption={Illustrative extension manifest fragment; fields are a proposal}]
+{
+  "schemaVersion": 2,
+  "id": "vendor.feature",
+  "version": "1.2.3",
+  "publisher": "approved-publisher-id",
+  "compatibility": {"labApi": ">=3.1 <4.0", "modes": ["solo"]},
+  "entrypoints": {"pythonModule": "host.py"},
+  "permissions": ["dataset_access"],
+  "dependencies": {"extensions": [], "packages": []},
+  "lifecycle": {"activation": "restart", "preserveDataOnUninstall": true},
+  "integrity": {"sha256": "digest", "signature": "detached-signature-reference"}
+}
+\end{lstlisting}
+
+\section{Sandbox controls}
+At minimum, run as a dedicated low-privilege identity; use a read-only extension directory; mount only explicitly authorized datasets; give writable temporary storage with quota; block network by default; restrict egress destinations when enabled; drop unnecessary Linux capabilities; apply seccomp/AppArmor/SELinux or platform equivalents where available; enforce CPU, memory, PID, disk, and wall-clock limits; and terminate the whole process group on timeout. On Windows, use a separate restricted process/container boundary appropriate to the supported edition. Document the weaker local development mode honestly.
+
+\section{Package environment ownership}
+Package manager state must distinguish cached, verified, staged, installed-in-environment, active, and garbage-collectable. An exact package record should include manager, normalized name, version, platform/ABI, source/index, artifact digest, license, dependency lock digest, and owning extension IDs. Build an environment in a temporary directory from a lock; run import/health tests; then atomically switch an environment pointer. Preserve the prior environment for rollback. Never mutate the core interpreter with a plugin's dependency resolution.
+
+\section{Uninstall and update rules}
+Updating code is a separate transaction from upgrading its persistent data schema. Migrations must be forward/backward compatible across one rollback window or have a tested backup/restore path. Uninstall removes code and releases package ownership but keeps extension data unless the administrator selects a separate explicit purge action. Do not garbage-collect a package while a lock revision or active environment still references it.
+
+\chapter{Deployment Profiles and Network Boundaries}
+\section{Profile topology}
+\begin{longtable}{L{0.16\textwidth}L{0.24\textwidth}L{0.25\textwidth}L{0.24\textwidth}}
+\toprule
+Profile & Process layout & Persistence and network & Exit gate \\
+\midrule
+\endhead
+Solo & One local application process, optional local dashboard/engine. & SQLite and local artifact directory; localhost bind; no network service required. & Clean install, offline train/evaluate/predict, backup and restore test. \\
+Offline-first plus online & Local application plus only selected adapters (Redis, remote provider, sync). & Local write-safe copy plus explicitly configured remote systems; outbound traffic visible. & Outage/reconnect, sync idempotency, credential revocation and conflict tests. \\
+Production & Reverse proxy/API, database, bounded workers, artifact store, monitoring; plugin host isolated separately. & Private service network; TLS at ingress; secret manager; backups and restore. & Security review, load/capacity results, migration rehearsal and recovery drill. \\
+\bottomrule
+\end{longtable}
+
+\section{Network zones}
+\begin{enumerate}
+  \item Public/edge zone: only TLS reverse proxy and approved ingress exposed.
+  \item Application zone: API and UI services; no direct public DB/cache ports.
+  \item Worker zone: job workers with narrow access to data and artifact storage; no broad inbound access.
+  \item Extension zone: separate restricted runtime; default-deny egress and data mounts scoped per job.
+  \item Data zone: PostgreSQL, Redis, object storage, secrets; private ACLs and encrypted transport where supported.
+  \item Observability zone: metrics/log collectors receive redacted events; dashboards require authentication.
+\end{enumerate}
+
+The checked-in Compose file is useful as a development topology but publishes service ports and includes example credentials. Production Compose/Kubernetes should use distinct secrets, private networks, health/readiness checks, resource limits, pinned image digests, non-root users, persistent-volume policy, and an explicit update/rollback strategy. Do not expose Redis, PostgreSQL, Jupyter, Grafana, or model-tracking endpoints publicly by default.
+
+\section{Rollout and capacity model}
+Scale stateless API replicas only after moving shared state, rate limiting, and model/artifact access to backends with defined consistency. Scale workers separately from API processes. Set concurrency from measured peak memory per job, not CPU count alone. A conservative concurrency bound is:
+\[
+  C \leq \min\left(C_{\mathrm{cpu}},\left\lfloor\frac{M_{\mathrm{available}}-M_{\mathrm{reserve}}}{M_{\mathrm{p95/job}}}\right\rfloor\right).
+\]
+This is a planning heuristic, not a service guarantee; account for model memory, data loading, native-library threads, and operating-system overhead. Add autoscaling only with queue-age signals, upper bounds, graceful draining, and a tested scale-down policy.
+
+\chapter{Detailed Requirements and Acceptance Tests}
+Each requirement below extends the ten-feature roadmap with measurable behavior. Tests should run against a clean temporary data directory and should assert both success and failure paths.
+
+\section{R1: One-command local lab}
+\textbf{User outcome:} start the minimum core without Docker, cloud credentials, Redis, or PostgreSQL.\\
+\textbf{Acceptance:} a clean supported OS/Python installation can initialize the local database, report service URLs and mode, pass health checks, run one sample workflow without network access, and shut down without orphan processes. Reopening the workspace preserves data. Missing optional engines show an actionable disabled state instead of breaking startup.
+
+\section{R2: Explainable runtime plan}
+\textbf{User outcome:} know exactly what a mode or extension change will do before applying it.\\
+\textbf{Acceptance:} preview lists current/desired differences, services, packages with versions/digests, data migrations, network destinations, permissions, disk estimate, restart need, and rollback capability. Preview is side-effect free. Apply uses a revision check; stale plans fail and must be regenerated. Transaction state is visible across process restart.
+
+\section{R3: Isolated extension execution}
+\textbf{User outcome:} add capability without allowing one plugin to damage the core or other modules.\\
+\textbf{Acceptance:} a test extension with a deliberate crash does not crash the API; undeclared path access and network egress are denied in the supported sandbox; CPU/memory/time limits stop runaway work; data access is scoped; health failure returns to last-known-good. Document which operating systems provide which enforcement.
+
+\section{R4: Reproducible optional dependencies}
+\textbf{User outcome:} install only what a selected feature needs and recreate it offline.\\
+\textbf{Acceptance:} lock records exact transitive versions, platform/runtime ABI and hashes; tampered bytes fail before execution; installing one extension cannot mutate the core environment; shared package ownership is retained until the last dependent is removed; offline export/import reproduces the same lock or fails with explicit missing artifacts.
+
+\section{R5: Offline-first synchronization}
+\textbf{User outcome:} continue local work without a network and reconcile safely later.\\
+\textbf{Acceptance:} queued event ID is unique and idempotent; repeated delivery creates no duplicate artifact/version; interruption at each sync phase recovers; conflict never silently overwrites a user value; checksum mismatch is quarantined; user can pause, retry, export, and inspect dead-letter items.
+
+\section{R6: Secure MCP tools}
+\textbf{User outcome:} let an agent assist while keeping the human in control of consequential actions.\\
+\textbf{Acceptance:} remote transport requires authenticated identity and tool scopes; local transport binds only to loopback unless explicitly configured; every tool validates schema, workspace path, timeout and output size; destructive or costly operations require policy approval; secrets and data values are redacted; calls are auditable without logging sensitive payloads.
+
+\section{R7: Reproducible ML lineage}
+\textbf{User outcome:} explain and recreate a result.\\
+\textbf{Acceptance:} each run captures source revision, package lock digest, data-version digest, feature schema, split strategy, seed, parameters, metrics, and artifact checksums; clean-environment replay reproduces within a documented tolerance or records nondeterministic hardware/library causes.
+
+\section{R8: Data quality and drift workflow}
+\textbf{User outcome:} detect broken inputs and meaningful distribution changes without noisy automation.\\
+\textbf{Acceptance:} contracts support type/null/range/uniqueness/custom checks; failures identify rows/columns without leaking full sensitive data; drift compares named baseline/current windows; sample count and threshold rationale are shown; alert acknowledgement and investigation outcome are recorded; no model promotion occurs automatically from drift alone.
+
+\section{R9: Bounded, observable jobs}
+\textbf{User outcome:} keep a long training task from starving interactive inference.\\
+\textbf{Acceptance:} job classes have independent concurrency budgets; each job has deadline, cancellation and memory/CPU limits where supported; progress and failure category persist; retries are bounded/idempotent; queue age and job resource usage are visible; local mode remains usable without a broker.
+
+\section{R10: Accessible, consistent interface}
+\textbf{User outcome:} understand state and safely manage features from the supported UI.\\
+\textbf{Acceptance:} common color/type/spacing tokens are shared; mode and desired-versus-active state have text labels; all critical flows work by keyboard; focus is visible; layout works at supported screen widths; contrast and screen-reader names are checked; destructive actions show consequences and recovery.
+
+\section{Cross-cutting quality attributes}
+\begin{longtable}{L{0.2\textwidth}L{0.29\textwidth}L{0.4\textwidth}}
+\toprule
+Attribute & Required behavior & Verification evidence \\
+\midrule
+\endhead
+Reliability & Optional service failure does not corrupt core local data. & Fault-injection tests and recovery logs. \\
+Security & Authorization and isolation match documented trust boundary. & Threat model, security tests, signed artifact verification. \\
+Performance & Latency and resource usage are measured on representative data. & Reproducible benchmark report with hardware/software details. \\
+Portability & Supported OS and architecture are explicit and tested. & Clean install matrix for each declared support target. \\
+Maintainability & One-person operation avoids unnecessary services and duplicate configuration. & Runbook, owner map, lock source, and upgrade tests. \\
+Accessibility & State is not encoded by color alone and interactions work with assistive technology. & Keyboard and automated/manual accessibility checks. \\
+\bottomrule
+\end{longtable}
+
+\chapter{Release, Upgrade, and Deprecation Policy}
+\section{Release artifact contents}
+A release should include versioned source/package, supported-platform matrix, dependency lock(s), migration notes, generated API schema, SBOM, license notices, checksums/signatures, known limitations, and rollback guidance. Build once in CI and promote the same artifact through test/staging/production; do not rebuild different binaries for each environment.
+
+\section{Upgrade sequence}
+\begin{enumerate}
+  \item Verify the target release and platform compatibility; fetch only from an approved source.
+  \item Verify signature/checksum and review migration notes.
+  \item Back up the database and artifacts; confirm enough free disk for staging and rollback.
+  \item Run preflight in a copy/staging environment; validate schema and extension compatibility.
+  \item Apply an expand/contract migration: add compatible schema first, migrate data, then remove obsolete fields only in a later release.
+  \item Activate the new runtime, run readiness and a small representative workflow, and record a new last-known-good revision.
+  \item Keep the old environment/artifact for the defined rollback window. If rollback requires a database restore, stop writes and state that clearly.
+\end{enumerate}
+
+\section{Deprecation and modularity rules}
+Every feature has a status: stable, preview, deprecated, or removed. Deprecation names the replacement and earliest removal version. A module is removable only after identifying callers, API routes, CLI commands, tests, docs, migrations, package ownership, and stored data. Prefer adapters around legacy modules before replacement. Keep a feature inventory with a named code owner (the maintainer if solo), test evidence, support mode, and operational cost. This prevents the product from accumulating obsolete controls and duplicate implementations.
+
+\chapter{LaTeX Source Validation Notes}
+The handbook source is intended to compile with a standard pdfLaTeX installation and the packages listed in its preamble. Tables use \path{longtable} and \path{booktabs}; diagrams use TikZ; math uses \path{amsmath}. Run twice to populate the table of contents and list of figures:
+\begin{lstlisting}
+cd docs
+pdflatex -file-line-error -interaction=nonstopmode -halt-on-error handbook.tex
+pdflatex -file-line-error -interaction=nonstopmode -halt-on-error handbook.tex
+\end{lstlisting}
+The source must be checked for matching environments, escaped table separators, balanced braces, and unresolved references. Overfull boxes should be fixed at the relevant table or diagram rather than hidden by globally loosening line-breaking rules.
+
+\backmatter
+\chapter*{Repository Evidence Index}
+\addcontentsline{toc}{chapter}{Repository Evidence Index}
+Key files reviewed for this handbook:
+\begin{itemize}
+  \item Product and packaging: \path{README.md}, \path{pyproject.toml}, \path{LICENSE}, \path{aimran.toml}.
+  \item Legacy and target architecture: \path{ARCHITECTURE.md}, \path{docs/system_architecture_v3.md}, \path{docs/implementation_plan_v3.1.md}.
+  \item API and storage: \path{src/api/main.py}, \path{src/modes/}, \path{src/db/sqlite_schema.py}, \path{src/storage/}, \path{migrations/}.
+  \item Extensibility: \path{src/extensions/manifest.py}, \path{src/extensions/registry.py}, \path{src/extensions/permissions.py}, \path{src/packages/manager.py}.
+  \item Agent integration: \path{src/mcp/server.py}, \path{src/mcp/registry.py}, \path{src/mcp/tools/}.
+  \item Deployment/UI/tests: \path{docker-compose.yml}, \path{Dockerfile}, \path{ui/}, nested \path{AIMRAN Data Science Lab/}, and \path{tests/}.
+\end{itemize}
+\noindent This handbook records a point-in-time repository review. Re-check code, dependencies, platform support, security configuration, and external service behavior before each release.
+
+\end{document}

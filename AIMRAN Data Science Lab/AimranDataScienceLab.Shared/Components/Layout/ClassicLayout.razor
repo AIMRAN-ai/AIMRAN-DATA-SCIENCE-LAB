@@ -1,0 +1,94 @@
+@inherits LayoutComponentBase
+@* Compatibility layout for the original routes. *@
+@inject NavigationManager Navigation
+@inject IGatewayManager Gateway
+@using LabMenu = AIMRAN_Data_Science_Lab.Components.Layout.NavMenu
+
+<div class="lab @(_sidebarCollapsed ? "rail" : "") @(_compact ? "dense" : "")">
+    <aside><AIMRAN_Data_Science_Lab.Components.Layout.NavMenu /></aside>
+    <div class="desk">
+        <header>
+            <button title="Toggle sidebar" aria-expanded="@(!_sidebarCollapsed)" @onclick="ToggleSidebar">
+                <LabIcon Path="M2 4h20v16H2z M9 4v16" />
+            </button>
+            <strong>@CurrentTool</strong>
+            <div class="finder" @onkeydown="SearchKeys">
+                <LabIcon Path="M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0 M15 15l6 6" />
+                <input type="search" placeholder="Find a tool…" aria-label="Find a tool" @bind="_query" @bind:event="oninput" />
+                @if (_query.Trim().Length > 0)
+                {
+                    <div class="results">
+                        @foreach (var item in Matches)
+                        {
+                            <a href="@item.Url" @onclick='() => _query = ""'><LabIcon Path="@item.Icon" />@item.Label</a>
+                        }
+                        @if (!Matches.Any()) { <span>No tools found</span> }
+                    </div>
+                }
+            </div>
+            <button title="Toggle compact spacing" aria-pressed="@_compact" @onclick="() => _compact = !_compact">
+                <LabIcon Path="M3 5h18 M3 12h18 M3 19h18 M8 3v4 M16 10v4 M8 17v4" />
+                <span>@(_compact ? "Compact" : "Comfortable")</span>
+            </button>
+            <a href="settings" title="Settings"><LabIcon Path="M12 2l2 3 4-1 2 4-2 3 3 3-2 4h-4l-2 4H9l-1-4H4l-2-4 3-3-2-3 2-4 4 1z M15 12a3 3 0 1 0-6 0a3 3 0 1 0 6 0" /></a>
+        </header>
+        <article>
+            <CascadingValue Name="ShowEngineStatus" Value="@((Func<bool, bool, bool, Task>)ShowEngineStatus)" IsFixed="true">
+                @Body
+            </CascadingValue>
+        </article>
+        <footer>
+            @foreach (var (name, ok) in new[] { ("Python", _pythonOk), ("R", _rOk), ("Rust", _rustOk) })
+            {
+                <a href="ai-engine" title="@($"{name} · {(ok ? "Online" : "Offline")}")"><i class="@(ok ? "ready" : "")"></i>@name</a>
+            }
+            <a href="resources">Resources <LabIcon Path="M2 13h5l3-9 4 16 3-7h5" /></a>
+        </footer>
+    </div>
+</div>
+
+@code {
+    private bool _compact;
+    private string _query = "";
+    private string CurrentTool => LabMenu.Tools.FirstOrDefault(t => t.Url == Navigation.ToBaseRelativePath(Navigation.Uri).Split('/', '?', '#')[0])?.Label ?? "Lab";
+    private IEnumerable<LabMenu.Tool> Matches => LabMenu.Tools.Where(t => t.Label.Contains(_query.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private void SearchKeys(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") _query = "";
+        if (e.Key == "Enter" && _query.Trim().Length > 0 && Matches.FirstOrDefault() is { } tool)
+        {
+            _query = "";
+            Navigation.NavigateTo(tool.Url);
+        }
+    }
+
+    private bool _sidebarCollapsed;
+    private bool _pythonOk;
+    private bool _rustOk;
+    private bool _rOk;
+
+    // The overview already refreshes health. Use that snapshot for both displays.
+    private Task ShowEngineStatus(bool python, bool r, bool rust) => InvokeAsync(() =>
+    {
+        if ((_pythonOk, _rOk, _rustOk) == (python, r, rust)) return;
+        (_pythonOk, _rOk, _rustOk) = (python, r, rust);
+        StateHasChanged();
+    });
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (!firstRender || Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Length == 0) return;
+            var health = await Gateway.CheckHealthAsync();
+            await ShowEngineStatus(health.PythonEngine.IsHealthy, health.REngine.IsHealthy, health.RustEngine.IsHealthy);
+        }
+        catch
+        {
+            // Engines not reachable yet — status bar shows offline
+        }
+    }
+
+    private void ToggleSidebar() => _sidebarCollapsed = !_sidebarCollapsed;
+}

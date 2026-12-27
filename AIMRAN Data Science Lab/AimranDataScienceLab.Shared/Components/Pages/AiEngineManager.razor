@@ -1,0 +1,68 @@
+@page "/ai-engine"
+@implements IDisposable
+@inject RuntimeMonitor Monitor
+@inject IAuthService Auth
+@inject IServiceProvider Services
+
+<PageTitle>Runtimes | AIMRAN</PageTitle>
+<div class="runtime-view">
+    <div class="account-tag">SYSTEM &nbsp; / &nbsp; ENGINE HEALTH</div>
+    <div class="runtime-heading">
+        <div><h1>Runtimes</h1><p>Live checks of the local analysis services</p></div>
+        <button class="acct-action" disabled="@Busy" @onclick="Refresh">@(Busy?"Checking…":"Refresh")</button>
+    </div>
+    <div class="runtime-sheet" aria-live="polite">
+        @foreach(var row in Rows){
+            <div class="runtime-row">
+                <div class="runtime-emblem" data-kind="@row.Name">@Symbol(row.Name)</div>
+                <div><strong>@row.Name</strong><small>@Purpose(row.Name)</small></div>
+                <div class="runtime-state" data-ok="@(row.State=="Ready"?"yes":"no")">@row.State</div>
+                <div><strong>@row.Milliseconds ms</strong><small>Port @row.Port</small></div>
+                <div class="runtime-detail">@row.Detail</div>
+            </div>
+        }
+    </div>
+    <p>Last check @Checked · Updates every 15 seconds. Python uses the FastAPI endpoint on the same port.</p>
+    <section>
+        <h2>Execution permissions</h2>
+        <p>@(RuntimeMonitor.Isolated?"Windows AppContainer · The managed broker accepts approved operations only. Arbitrary scripts and live package changes are blocked.":"Managed isolation has not been confirmed on this host.")</p>
+        <p>@(User?.Username??"Guest") · @(User?.Role??"Local preview")</p>
+        @if(User?.Role==AimranRoles.Admin && RuntimeMonitor.Isolated)
+        {
+            <button class="acct-action" @onclick="Start" disabled="@Starting">@(Starting?"Waiting for services…":"Start missing services")</button>
+            <p role="status">@Message</p>
+        }
+        else{<a href="profile">Account and permissions →</a>}
+    </section>
+</div>
+@code{
+    private RuntimeReading[] Rows=[];
+    private bool Busy,Starting;
+    private string Checked="pending",Message="";
+    private AimranUser? User;
+    private Timer? timer;
+    private static string Purpose(string n)=>n switch{"FastAPI"=>"HTTP interface","Python"=>"Numerical analysis","Rust"=>"Resources and CSV I/O",_=>"Statistical analysis"};
+    private static string Symbol(string n)=>n switch{"FastAPI"=>"API","Python"=>"Py","Rust"=>"Rs",_=>"R"};
+    protected override async Task OnInitializedAsync(){
+        User=await Auth.GetCurrentUserAsync();
+        await Refresh();
+        timer=new Timer(_=>{_ = InvokeAsync(async()=>{await Refresh();StateHasChanged();});},null,15000,15000);
+    }
+    private async Task Refresh(){
+        if(Busy)return;
+        Busy=true;
+        try{Rows=await Monitor.ReadAsync();Checked=DateTime.Now.ToString("T");}
+        finally{Busy=false;}
+    }
+    private async Task Start(){
+        if(Starting||!RuntimeMonitor.Isolated||!await Auth.IsInRoleAsync(AimranRoles.Admin))return;
+        if(Services.GetService(typeof(IEngineManager)) is not IEngineManager manager){Message="Local launcher unavailable.";return;}
+        Starting=true;
+        try{
+            var results=await Task.WhenAll(Enum.GetValues<ExternalEngine>().Select(e=>manager.StartEngineAsync(e)));
+            Message=results.All(ok=>ok)?"Startup complete.":"One or more services did not start. Check the managed runtime installation.";
+            await Refresh();
+        }finally{Starting=false;}
+    }
+    public void Dispose()=>timer?.Dispose();
+}

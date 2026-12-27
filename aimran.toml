@@ -1,0 +1,141 @@
+# aimran.toml — Single source of truth for the Aimran Data Science Lab platform
+# v3.1 — Solo-developer bootstrap (zero external dependencies)
+#
+# PROFILES:
+#   "solo"       — SQLite + in-memory. Boots with `python cli.py lab`. Zero Docker.
+#   "dev"        — Solo + optional Redis + Ollama (docker run redis)
+#   "production" — Full stack: PostgreSQL, Redis, Celery, Nginx, Prometheus
+#
+# The legacy .env / src/config.py still works as a fallback for any value not set here.
+
+[platform]
+name    = "Aimran Data Science Lab"
+version = "0.4.0"
+mode    = "solo"   # solo | offline_online | production
+profile = "solo"   # legacy read-compatible alias; mode is canonical
+
+# ── Server ────────────────────────────────────────────────────────────────────
+
+[server]
+host         = "127.0.0.1"   # 0.0.0.0 for LAN / Docker access
+port         = 8000
+workers      = 1             # auto-scales: solo=1, dev=2, production=4
+reload       = true          # hot-reload in solo/dev; set false for production
+cors_origins = [
+  "http://localhost:3000",
+  "http://localhost:8501",
+  "http://localhost:8888",
+]
+
+# ── Storage ───────────────────────────────────────────────────────────────────
+
+[storage]
+primary     = "sqlite"          # "sqlite" | "postgres"
+sqlite_path = "./data/aimran.db"
+sqlite_wal  = true              # WAL mode: concurrent reads without locking writes
+
+[storage.redis]
+enabled  = false                # auto-enabled when profile = "dev" or "production"
+url      = "redis://localhost:6379/0"
+fallback = "memory"             # graceful degradation when Redis unreachable
+
+[storage.postgres]
+enabled  = false                # auto-enabled when profile = "production"
+url      = ""                   # e.g. postgresql://user:pass@localhost:5432/aimran
+fallback = "sqlite"             # sync writes to SQLite when Postgres unreachable
+
+[storage.cloud_sync]
+enabled                = false
+provider               = ""     # "s3" | "gcs" | "azure_blob"
+bucket                 = ""
+sync_interval_minutes  = 15
+sync_on_model_promote  = true   # auto-push champion models to cloud on promotion
+
+# ── Engines ───────────────────────────────────────────────────────────────────
+
+[engines]
+auto_start = ["python"]   # add "rust", "r" as needed — each is opt-in
+
+[engines.python]
+port             = 8100
+executable       = "python"
+args             = ["src/api/main.py", "--port", "{PORT}"]
+health_endpoint  = "/health"
+startup_timeout  = 30
+
+[engines.rust]
+port             = 8200
+executable       = "aimran-rust-engine"
+args             = ["--port", "{PORT}"]
+health_endpoint  = "/health"
+startup_timeout  = 10
+
+[engines.r]
+port             = 8300
+executable       = "Rscript"
+args             = ["plumber_api.R", "--port", "{PORT}"]
+health_endpoint  = "/health"
+startup_timeout  = 30
+
+# ── Security ──────────────────────────────────────────────────────────────────
+
+[security]
+require_auth   = false   # false for solo profile; true for dev/production
+jwt_secret     = ""      # auto-generated on first boot if empty
+admin_password = ""      # auto-generated on first boot if empty
+
+# ── Extensions / runtime control plane (v3.1) ────────────────────────────────
+# Administrator changes are persisted in SQLite and survive restart.  This file
+# remains the bootstrap/export contract.
+
+[extensions]
+catalog_access      = "bundled"  # bundled | local | online | private
+install_policy      = "admin"
+package_environment = "managed"
+auto_update         = false
+enabled             = ["aimran.core", "aimran.python-engine"]
+# Optional curated Aimran catalog endpoint. Set AIMRAN_MARKETPLACE_URL for a
+# private/hosted index; external package registries remain independently usable.
+marketplace_url     = ""
+
+[extensions.components]
+
+[runtime]
+apply_on_start            = true
+restart_strategy          = "supervised"
+rollback_on_failed_health = true
+
+[packages]
+offline_only = false
+cache_path   = "./data/package-cache"
+lockfile     = "./data/aimran-packages.lock"
+
+# ── AI Agent (aimran-code — Pillar C, future) ─────────────────────────────────
+
+[ai_agent]
+enabled              = true
+default_provider     = "ollama"           # local-first; works offline
+default_model        = "qwen2.5-coder:7b"
+mcp_server_port      = 8900
+snapshot_before_edit = true
+max_undo_depth       = 50
+
+[ai_agent.permissions]
+file_read      = "always"    # no approval needed
+file_write     = "snapshot"  # auto-snapshot then write
+file_delete    = "confirm"   # explicit user confirmation required
+file_create    = "snapshot"
+shell_read_only = "always"   # git status, ls, cat — no approval
+shell_write    = "confirm"   # pip install, npm — requires approval
+shell_dangerous = "deny"     # rm -rf, DROP TABLE — always denied
+model_train    = "confirm"   # compute cost
+model_delete   = "deny"      # never auto-delete models
+model_promote  = "confirm"   # champion promotion is critical
+config_modify  = "confirm"   # aimran.toml changes need approval
+
+# ── Observability ─────────────────────────────────────────────────────────────
+
+[observability]
+metrics_backend = "sqlite"   # "sqlite" (solo/dev) | "prometheus" (production)
+log_format      = "pretty"   # "pretty" (human) | "json" (production)
+log_level       = "INFO"

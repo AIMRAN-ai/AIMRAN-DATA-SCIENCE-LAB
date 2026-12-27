@@ -1,0 +1,846 @@
+@page "/admin/settings"
+@layout AdminLayout
+@inject IAdminService AdminService
+@inject IAuditService AuditService
+@inject HttpClient Api
+@using System.Net.Http.Json
+
+<PageTitle>System Settings - AIMRAN Admin</PageTitle>
+
+<div class="admin-page">
+    <h1 class="admin-title">🔧 System Settings</h1>
+
+    <section style="margin-bottom:2rem;padding:1.25rem;border:1px solid rgba(139,92,246,.3);border-radius:16px;background:rgba(15,23,42,.55)">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap">
+            <div>
+                <h2 style="margin:0">Operating Mode</h2>
+                <p style="color:#94a3b8;margin:.35rem 0 0">Select a runtime preset, review preflight checks, then apply it once.</p>
+            </div>
+            <button class="btn btn-outline" @onclick="LoadRuntimeAsync" disabled="@_runtimeBusy">🔄 Refresh runtime</button>
+        </div>
+
+        @if (_runtimeLoading)
+        {
+            <div class="admin-loading">Loading runtime modes...</div>
+        }
+        else if (_modes.Count == 0)
+        {
+            <div class="admin-empty" style="margin-top:1rem"><p>@(_runtimeMessage ?? "Runtime control plane is unavailable.")</p></div>
+        }
+        else
+        {
+            <div class="stats-grid" style="margin-top:1rem">
+                @foreach (var mode in _modes)
+                {
+                    <button @onclick="() => SelectModeAsync(mode.Id)" disabled="@_runtimeBusy"
+                            style="text-align:left;padding:1rem;border-radius:12px;border:1px solid @(mode.Id == _selectedMode ? "#8b5cf6" : "rgba(148,163,184,.25)");background:@(mode.Id == _selectedMode ? "rgba(139,92,246,.16)" : "rgba(15,23,42,.4)");color:inherit;cursor:pointer">
+                        <strong>@mode.DisplayName</strong>
+                        <small style="display:block;color:#94a3b8;margin-top:.4rem">@mode.Purpose</small>
+                        <small style="display:block;color:#a78bfa;margin-top:.6rem">Network: @mode.NetworkPolicy</small>
+                    </button>
+                }
+            </div>
+
+            @if (_runtimePlan is not null)
+            {
+                <div style="display:flex;gap:1rem;flex-wrap:wrap;margin-top:1rem;color:#cbd5e1">
+                    <span>Current: <strong>@_runtimePlan.CurrentMode</strong></span>
+                    <span>Desired: <strong>@_runtimePlan.DesiredMode</strong></span>
+                    <span>Engines: <strong>@string.Join(", ", _runtimePlan.Engines.Select(e => e.Id))</strong></span>
+                    <span>Preflight: <strong style="color:@(_preflight?.CanActivate == true ? "#4ade80" : "#fbbf24")">@(_preflight?.CanActivate == true ? "Ready" : "Review issues")</strong></span>
+                </div>
+
+                <div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(220px,1fr);gap:1rem;margin-top:1rem">
+                    <div style="overflow:auto">
+                        <h3 style="margin:.25rem 0 .6rem">Engine plan</h3>
+                        <table class="admin-table">
+                            <thead><tr><th>Engine</th><th>Executable</th><th>Port</th><th>Health</th><th>Startup</th><th>Required</th></tr></thead>
+                            <tbody>
+                                @foreach (var engine in _runtimePlan.Engines)
+                                {
+                                    <tr>
+                                        <td><strong>@engine.Id</strong><br /><small>@engine.Source</small></td>
+                                        <td><code>@engine.Executable</code></td>
+                                        <td>@engine.Port</td>
+                                        <td><code>@engine.HealthEndpoint</code></td>
+                                        <td>@engine.StartupTimeout s</td>
+                                        <td>@(engine.Required ? "Yes" : "Optional")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                        <div style="display:flex;gap:.75rem;align-items:end;flex-wrap:wrap;margin-top:.8rem">
+                            <label style="color:#cbd5e1">Python port
+                                <input class="form-input" type="number" min="1" max="65535" @bind="_pythonPort" style="width:120px;display:block" />
+                            </label>
+                            <label style="color:#cbd5e1;display:flex;gap:.4rem;align-items:center;padding-bottom:.5rem">
+                                <input type="checkbox" @bind="_requireAuth" /> Require authentication
+                            </label>
+                            <button class="btn btn-outline" @onclick="SaveTypedSettingsAsync" disabled="@_runtimeBusy">Save typed overrides</button>
+                        </div>
+                        @if (_engineRuntimes.Count > 0)
+                        {
+                            <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem">
+                                @foreach (var runtime in _engineRuntimes)
+                                {
+                                    <span style="padding:.3rem .55rem;border-radius:999px;background:rgba(30,41,59,.8);color:@(runtime.Readiness == "ready" ? "#4ade80" : "#fbbf24")">
+                                        @runtime.Id: @runtime.Readiness @(string.IsNullOrWhiteSpace(runtime.RuntimeVersion) ? "" : $"({runtime.RuntimeVersion})")
+                                    </span>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <div style="padding:1rem;border:1px solid rgba(148,163,184,.2);border-radius:12px">
+                        <h3 style="margin-top:0">Security &amp; network</h3>
+                        <p style="margin:.4rem 0;color:#cbd5e1">Network: <strong>@_runtimePlan.NetworkPolicy</strong></p>
+                        @foreach (var policy in _runtimePlan.Security)
+                        {
+                            <p style="margin:.4rem 0;color:#94a3b8"><span style="color:#cbd5e1">@policy.Key:</span> @policy.Value</p>
+                        }
+                    </div>
+                </div>
+            }
+
+            @if (_preflight?.Issues.Count > 0)
+            {
+                <div style="margin-top:1rem;padding:.8rem;border-radius:10px;background:rgba(120,53,15,.25);color:#fde68a">
+                    <strong>Preflight findings</strong>
+                    <ul style="margin:.5rem 0 0;padding-left:1.2rem">
+                        @foreach (var issue in _preflight.Issues)
+                        {
+                            <li><strong>@issue.Severity</strong> — @issue.Message <small>(@issue.Repair)</small></li>
+                        }
+                    </ul>
+                </div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(_runtimeMessage))
+            {
+                <p style="margin-top:1rem;color:#a7f3d0">@_runtimeMessage</p>
+            }
+
+            <div class="action-bar" style="margin-top:1rem">
+                <button class="btn btn-primary" @onclick="ApplyRuntimeAsync" disabled="@(_runtimeBusy || _preflight?.CanActivate != true)">⚡ Apply desired mode</button>
+                <button class="btn btn-success" @onclick="ApplyAndRestartAsync" disabled="@(_runtimeBusy || _preflight?.CanActivate != true)">🔁 Apply &amp; activate</button>
+                <button class="btn btn-outline" @onclick="RollbackRuntimeAsync" disabled="@_runtimeBusy">↩️ Rollback</button>
+            </div>
+        }
+    </section>
+
+    <section style="margin-bottom:2rem;padding:1.25rem;border:1px solid rgba(34,197,94,.25);border-radius:16px;background:rgba(15,23,42,.55)">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap">
+            <div>
+                <h2 style="margin:0">Extensions &amp; Packages</h2>
+                <p style="color:#94a3b8;margin:.35rem 0 0">Manage desired capability state and exact cached dependencies.</p>
+            </div>
+            <button class="btn btn-outline" @onclick="LoadManagedResourcesAsync" disabled="@_managedBusy">🔄 Refresh resources</button>
+        </div>
+
+        @if (_managedLoading)
+        {
+            <div class="admin-loading" style="margin-top:1rem">Loading managed resources...</div>
+        }
+        else
+        {
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem;margin-top:1rem">
+                <div style="padding:1rem;border:1px solid rgba(148,163,184,.2);border-radius:12px">
+                    <h3 style="margin-top:0">Installed extensions (@_installedExtensions.Count)</h3>
+                    @if (_installedExtensions.Count == 0)
+                    {
+                        <p style="color:#94a3b8">No managed extensions installed.</p>
+                    }
+                    else
+                    {
+                        @foreach (var extension in _installedExtensions)
+                        {
+                            <div style="padding:.7rem 0;border-top:1px solid rgba(148,163,184,.15)">
+                                <div style="display:flex;justify-content:space-between;gap:.5rem">
+                                    <strong>@extension.Id</strong>
+                                    <span style="color:@(extension.ActiveState is "healthy" or "active" ? "#4ade80" : "#fbbf24")">@extension.ActiveState</span>
+                                </div>
+                                <small style="display:block;color:#94a3b8">v@extension.Version · desired: @(extension.DesiredEnabled ? "enabled" : "disabled") · @extension.Trust</small>
+                                @if (!string.IsNullOrWhiteSpace(extension.Error))
+                                {
+                                    <small style="display:block;color:#fca5a5">@extension.Error</small>
+                                }
+                                <div style="display:flex;gap:.5rem;margin-top:.5rem;flex-wrap:wrap">
+                                    @if (extension.DesiredEnabled)
+                                    {
+                                        <button class="btn btn-xs btn-outline" @onclick="() => SetExtensionDesiredAsync(extension.Id, false)" disabled="@_managedBusy">Disable</button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-xs btn-success" @onclick="() => SetExtensionDesiredAsync(extension.Id, true)" disabled="@_managedBusy">Enable</button>
+                                    }
+                                    <button class="btn btn-xs btn-danger" @onclick="() => UninstallManagedExtensionAsync(extension.Id)" disabled="@(_managedBusy || extension.DesiredEnabled)">Uninstall</button>
+                                </div>
+                            </div>
+                        }
+                    }
+                </div>
+
+                <div style="padding:1rem;border:1px solid rgba(148,163,184,.2);border-radius:12px">
+                    <h3 style="margin-top:0">Local catalog (@_catalogExtensions.Count)</h3>
+                    @if (_catalogExtensions.Count == 0)
+                    {
+                        <p style="color:#94a3b8">No offline catalog entries discovered.</p>
+                    }
+                    else
+                    {
+                        @foreach (var entry in _catalogExtensions)
+                        {
+                            <div style="padding:.7rem 0;border-top:1px solid rgba(148,163,184,.15)">
+                                <strong>@entry.Manifest.Name</strong>
+                                <small style="display:block;color:#94a3b8">@entry.Manifest.Id · v@entry.Manifest.Version · @entry.Trust</small>
+                                <small style="display:block;color:#64748b;overflow-wrap:anywhere">@entry.SourcePath</small>
+                                @if (entry.Manifest.Components.Count > 0)
+                                {
+                                    <div style="margin-top:.45rem">
+                                        @foreach (var component in entry.Manifest.Components)
+                                        {
+                                            <small style="display:block;color:#c4b5fd">◈ @component.Id — @component.Name</small>
+                                        }
+                                    </div>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(entry.SourcePath))
+                                {
+                                    <button class="btn btn-xs btn-primary" style="margin-top:.5rem" @onclick="() => InstallManagedExtensionAsync(entry.SourcePath!, entry.Manifest.Id)" disabled="@_managedBusy">Install / update</button>
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+
+            <div style="margin-top:1rem;padding:1rem;border:1px solid rgba(148,163,184,.2);border-radius:12px">
+                <h3 style="margin-top:0">Managed package plan</h3>
+                <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+                    <input class="form-input" style="flex:1;min-width:150px" @bind="_packageName" placeholder="Package name" />
+                    <input class="form-input" style="width:140px" @bind="_packageVersion" placeholder="Exact version" />
+                    <button class="btn btn-outline" @onclick="PlanPackageAsync" disabled="@_managedBusy">Preview exact plan</button>
+                    <button class="btn btn-success" @onclick="ApplyPackageAsync" disabled="@(_managedBusy || _packagePlan?.CanApply != true)">Apply cached plan</button>
+                </div>
+                @if (_packagePlan is not null)
+                {
+                    <p style="margin:.7rem 0 0;color:@(_packagePlan.CanApply ? "#4ade80" : "#fbbf24")">
+                        @(_packagePlan.CanApply ? "Exact cached artifact is ready." : $"Plan blocked: {_packagePlan.Missing.Count} missing, {_packagePlan.Conflicts.Count} conflict(s).")
+                    </p>
+                    @foreach (var missing in _packagePlan.Missing)
+                    {
+                        <small style="display:block;color:#fbbf24">Missing: @missing.Manager:@missing.Name@@missing.Version</small>
+                    }
+                }
+                <div style="margin-top:.8rem;color:#cbd5e1">Installed records: @_managedPackages.Count</div>
+                @if (_managedPackages.Count > 0)
+                {
+                    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem">
+                        @foreach (var package in _managedPackages.Take(12))
+                        {
+                            <span style="padding:.3rem .55rem;border-radius:999px;background:rgba(30,41,59,.8);font-size:.8rem">@package.Name @@ @package.Version · @package.Status</span>
+                        }
+                    </div>
+                }
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(_managedMessage))
+            {
+                <p style="margin-top:1rem;color:#a7f3d0">@_managedMessage</p>
+            }
+        }
+    </section>
+
+    <section style="margin-bottom:2rem;padding:1.25rem;border:1px solid rgba(56,189,248,.25);border-radius:16px;background:rgba(15,23,42,.55)">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap">
+            <div>
+                <h2 style="margin:0">First-party capabilities</h2>
+                <p style="color:#94a3b8;margin:.35rem 0 0">Optional services preserve local fallbacks and probe only when enabled.</p>
+            </div>
+            <button class="btn btn-outline" @onclick="LoadCapabilitiesAsync" disabled="@_capabilityLoading">🔄 Refresh capabilities</button>
+        </div>
+        @if (_capabilityLoading)
+        {
+            <div class="admin-loading" style="margin-top:1rem">Checking capability status...</div>
+        }
+        else
+        {
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem;margin-top:1rem">
+                @foreach (var capability in _capabilities)
+                {
+                    <div style="padding:.85rem;border:1px solid rgba(148,163,184,.2);border-radius:12px">
+                        <div style="display:flex;justify-content:space-between;gap:.5rem">
+                            <strong>@capability.Id</strong>
+                            <span style="color:@CapabilityColor(capability.Status)">@capability.Status</span>
+                        </div>
+                        <small style="display:block;color:#94a3b8;margin-top:.35rem">@capability.Kind · @capability.NetworkPolicy</small>
+                        <small style="display:block;color:#cbd5e1;margin-top:.35rem">Fallback: @capability.Fallback</small>
+                        <small style="display:block;color:#64748b;margin-top:.35rem">@capability.Detail</small>
+                    </div>
+                }
+            </div>
+        }
+    </section>
+
+    <div class="action-bar">
+        <button class="btn btn-primary" @onclick="ShowAdd">➕ Add Setting</button>
+        <button class="btn btn-outline" @onclick="LoadAsync">🔄 Refresh</button>
+        <button class="btn btn-outline" @onclick="SeedDefaultsAsync">📥 Seed Defaults</button>
+    </div>
+
+    @if (_settings.Count == 0)
+    {
+        <div class="admin-empty">
+            <div class="admin-empty-icon">🔧</div>
+            <p>No system settings configured. Click <strong>Seed Defaults</strong> to populate recommended settings.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>Key</th>
+                        <th>Value</th>
+                        <th>Description</th>
+                        <th>Updated</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in _settings)
+                    {
+                        <tr>
+                            <td><code style="color:#a78bfa">@s.Key</code></td>
+                            <td>@s.Value</td>
+                            <td style="color:#888;font-size:0.8rem">@(s.Description ?? "—")</td>
+                            <td>@s.UpdatedAt.ToString("MM-dd HH:mm")</td>
+                            <td>
+                                <button class="btn btn-xs btn-outline" @onclick="() => ShowEdit(s)">📝</button>
+                                <button class="btn btn-xs btn-danger" @onclick="() => DeleteAsync(s.Key)">🗑️</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@* ── Add/Edit Setting Modal ── *@
+@if (_showModal)
+{
+    <div class="admin-modal-overlay" @onclick="CloseModal">
+        <div class="admin-modal" @onclick:stopPropagation>
+            <h3>@(_isEdit ? "📝 Edit Setting" : "➕ Add Setting")</h3>
+            <div class="form-group">
+                <label>Key</label>
+                <input class="form-input" @bind="_editKey" placeholder="e.g. session.timeout.minutes" disabled="@_isEdit" />
+            </div>
+            <div class="form-group">
+                <label>Value</label>
+                <input class="form-input" @bind="_editValue" placeholder="Setting value" />
+            </div>
+            <div class="form-group">
+                <label>Description (optional)</label>
+                <input class="form-input" @bind="_editDescription" placeholder="What this setting controls" />
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-outline" @onclick="CloseModal">Cancel</button>
+                <button class="btn btn-primary" @onclick="SaveAsync">Save</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<SystemSetting> _settings = [];
+    private bool _showModal, _isEdit;
+    private string _editKey = "", _editValue = "", _editDescription = "";
+
+    private IReadOnlyList<RuntimeModeVm> _modes = [];
+    private RuntimePlanVm? _runtimePlan;
+    private RuntimePreflightVm? _preflight;
+    private string _selectedMode = "solo";
+    private string? _runtimeMessage;
+    private bool _runtimeLoading, _runtimeBusy;
+    private int _pythonPort = 8100;
+    private bool _requireAuth;
+    private List<EngineRuntimeVm> _engineRuntimes = [];
+    private List<CapabilityVm> _capabilities = [];
+    private bool _capabilityLoading;
+
+    private List<ManagedExtensionVm> _installedExtensions = [];
+    private List<CatalogExtensionVm> _catalogExtensions = [];
+    private List<ManagedPackageVm> _managedPackages = [];
+    private PackagePlanVm? _packagePlan;
+    private string _packageName = "";
+    private string _packageVersion = "";
+    private string? _managedMessage;
+    private bool _managedLoading, _managedBusy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        await LoadRuntimeAsync();
+        await LoadEngineStatusAsync();
+        await LoadManagedResourcesAsync();
+        await LoadCapabilitiesAsync();
+    }
+
+    private async Task LoadAsync() { _settings = await AdminService.GetAllSettingsAsync(); }
+
+    private void ShowAdd() { _isEdit = false; _editKey = ""; _editValue = ""; _editDescription = ""; _showModal = true; }
+
+    private void ShowEdit(SystemSetting s)
+    {
+        _isEdit = true;
+        _editKey = s.Key;
+        _editValue = s.Value;
+        _editDescription = s.Description ?? "";
+        _showModal = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_editKey) || string.IsNullOrWhiteSpace(_editValue)) return;
+        await AdminService.SetSettingAsync(_editKey.Trim(), _editValue.Trim(),
+            string.IsNullOrWhiteSpace(_editDescription) ? null : _editDescription.Trim());
+        await AuditService.LogAsync("AdminSetSetting", $"{_editKey}={_editValue}");
+        CloseModal();
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(string key)
+    {
+        await AdminService.DeleteSettingAsync(key);
+        await AuditService.LogAsync("AdminDeleteSetting", key);
+        await LoadAsync();
+    }
+
+    private async Task SeedDefaultsAsync()
+    {
+        var defaults = new Dictionary<string, (string value, string desc)>
+        {
+            ["session.timeout.minutes"] = ("30", "Session inactivity timeout in minutes"),
+            ["execution.max.duration.minutes"] = ("10", "Max code execution time in minutes"),
+            ["execution.max.memory.mb"] = ("2048", "Max memory per execution in MB"),
+            ["password.min.length"] = ("8", "Minimum password length"),
+            ["login.max.attempts"] = ("5", "Max login attempts before lockout"),
+            ["lockout.duration.minutes"] = ("15", "Account lockout duration in minutes"),
+            ["storage.default.quota.gb"] = ("100", "Default storage quota per user in GB"),
+            ["python.engine.url"] = ("http://localhost:8100", "Python FastAPI engine URL"),
+            ["r.engine.url"] = ("http://localhost:9000", "R Plumber engine URL"),
+            ["rust.engine.url"] = ("http://localhost:8200", "Rust engine URL")
+        };
+
+        foreach (var (key, (value, desc)) in defaults)
+        {
+            var existing = await AdminService.GetSettingAsync(key);
+            if (existing is null)
+                await AdminService.SetSettingAsync(key, value, desc);
+        }
+
+        await AuditService.LogAsync("AdminSeedDefaults", $"Seeded {defaults.Count} default settings");
+        await LoadAsync();
+    }
+
+    private void CloseModal() { _showModal = false; }
+
+    private async Task LoadRuntimeAsync()
+    {
+        _runtimeLoading = true;
+        _runtimeMessage = null;
+        try
+        {
+            var modes = await Api.GetFromJsonAsync<RuntimeModesResponse>("api/admin/modes");
+            _modes = modes?.Modes ?? [];
+            _selectedMode = modes?.Current.DesiredMode ?? _modes.FirstOrDefault()?.Id ?? "solo";
+            await LoadRuntimePlanAsync();
+        }
+        catch (Exception ex)
+        {
+            _runtimeMessage = $"Runtime control plane unavailable: {ex.Message}";
+        }
+        finally { _runtimeLoading = false; }
+    }
+
+    private async Task SelectModeAsync(string mode)
+    {
+        _selectedMode = mode;
+        await LoadRuntimePlanAsync();
+    }
+
+    private async Task LoadRuntimePlanAsync()
+    {
+        try
+        {
+            using var response = await Api.PostAsJsonAsync("api/admin/mode/plan", new { mode = _selectedMode });
+            response.EnsureSuccessStatusCode();
+            var plan = await response.Content.ReadFromJsonAsync<RuntimeModePlanResponse>();
+            _runtimePlan = plan?.Plan;
+            _preflight = plan?.Preflight;
+            var python = _runtimePlan?.Engines.FirstOrDefault(engine => engine.Id == "python");
+            if (python is not null) _pythonPort = python.Port;
+            if (_runtimePlan?.Security.TryGetValue("require_auth", out var auth) == true)
+                _requireAuth = bool.TryParse(auth?.ToString(), out var parsed) && parsed;
+        }
+        catch (Exception ex) { _runtimeMessage = $"Could not check mode: {ex.Message}"; }
+    }
+
+    private Task ApplyRuntimeAsync() => ApplyRuntimeCoreAsync(activate: false);
+    private Task ApplyAndRestartAsync() => ApplyRuntimeCoreAsync(activate: true);
+
+    private async Task SaveTypedSettingsAsync()
+    {
+        _runtimeBusy = true;
+        try
+        {
+            using var engineResponse = await Api.PutAsJsonAsync("api/admin/settings/engines", new
+            {
+                values = new Dictionary<string, object> { ["python.port"] = _pythonPort }
+            });
+            engineResponse.EnsureSuccessStatusCode();
+
+            using var securityResponse = await Api.PutAsJsonAsync("api/admin/settings/security", new
+            {
+                values = new Dictionary<string, object> { ["require_auth"] = _requireAuth }
+            });
+            securityResponse.EnsureSuccessStatusCode();
+            _runtimeMessage = "Typed overrides saved; apply and activate to use them.";
+            await LoadRuntimeAsync();
+        }
+        catch (Exception ex) { _runtimeMessage = $"Typed settings update failed: {ex.Message}"; }
+        finally { _runtimeBusy = false; }
+    }
+
+    private async Task ApplyRuntimeCoreAsync(bool activate)
+    {
+        _runtimeBusy = true;
+        try
+        {
+            using var response = await Api.PostAsJsonAsync("api/admin/mode/apply", new { mode = _selectedMode, activate });
+            var result = await response.Content.ReadFromJsonAsync<RuntimeApplyResultVm>();
+            if (!response.IsSuccessStatusCode || result is null)
+                throw new InvalidOperationException(await response.Content.ReadAsStringAsync());
+            _runtimeMessage = result.RolledBack
+                ? "Activation failed; the last-known-good mode was restored."
+                : result.Activated ? "Mode activated and health verified." : "Desired mode saved; restart is pending.";
+            await LoadRuntimeAsync();
+        }
+        catch (Exception ex) { _runtimeMessage = $"Mode apply failed: {ex.Message}"; }
+        finally { _runtimeBusy = false; }
+    }
+
+    private async Task RollbackRuntimeAsync()
+    {
+        _runtimeBusy = true;
+        try
+        {
+            using var response = await Api.PostAsync("api/admin/runtime/rollback", null);
+            response.EnsureSuccessStatusCode();
+            _runtimeMessage = "Last-known-good runtime restored.";
+            await LoadRuntimeAsync();
+        }
+        catch (Exception ex) { _runtimeMessage = $"Rollback failed: {ex.Message}"; }
+        finally { _runtimeBusy = false; }
+    }
+
+    private async Task LoadCapabilitiesAsync()
+    {
+        _capabilityLoading = true;
+        try
+        {
+            var response = await Api.GetFromJsonAsync<CapabilityListResponse>("api/admin/capabilities");
+            _capabilities = response?.Capabilities ?? [];
+        }
+        catch (Exception ex) { _runtimeMessage = $"Could not load capability status: {ex.Message}"; }
+        finally { _capabilityLoading = false; }
+    }
+
+    private async Task LoadEngineStatusAsync()
+    {
+        try
+        {
+            var response = await Api.GetFromJsonAsync<EngineStatusResponse>("api/admin/engines");
+            _engineRuntimes = response?.Engines ?? [];
+        }
+        catch (Exception ex) { _runtimeMessage = $"Could not detect runtimes: {ex.Message}"; }
+    }
+
+    private static string CapabilityColor(string status) => status switch
+    {
+        "healthy" or "configured" or "configured-local" => "#4ade80",
+        "degraded" => "#fbbf24",
+        "disabled" => "#94a3b8",
+        _ => "#cbd5e1"
+    };
+
+    private async Task LoadManagedResourcesAsync()
+    {
+        _managedLoading = true;
+        _managedMessage = null;
+        try
+        {
+            var installed = await Api.GetFromJsonAsync<ExtensionListResponse>("api/admin/extensions/installed");
+            var catalog = await Api.GetFromJsonAsync<CatalogListResponse>("api/admin/extensions/catalog");
+            var packages = await Api.GetFromJsonAsync<PackageListResponse>("api/admin/packages");
+            _installedExtensions = installed?.Extensions ?? [];
+            _catalogExtensions = catalog?.Extensions ?? [];
+            _managedPackages = packages?.Packages ?? [];
+        }
+        catch (Exception ex) { _managedMessage = $"Managed resource load failed: {ex.Message}"; }
+        finally { _managedLoading = false; }
+    }
+
+    private async Task SetExtensionDesiredAsync(string id, bool enabled)
+    {
+        _managedBusy = true;
+        try
+        {
+            using var response = await Api.PostAsync($"api/admin/extensions/{Uri.EscapeDataString(id)}/{(enabled ? "enable" : "disable")}", null);
+            response.EnsureSuccessStatusCode();
+            _managedMessage = enabled ? $"{id} enabled; activation may require restart." : $"{id} disabled.";
+            await LoadManagedResourcesAsync();
+        }
+        catch (Exception ex) { _managedMessage = $"Extension change failed: {ex.Message}"; }
+        finally { _managedBusy = false; }
+    }
+
+    private async Task InstallManagedExtensionAsync(string sourcePath, string id)
+    {
+        _managedBusy = true;
+        try
+        {
+            using var response = await Api.PostAsJsonAsync($"api/admin/extensions/{Uri.EscapeDataString(id)}/install", new { source_path = sourcePath });
+            response.EnsureSuccessStatusCode();
+            _managedMessage = $"{id} installed and remains disabled until explicitly enabled.";
+            await LoadManagedResourcesAsync();
+        }
+        catch (Exception ex) { _managedMessage = $"Extension install failed: {ex.Message}"; }
+        finally { _managedBusy = false; }
+    }
+
+    private async Task UninstallManagedExtensionAsync(string id)
+    {
+        _managedBusy = true;
+        try
+        {
+            using var response = await Api.PostAsync($"api/admin/extensions/{Uri.EscapeDataString(id)}/uninstall", null);
+            response.EnsureSuccessStatusCode();
+            _managedMessage = $"{id} uninstalled; extension data is retained.";
+            await LoadManagedResourcesAsync();
+        }
+        catch (Exception ex) { _managedMessage = $"Extension uninstall failed: {ex.Message}"; }
+        finally { _managedBusy = false; }
+    }
+
+    private async Task PlanPackageAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_packageName) || string.IsNullOrWhiteSpace(_packageVersion))
+        {
+            _managedMessage = "Package name and exact version are required.";
+            return;
+        }
+
+        _managedBusy = true;
+        try
+        {
+            using var response = await Api.PostAsJsonAsync("api/admin/packages/plan", new
+            {
+                packages = new[] { new { manager = "python", name = _packageName.Trim(), version = _packageVersion.Trim(), owner = "admin-ui", source = "cache" } },
+                offline = true
+            });
+            response.EnsureSuccessStatusCode();
+            _packagePlan = await response.Content.ReadFromJsonAsync<PackagePlanVm>();
+            _managedMessage = _packagePlan?.CanApply == true ? "Package plan is ready to apply." : "Package is not available as an exact cached artifact.";
+        }
+        catch (Exception ex) { _managedMessage = $"Package planning failed: {ex.Message}"; }
+        finally { _managedBusy = false; }
+    }
+
+    private async Task ApplyPackageAsync()
+    {
+        if (_packagePlan?.CanApply != true) return;
+        _managedBusy = true;
+        try
+        {
+            using var response = await Api.PostAsJsonAsync("api/admin/packages/apply", new
+            {
+                packages = new[] { new { manager = "python", name = _packageName.Trim(), version = _packageVersion.Trim(), owner = "admin-ui", source = "cache" } },
+                offline = true,
+                requested_by = "admin-ui"
+            });
+            response.EnsureSuccessStatusCode();
+            _managedMessage = "Package transaction committed to the lockfile.";
+            await LoadManagedResourcesAsync();
+        }
+        catch (Exception ex) { _managedMessage = $"Package apply failed: {ex.Message}"; }
+        finally { _managedBusy = false; }
+    }
+
+    private sealed class ExtensionListResponse
+    {
+        public List<ManagedExtensionVm> Extensions { get; set; } = [];
+    }
+
+    private sealed class ManagedExtensionVm
+    {
+        public string Id { get; set; } = "";
+        public string Version { get; set; } = "";
+        public string InstalledState { get; set; } = "";
+        public bool DesiredEnabled { get; set; }
+        public string ActiveState { get; set; } = "";
+        public string Trust { get; set; } = "";
+        public string? Error { get; set; }
+    }
+
+    private sealed class CatalogListResponse
+    {
+        public List<CatalogExtensionVm> Extensions { get; set; } = [];
+    }
+
+    private sealed class CatalogExtensionVm
+    {
+        public CatalogManifestVm Manifest { get; set; } = new();
+        public string Source { get; set; } = "";
+        public string Trust { get; set; } = "";
+        public string? SourcePath { get; set; }
+    }
+
+    private sealed class CatalogManifestVm
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Version { get; set; } = "";
+        public List<CatalogComponentVm> Components { get; set; } = [];
+    }
+
+    private sealed class CatalogComponentVm
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+    }
+
+    private sealed class PackageListResponse
+    {
+        public List<ManagedPackageVm> Packages { get; set; } = [];
+    }
+
+    private sealed class ManagedPackageVm
+    {
+        public string Manager { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Version { get; set; } = "";
+        public string Status { get; set; } = "";
+    }
+
+    private sealed class PackagePlanVm
+    {
+        public bool CanApply { get; set; }
+        public List<PackageRequirementVm> Missing { get; set; } = [];
+        public List<string> Conflicts { get; set; } = [];
+    }
+
+    private sealed class PackageRequirementVm
+    {
+        public string Manager { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Version { get; set; } = "";
+    }
+
+    private sealed class CapabilityListResponse
+    {
+        public List<CapabilityVm> Capabilities { get; set; } = [];
+    }
+
+    private sealed class CapabilityVm
+    {
+        public string Id { get; set; } = "";
+        public string Kind { get; set; } = "";
+        public bool Enabled { get; set; }
+        public bool Available { get; set; }
+        public string Status { get; set; } = "";
+        public string NetworkPolicy { get; set; } = "";
+        public string Fallback { get; set; } = "";
+        public string Detail { get; set; } = "";
+    }
+
+    private sealed class EngineStatusResponse
+    {
+        public List<EngineRuntimeVm> Engines { get; set; } = [];
+    }
+
+    private sealed class EngineRuntimeVm
+    {
+        public string Id { get; set; } = "";
+        public bool RuntimeAvailable { get; set; }
+        public string RuntimeVersion { get; set; } = "";
+        public string RuntimeDetail { get; set; } = "";
+        public string Readiness { get; set; } = "";
+    }
+
+    private sealed class RuntimeModesResponse
+    {
+        public List<RuntimeModeVm> Modes { get; set; } = [];
+        public RuntimeStateVm Current { get; set; } = new();
+    }
+
+    private sealed class RuntimeModePlanResponse
+    {
+        public RuntimePlanVm Plan { get; set; } = new();
+        public RuntimePreflightVm Preflight { get; set; } = new();
+    }
+
+    private sealed class RuntimeModeVm
+    {
+        public string Id { get; set; } = "";
+        public string DisplayName { get; set; } = "";
+        public string Purpose { get; set; } = "";
+        public string NetworkPolicy { get; set; } = "";
+    }
+
+    private sealed class RuntimeStateVm
+    {
+        public string DesiredMode { get; set; } = "solo";
+    }
+
+    private sealed class RuntimePlanVm
+    {
+        public string CurrentMode { get; set; } = "";
+        public string DesiredMode { get; set; } = "";
+        public List<RuntimeEngineVm> Engines { get; set; } = [];
+        public string NetworkPolicy { get; set; } = "";
+        public Dictionary<string, object> Security { get; set; } = [];
+    }
+
+    private sealed class RuntimeEngineVm
+    {
+        public string Id { get; set; } = "";
+        public int Port { get; set; }
+        public string Executable { get; set; } = "";
+        public string HealthEndpoint { get; set; } = "";
+        public int StartupTimeout { get; set; }
+        public bool Required { get; set; }
+        public bool AutoStart { get; set; }
+        public string Source { get; set; } = "";
+    }
+
+    private sealed class RuntimePreflightVm
+    {
+        public bool CanActivate { get; set; }
+        public List<RuntimeIssueVm> Issues { get; set; } = [];
+    }
+
+    private sealed class RuntimeIssueVm
+    {
+        public string Severity { get; set; } = "";
+        public string Message { get; set; } = "";
+        public string Repair { get; set; } = "";
+    }
+
+    private sealed class RuntimeApplyResultVm
+    {
+        public bool Activated { get; set; }
+        public bool RolledBack { get; set; }
+    }
+}

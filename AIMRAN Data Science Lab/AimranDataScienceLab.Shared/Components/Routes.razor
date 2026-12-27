@@ -1,0 +1,12 @@
+﻿@using System.Reflection
+
+<Router AppAssembly="Assembly" NotFoundPage="typeof(Pages.NotFound)">
+    <Found Context="routeData">
+        <AIMRAN_Data_Science_Lab.Components.AccessRoute Data="routeData" />
+    </Found>
+</Router>
+
+@code {
+    [Parameter]
+    public Assembly Assembly { get; set; } = typeof(Routes).Assembly;
+}

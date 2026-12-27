@@ -1,0 +1,108 @@
+{
+  "pathBase": "repository root",
+  "versions": [
+    {
+      "version": "0.2.0",
+      "scope": "Historical reports",
+      "source": "docs/versions/0.2.0/IMPLEMENTATION_COMPLETE.md",
+      "related": [
+        "OPTIMIZATION_REPORT.md",
+        "SYSTEM_SUMMARY.txt"
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "scope": "Python package",
+      "source": "pyproject.toml",
+      "related": [
+        "CHANGELOG.md",
+        "src/data",
+        "src/features",
+        "src/models",
+        "src/automl",
+        "src/experiments",
+        "tests/test_models.py"
+      ]
+    },
+    {
+      "version": "1.0.0",
+      "scope": "CLI and FastAPI",
+      "source": "cli.py",
+      "related": [
+        "src/api/main.py",
+        "src/api/v2.py",
+        "ui/management_panel.html",
+        "worker.py",
+        "tests/test_api.py"
+      ]
+    },
+    {
+      "version": "1.0.0-Release",
+      "scope": "Blazor web",
+      "source": "AIMRAN Data Science Lab/AimranDataScienceLab.Web/AimranDataScienceLab.Web.csproj",
+      "related": [
+        "AIMRAN Data Science Lab/AimranDataScienceLab.Web/Program.cs"
+      ]
+    },
+    {
+      "version": "2.0",
+      "scope": "MAUI desktop display version",
+      "source": "AIMRAN Data Science Lab/AIMRAN Data Science Lab.csproj",
+      "related": [
+        "AIMRAN Data Science Lab/MauiProgram.cs"
+      ]
+    },
+    {
+      "version": "3.1.0",
+      "scope": "Platform design and implementation plan",
+      "source": "docs/system_architecture_v3.md",
+      "related": [
+        "docs/implementation_plan_v3.1.md",
+        "PLAN.md",
+        "aimran.toml",
+        "docs/versions/3.1.0/system_architecture_v3.md"
+      ]
+    }
+  ],
+  "routes": {
+    "Mode selection": [
+      "src/modes/resolver.py",
+      "src/modes/preflight.py",
+      "tests/test_v31_control_plane.py"
+    ],
+    "Extensions and packages": [
+      "src/extensions/manifest.py",
+      "src/extensions/registry.py",
+      "src/packages/manager.py",
+      "tests/test_extensions_v31.py",
+      "tests/test_packages_v31.py"
+    ],
+    "Activation and rollback": [
+      "src/runtime/plan.py",
+      "src/runtime/transactions.py",
+      "tests/test_runtime_v31.py"
+    ],
+    "Offline operation": [
+      "src/capabilities.py",
+      "src/sync/connectivity.py",
+      "src/sync/engine.py",
+      "tests/test_offline_capability.py"
+    ],
+    "Admin API": [
+      "src/api/main.py",
+      "src/api/v2.py",
+      "tests/test_admin_api_v31.py"
+    ],
+    "Shared .NET projects": [
+      "AIMRAN Data Science Lab/AimranDataScienceLab.Shared",
+      "AIMRAN Data Science Lab/AimranDataScienceLab.Core",
+      "AIMRAN Data Science Lab/AimranDataScienceLab.Gateway",
+      "AIMRAN Data Science Lab/AimranDataScienceLab.Engine",
+      "AIMRAN Data Science Lab/AimranDataScienceLab.Engine.Tests"
+    ],
+    "Research": [
+      "docs/research/Aimran_Lab_Enterprise_Research_Report.docx",
+      "docs/research/aimran_market_research_report.html"
+    ]
+  }
+}

@@ -1,0 +1,126 @@
+@page "/login"
+@page "/signup"
+@page "/profile"
+@page "/administrator"
+@implements IDisposable
+@using AIMRAN_Data_Science_Lab.Services.Local
+@inject IAuthService Identity
+@inject IAccountManagement Accounts
+@inject NavigationManager Navigation
+
+<PageTitle>Account | AIMRAN</PageTitle>
+<div class="lab-account">
+    <div class="account-intro">
+        <div class="account-tag">AIMRAN &nbsp; / &nbsp; LOCAL IDENTITY</div>
+        <h1>@(Me?.Username ?? (Admin ? "Administrator access" : Create ? "Create an account" : "Sign in"))</h1>
+        @if(Me is not null)
+        {
+            <p class="account-role">@Me.Role</p>
+            <p>Member since @Me.CreatedAt.ToLocalTime().ToString("D")</p>
+            <a href="ai-engine">View runtime health →</a>
+            @if(Me.Role==AimranRoles.Admin)
+            {
+                <a href="admin/users">Manage accounts →</a>
+                <a href="admin">Administration →</a>
+            }
+            <button class="acct-action" @onclick="Logout">Sign out</button>
+        }
+        else
+        {
+            <p>Sign-in is scoped to this window. A full reload ends the session. Drafts are recovered separately for each account.</p>
+            <div class="account-links">
+                <a href="login" aria-current="@(!Create && !Admin ? "page" : null)">Sign in</a>
+                <a href="signup" aria-current="@(Create && !Admin ? "page" : null)">Create account</a>
+                <a href="administrator" aria-current="@(Admin ? "page" : null)">Administrator</a>
+            </div>
+        }
+    </div>
+    <form @key="(Create,Admin,Me?.UserId)" class="account-form" @onsubmit="Submit" @onsubmit:preventDefault>
+        <h2>@(Me!=null?"Edit profile":Setup?"First administrator":Create?"New user":"Account credentials")</h2>
+        @if(Me==null)
+        {
+            <label>Username<input @bind="Name" required autocomplete="username" maxlength="40" /></label>
+        }
+        @if(Create||Me!=null)
+        {
+            <label>Email (optional)<input @bind="Email" autocomplete="email" type="email" maxlength="254" /></label>
+        }
+        @if(Setup)
+        {
+            <p>Only the local operator can complete setup. Open <code>aimran-lab.db.setup</code> beside the AIMRAN database on the host. The code is single-use.</p>
+            <label>Setup code<input type="password" autocomplete="off" required @bind="Code" maxlength="48" /></label>
+        }
+        @if(Create&&!Admin){<p>New accounts start as Viewer. An administrator can grant additional access.</p>}
+        <label>@(Me!=null?"Current password":"Password")<input type="password" @bind="Password" required autocomplete="@(Create?"new-password":"current-password")" maxlength="256" /></label>
+        @if(Me!=null)
+        {
+            <label>New password (optional)<input type="password" @bind="Replacement" autocomplete="new-password" maxlength="72" /></label>
+        }
+        @if(Create||Me!=null)
+        {
+            <p>New passwords need at least 15 characters and no more than 72 UTF-8 bytes.</p>
+            <label>Confirm new password<input type="password" @bind="Repeat" autocomplete="new-password" maxlength="72" /></label>
+        }
+        @if(Message!=""){<p class="account-message" role="status">@Message</p>}
+        <button class="acct-action primary" type="submit" disabled="@Busy">@(Busy?"Checking…":Me!=null?"Save profile":Setup?"Create administrator":Create?"Create account":"Sign in")</button>
+        <a href="./">Back to workspace</a>
+    </form>
+</div>
+@code{
+    private string Name="", Password="", Repeat="", Replacement="", Email="", Code="", Message="";
+    private bool Create, Admin, Setup, Busy;
+    private AimranUser? Me;
+
+    protected override Task OnInitializedAsync()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        return LoadAsync(Navigation.Uri);
+    }
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        _ = InvokeAsync(async () => { await LoadAsync(args.Location); StateHasChanged(); });
+    }
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    private async Task LoadAsync(string location)
+    {
+        var path=Navigation.ToBaseRelativePath(location).Split('?','#')[0].Trim('/').ToLowerInvariant();
+        if (path is not ("login" or "profile" or "administrator" or "signup")) return;
+        Me=await Identity.GetCurrentUserAsync();
+        Admin=path=="administrator";
+        Setup=Me==null && Admin && Accounts.NeedsSetup();
+        if(Setup) Accounts.PrepareSetup();
+        Create=Me==null && (path=="signup"||Setup);
+        Name=Password=Repeat=Replacement=Code=Message="";
+        Email=Me?.Email??"";
+    }
+
+    private async Task Submit()
+    {
+        if(Busy)return;
+        Busy=true;
+        try
+        {
+            if((Create||Me!=null)&&Repeat!=(Me!=null?Replacement:Password)){ Message="Passwords do not match.";return; }
+            if(Me!=null)
+            {
+                Message=await Accounts.UpdateAsync(Email.Trim(),Password,Replacement)??"Profile saved.";
+                return;
+            }
+            var result=Create?await Identity.RegisterAsync(new RegisterRequest{
+                Username=Name.Trim(),Email=Email.Trim(),Password=Password,Role=Setup?AimranRoles.Admin:AimranRoles.Viewer,SetupCode=Code.Trim()
+            }):await Identity.LoginAsync(new LoginRequest{Username=Name.Trim(),Password=Password});
+            if(!result.Succeeded){Message=result.ErrorMessage??"Access denied.";return;}
+            if(Admin&&result.User?.Role!=AimranRoles.Admin)
+            {
+                await Identity.LogoutAsync();
+                Message="Use the standard sign-in for this account.";
+                return;
+            }
+            Navigation.NavigateTo(Admin?"admin/users":"profile");
+        }
+        catch(Exception){ Message="Could not complete this request. Try again shortly."; }
+        finally{Password=Code=Replacement=Repeat="";Busy=false;}
+    }
+    private async Task Logout(){await Identity.LogoutAsync();Navigation.NavigateTo("login");}
+}

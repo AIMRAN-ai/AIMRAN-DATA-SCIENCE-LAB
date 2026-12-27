@@ -1,0 +1,167 @@
+@page "/"
+@implements IDisposable
+@inject AimranDataScienceLab.Engine.IAimranEngine Engine
+@inject IResourceMonitorService ResourceMonitor
+@inject IGatewayManager Gateway
+
+@inject IExtensionManagerService ExtensionManager
+
+<PageTitle>Dashboard - AIMRAN Data Science Lab</PageTitle>
+
+<div class="overview">
+    <section class="hero">
+        <svg class="field" viewBox="0 0 600 200" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+                <linearGradient id="ridge">
+                    <stop stop-color="#ff8458" stop-opacity="0"/>
+                    <stop offset=".35" stop-color="#ff785f"/>
+                    <stop offset=".73" stop-color="#ffce91"/>
+                    <stop offset="1" stop-color="#ff7051"/>
+                </linearGradient>
+            </defs>
+            <g fill="none" stroke="url(#ridge)" stroke-width="1">
+                @for (var i = 0; i < 43; i++)
+                {
+                    <path d="@($"M0 {110+i*3} C140 {208-i*3} 202 {10+i*4} 298 {112+i*2} S440 {-136+i*7} 630 {90+i*3}")" />
+                }
+            </g>
+        </svg>
+        <h1>Workspace</h1>
+        <p>@DateTime.Now.ToString("dddd, MMMM d")</p>
+        <div class="launch">
+            <a href="code-editor"><LabIcon Path="@Icon("code-editor")" />Code editor</a>
+            <a href="notebook"><LabIcon Path="@Icon("notebook")" />Open notebook</a>
+        </div>
+    </section>
+
+    <section class="totals" aria-label="Workspace totals">
+        @foreach (var (url, name, count) in new[] { ("projects","Projects",_snapshot.ProjectCount), ("datasets","Datasets",_snapshot.DatasetCount), ("experiments","Experiments",_snapshot.ExperimentCount), ("models","Models",_snapshot.ModelCount) })
+        {
+            <a href="@url"><span><LabIcon Path="@Icon(url)" />@name</span><b>@(_isLoading ? "—" : count.ToString("N0"))</b></a>
+        }
+    </section>
+
+    <div class="columns">
+        <section class="panel">
+            <h2>Tools</h2>
+            <div class="tools">
+                @foreach (var (url, name, detail) in new[] {
+                    ("code-editor","Code editor","Python, R and SQL"), ("notebook","Notebook","Code and Markdown"),
+                    ("data-viewer","Data viewer","Explore and profile"), ("visualization","Chart builder","Plot your data"),
+                    ("packages","Packages","pip and CRAN"), ("extensions","Extensions",_isLoading ? "Browse extensions" : $"{_extensionCount} installed") })
+                {
+                    <a href="@url">
+                        <LabIcon Path="@Icon(url)" />
+                        <span>@name<small>@detail</small></span>
+                    </a>
+                }
+            </div>
+        </section>
+        <section class="panel">
+            <h2>Engines <a href="ai-engine">Manage ↗</a></h2>
+            @foreach (var (name, engine) in new[] { ("Python AI", _pythonHealth), ("R Statistics", _rHealth), ("Rust Resources", _rustHealth) })
+            {
+                <div class="runtime">
+                    <i class="@(engine?.IsHealthy == true ? "on" : "")"></i>@name
+                    <small>@(engine?.ResponseTime is { } time ? $"{time.TotalMilliseconds:F0} ms" : "")</small>
+                    <span>@(_isLoading ? "Checking" : engine?.IsHealthy == true ? "Online" : "Offline")</span>
+                </div>
+            }
+            <a class="runtime" href="azure">
+                <i class="@(_snapshot.AzureConfigured ? "on" : "")"></i>Azure ML
+                <span>@(_isLoading ? "Checking" : _snapshot.AzureConfigured ? "Configured" : "Not configured")</span>
+            </a>
+        </section>
+    </div>
+    <section class="panel">
+        <h2>System resources <a href="resources">Details ↗</a></h2>
+        @if (_metrics is { } metrics)
+        {
+            <div class="meters">
+                @Meter("CPU", metrics.Cpu.UsagePercent, $"{metrics.Cpu.CoreCount} cores")
+                @Meter("Memory", metrics.Memory.UsagePercent)
+                @Meter("Disk", metrics.Disk.UsagePercent)
+                @if (metrics.Gpu is { } gpu)
+                {
+                    @Meter("GPU", gpu.UsagePercent, $"{gpu.TemperatureCelsius:F0} °C")
+                }
+            </div>
+        }
+        else { <small role="status">Waiting for resource data…</small> }
+    </section>
+</div>
+
+@code {
+    private static string Icon(string url) => AIMRAN_Data_Science_Lab.Components.Layout.NavMenu.Tools.First(t => t.Url == url).Icon;
+
+    private RenderFragment Meter(string name, double value, string detail = "") => @<div>
+        <label>@name <small>@detail</small><b>@value.ToString("F1")%</b></label>
+        <progress aria-label="@name" max="100" value="@value.ToString(System.Globalization.CultureInfo.InvariantCulture)"></progress>
+    </div>;
+
+    [CascadingParameter(Name = "ShowEngineStatus")]
+    private Func<bool, bool, bool, Task>? ShowEngineStatus { get; set; }
+
+    private bool _isLoading = true;
+    private AimranDataScienceLab.Engine.EngineSnapshot _snapshot = new();
+    private ResourceMetrics? _metrics;
+    private EngineHealthStatus? _pythonHealth;
+    private EngineHealthStatus? _rustHealth;
+    private EngineHealthStatus? _rHealth;
+
+    private int _extensionCount;
+
+    private CancellationTokenSource? _cts;
+
+    protected override async Task OnInitializedAsync()
+    {
+
+        await LoadDataAsync();
+        StartRefreshLoop();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        var snapshotTask = Engine.GetSnapshotAsync();
+        var metricsTask = ResourceMonitor.GetCurrentMetricsAsync();
+        var healthTask = Gateway.CheckHealthAsync();
+
+        await Task.WhenAll(snapshotTask, metricsTask, healthTask);
+
+        var snapshotResult = await snapshotTask;
+        if (snapshotResult.Succeeded)
+            _snapshot = snapshotResult.Value!;
+
+        _metrics = await metricsTask;
+
+        var healthReport = await healthTask;
+        _pythonHealth = healthReport.PythonEngine;
+        _rustHealth = healthReport.RustEngine;
+        _rHealth = healthReport.REngine;
+
+        _extensionCount = ExtensionManager.GetAllExtensions().Count;
+        _isLoading = false;
+        if (ShowEngineStatus is not null && _cts?.IsCancellationRequested != true)
+            await ShowEngineStatus(_pythonHealth.IsHealthy, _rHealth.IsHealthy, _rustHealth.IsHealthy);
+    }
+
+    private void StartRefreshLoop()
+    {
+        _cts = new CancellationTokenSource();
+        _ = Task.Run(async () =>
+        {
+            var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
+            while (await timer.WaitForNextTickAsync(_cts.Token))
+            {
+                await LoadDataAsync();
+                await InvokeAsync(StateHasChanged);
+            }
+        }, _cts.Token);
+    }
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+    }
+}

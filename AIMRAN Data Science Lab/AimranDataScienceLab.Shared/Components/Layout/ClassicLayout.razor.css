@@ -1,0 +1,92 @@
+/* Original layout for compatibility. */
+.lab {
+    --ui:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+    --muted:#9caebe; --text-muted:var(--muted); --text-secondary:#b4c0d1;
+    --text-primary:#eff4fa; --text-color:var(--text-primary);
+    --bg-shell:#0c1119; --bg-surface:#121a25; --bg-card:#17212e;
+    --bg-elevated:#202c3b; --border:#293442; --border-color:var(--border);
+    --surface-color:var(--bg-surface); --card-bg:var(--bg-card);
+    --accent:#ff946c; --accent-blue:#82bafb; --primary-color:#82bafb;
+    --gap:14px; --row:35px; --pad:24px;
+    position:fixed; inset:0; display:flex; background:var(--bg-shell);
+    color:var(--text-primary); font:14px/1.5 var(--ui);
+    font-variant-numeric:tabular-nums; scrollbar-color:#435265 transparent;
+}
+.lab.dense {--gap:8px; --row:29px; --pad:16px}
+.lab ::deep :focus-visible:not(h1) {outline:2px solid var(--accent); outline-offset:-2px}
+aside {
+    container:sidebar / inline-size; width:clamp(224px,16vw,260px);
+    min-width:200px; max-width:min(420px,36vw); flex:none; overflow:hidden;
+    resize:horizontal; display:flex; flex-direction:column;
+    background:#101721; border-right:1px solid var(--border);
+}
+.rail aside {width:62px!important; min-width:62px; resize:none}
+.desk {flex:1; min-width:0; display:grid; grid-template-rows:auto minmax(0,1fr) auto}
+header, footer, header button, header a, footer a, .finder {
+    display:flex; align-items:center; gap:9px;
+}
+header, footer {background:var(--bg-surface); padding:0 16px; color:#bdc9d7}
+header {height:calc(var(--row) + 21px); border-bottom:1px solid var(--border); font-size:13px}
+header strong {color:#e8edf5; font-weight:600}
+header button, header a, footer a {
+    color:inherit; background:none; border:0; text-decoration:none; font:inherit;
+    padding:7px; border-radius:5px;
+}
+header button:hover, header a:hover, .results a:hover, .results a:focus {color:white; background:var(--bg-elevated)}
+.finder {margin:auto; width:min(42%,580px); position:relative; color:var(--muted); padding:0 10px; border:1px solid #344253; border-radius:7px; background:var(--bg-shell)}
+.finder input {min-width:0; width:100%; height:32px; font:inherit; border:0; background:transparent; color:white; outline:none}
+.finder input::placeholder {color:var(--muted)}
+.finder:focus-within {border-color:var(--accent)}
+.results {display:none; position:absolute; inset:calc(100% + 6px) 0 auto; padding:6px; background:#18222f; border:1px solid #414c5b; border-radius:8px; max-height:50vh; overflow:auto; box-shadow:0 14px 38px #0007; z-index:100}
+.finder:focus-within .results {display:block}
+article {min-width:0; padding:0; overflow:auto; container:content / inline-size}
+footer {border-top:1px solid var(--border); font-size:12px; height:30px; gap:16px}
+footer a {padding:0; gap:6px}
+footer a:hover {color:var(--accent)}
+footer a:last-child {margin-left:auto}
+footer i {width:6px; height:6px; background:#8692a3; border-radius:50%}
+footer .ready {background:#60dbba}
+
+article ::deep :is(.editor-page,.notebook-page) {height:100%; background:var(--bg-shell)}
+article ::deep :is(.editor-toolbar,.notebook-toolbar,.toolbar-left,.toolbar-right,.header-actions,.page-header) {flex-wrap:wrap; gap:8px}
+article ::deep :is(.editor-toolbar,.notebook-toolbar,.panel-label) {
+    background:var(--bg-surface); border-color:var(--border); color:var(--text-primary); padding:var(--gap) 18px;
+}
+article ::deep :is(.editor-toolbar,.notebook-toolbar) {flex-shrink:0}
+article ::deep :is(.editor-page,.notebook-page) :is(select,.btn) {
+    background:var(--bg-elevated); border:1px solid #36465a; border-radius:5px;
+    font:500 13px var(--ui); padding:6px 11px; color:#e5edf6;
+}
+article ::deep :is(.editor-toolbar,.notebook-toolbar) .btn-run,
+article ::deep .page-header .btn-primary {background:var(--accent); color:#21140f; border-color:transparent; font-weight:650; box-shadow:none}
+article ::deep :is(.editor-page,.notebook-page) .btn:hover {border-color:var(--accent); filter:brightness(1.1)}
+article ::deep :is(.code-textarea,.cell textarea,.output-content) {
+    background:#0e151f; color:#dce7f5; font:14px/1.7 "Cascadia Code",Consolas,monospace; caret-color:var(--accent);
+}
+article ::deep .notebook-body {padding:var(--pad) max(var(--pad), (100% - 1360px)/2)}
+article ::deep .cell {border:1px solid var(--border); margin-bottom:var(--gap); background:var(--bg-surface)}
+article ::deep .cell:is(.selected,:focus-within) {border-color:var(--accent)}
+article ::deep .cell:focus-within .cell-actions {opacity:1}
+article ::deep :is(.cell-gutter,.notebook-name,.line-count) {color:var(--muted)}
+article ::deep .page-container {padding:var(--pad)}
+article ::deep .page-header h1 {font:600 26px/1.25 var(--ui); letter-spacing:-.025em}
+@media(max-width:900px) {
+    .lab:not(.rail) aside {width:60px!important; min-width:60px; resize:none}
+    .rail aside {display:none}
+    header strong, header button span {display:none}
+    header {padding:0 6px; gap:3px}
+    .finder {flex:1; width:auto; min-width:0}
+    footer {gap:9px; padding:0 8px}
+}
+@media(min-width:2400px) and (min-height:1300px) { .lab {zoom:1.35} }
+@media(min-width:3500px) and (min-height:1900px) { .lab {zoom:2} }
+@media(min-width:5000px) and (min-height:2700px) { .lab {zoom:2.6} }
+@media(min-width:7000px) and (min-height:3800px) { .lab {zoom:4} }
+@container content (min-width:801px) {
+    article ::deep .editor-layout {flex-direction:row}
+    article ::deep .editor-panel {flex:none; width:55%; min-width:25%; max-width:78%; resize:horizontal}
+}
+@container content (max-width:800px) {
+    article ::deep .editor-layout {flex-direction:column}
+    article ::deep .editor-panel {flex:none; height:52%; min-height:20%; max-height:80%; resize:vertical}
+}
