@@ -1,5 +1,7 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using AimranDataScienceLab.Engine.Data;
+using AimranDataScienceLab.Gateway;
 using AIMRAN_Data_Science_Lab.Models;
 
 namespace AIMRAN_Data_Science_Lab.Services.Sqlite;
@@ -12,9 +14,17 @@ public sealed class SqliteModelService : IModelService
     private readonly SqliteConnectionFactory _db;
     private readonly JsonSerializerOptions _jsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
-    public SqliteModelService(SqliteConnectionFactory db)
+    private readonly IDatasetService _datasets;
+    private readonly IPythonEngineClient _engine;
+    private readonly LabWorkspace _workspace;
+    private readonly object _numbering = new();
+
+    public SqliteModelService(SqliteConnectionFactory db, IDatasetService datasets, IPythonEngineClient engine, LabWorkspace workspace)
     {
         _db = db;
+        _datasets = datasets;
+        _engine = engine;
+        _workspace = workspace;
     }
 
     public Task<IReadOnlyList<MlModel>> GetAllAsync(CancellationToken cancellationToken = default)
@@ -81,7 +91,23 @@ public sealed class SqliteModelService : IModelService
             CreatedAt = DateTime.UtcNow
         };
 
-        InsertModel(model);
+        return RegisterAsync(model, cancellationToken);
+    }
+
+    public Task<MlModel> RegisterAsync(MlModel model, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_numbering)
+        {
+            using (var conn = _db.CreateConnection())
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "SELECT COALESCE(MAX(version), 0) + 1 FROM models WHERE name = $name;";
+                cmd.Parameters.AddWithValue("$name", model.Name);
+                model = model with { Version = Convert.ToInt32(cmd.ExecuteScalar()) };
+            }
+            InsertModel(model);
+        }
         return Task.FromResult(model);
     }
 
@@ -96,13 +122,16 @@ public sealed class SqliteModelService : IModelService
             Id = Guid.NewGuid(),
             FilePath = newFilePath,
             SizeBytes = fileInfo.Exists ? fileInfo.Length : 0,
-            Version = existing.Version + 1,
             Status = ModelStatus.Registered,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow,
+            // These describe the old file.
+            PerformanceMetrics = new Dictionary<string, double>(),
+            Hyperparameters = new Dictionary<string, object>(),
+            IsDeployed = false,
+            DeploymentEndpoint = null
         };
 
-        InsertModel(newModel);
-        return newModel;
+        return await RegisterAsync(newModel, cancellationToken);
     }
 
     public Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
@@ -118,18 +147,29 @@ public sealed class SqliteModelService : IModelService
         return Task.CompletedTask;
     }
 
-    public Task<ModelTestResult> TestAsync(Guid modelId, Guid testDatasetId, CancellationToken cancellationToken = default)
+    public async Task<ModelTestResult> TestAsync(Guid modelId, Guid testDatasetId, CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        var model = await GetByIdAsync(modelId, cancellationToken)
+            ?? throw new InvalidOperationException("That model is no longer in the lab.");
+        if (!Regex.IsMatch(model.FilePath, @"\A[a-f0-9]{32}\.skops\z"))
+            throw new InvalidOperationException($"{model.Name} was registered from a file. Only models trained in the lab can be tested here.");
+        var dataset = await _datasets.GetByIdAsync(testDatasetId, cancellationToken)
+            ?? throw new InvalidOperationException("That dataset is no longer in the lab.");
+        var result = await _engine.EvaluateModelAsync(model.FilePath, _workspace.FileOf(dataset), cancellationToken);
+        return new ModelTestResult { ModelId = modelId, DatasetId = testDatasetId, Metrics = result.Metrics, Rows = result.TestSampleCount };
+    }
 
-        // Delegated to Python engine in hybrid mode
-        return Task.FromResult(new ModelTestResult
-        {
-            ModelId = modelId,
-            DatasetId = testDatasetId,
-            Metrics = new Dictionary<string, double> { ["accuracy"] = 0.0 }.AsReadOnly(),
-            TestedAt = DateTime.UtcNow
-        });
+    public async Task<MlModel> SetStatusAsync(Guid id, ModelStatus status, CancellationToken cancellationToken = default)
+    {
+        var model = await GetByIdAsync(id, cancellationToken)
+            ?? throw new InvalidOperationException("That model is no longer in the lab.");
+        using var conn = _db.CreateConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE models SET status = $status WHERE id = $id;";
+        cmd.Parameters.AddWithValue("$id", id.ToString());
+        cmd.Parameters.AddWithValue("$status", status.ToString());
+        cmd.ExecuteNonQuery();
+        return model with { Status = status };
     }
 
     public async Task<MlModel> DeployAsync(Guid modelId, string endpoint, CancellationToken cancellationToken = default)

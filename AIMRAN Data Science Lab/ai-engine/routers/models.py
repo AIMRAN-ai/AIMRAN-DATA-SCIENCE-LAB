@@ -38,8 +38,10 @@ def train_model(request: TrainRequest):
     start = time.monotonic()
     with validation():
         bundle, metrics, train_count, test_count = fit(request)
+    handle = model_store.save(bundle)
     return TrainResult(
-        model_path=model_store.save(bundle),
+        model_path=handle,
+        size_bytes=(model_store.directory() / handle).stat().st_size,
         metrics=metrics,
         training_duration_seconds=time.monotonic() - start,
         task=bundle["task"],

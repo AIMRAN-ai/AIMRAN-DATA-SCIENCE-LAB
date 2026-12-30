@@ -82,9 +82,11 @@ public sealed partial class LabWorkspace
         }
     }
 
-    /// <summary>The dataset's file, or an error that says how to get it back.</summary>
+    /// <summary>The dataset's file for the Python engine to open, or an error that says why it can't.</summary>
     public string FileOf(Dataset dataset)
     {
+        if (RuntimeMonitor.Isolated)
+            throw new WorkspaceException("The engines run isolated on this computer, so they can't open or save files in the lab's folder.");
         if (!Contains(dataset.FilePath))
             throw new WorkspaceException($"{dataset.Name} is stored outside the lab's folder ({dataset.FilePath}). Import it again to use it.");
         if (!File.Exists(dataset.FilePath))

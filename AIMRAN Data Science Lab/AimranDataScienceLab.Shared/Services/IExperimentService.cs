@@ -15,5 +15,8 @@ public interface IExperimentService
     Task<Experiment> StopAsync(Guid experimentId, CancellationToken cancellationToken = default);
     Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
     Task<Experiment> LogMetricsAsync(Guid experimentId, IDictionary<string, double> metrics, CancellationToken cancellationToken = default);
+
+    /// <summary>Adds a finished run with the next number and gives the experiment its status and, if it completed, its scores.</summary>
+    Task<ExperimentRun> RecordRunAsync(Guid experimentId, ExperimentRun run, CancellationToken cancellationToken = default);
     IAsyncEnumerable<ExperimentRun> StreamRunsAsync(Guid experimentId, CancellationToken cancellationToken = default);
 }

@@ -58,6 +58,7 @@ class TrainResult(BaseModel):
     feature_columns: list[str]
     train_sample_count: int
     test_sample_count: int
+    size_bytes: int
 
 
 class EvalRequest(ModelRequest):

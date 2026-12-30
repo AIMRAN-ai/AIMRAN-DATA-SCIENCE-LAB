@@ -235,6 +235,7 @@ public sealed record PythonTrainResult
     public string? Task { get; init; }
     public string? TargetColumn { get; init; }
     public IReadOnlyList<string>? FeatureColumns { get; init; }
+    public long SizeBytes { get; init; }
     public int TrainSampleCount { get; init; }
     public int TestSampleCount { get; init; }
 }

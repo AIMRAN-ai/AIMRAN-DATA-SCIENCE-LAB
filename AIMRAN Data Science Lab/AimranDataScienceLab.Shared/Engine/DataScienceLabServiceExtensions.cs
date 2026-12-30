@@ -66,6 +66,7 @@ public static class DataScienceLabServiceExtensions
         // ── Data Cleaning Services ───────────────────────────────────────
         services.AddSingleton<IDataProfilingService, LocalDataProfilingService>();
         services.AddSingleton<IOutlierDetectionService, LocalOutlierDetectionService>();
+        services.AddSingleton<AIMRAN_Data_Science_Lab.Services.MachineLearning.IModelTraining, AIMRAN_Data_Science_Lab.Services.MachineLearning.ModelTraining>();
         services.AddSingleton<IDataCleaningService, LocalDataCleaningService>();
         services.AddSingleton<ICleaningRuleService, LocalCleaningRuleService>();
 

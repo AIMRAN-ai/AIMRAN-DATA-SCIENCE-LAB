@@ -124,6 +124,7 @@ public sealed class SqliteExperimentService : IExperimentService
         {
             Status = ExperimentStatus.Running,
             StartedAt = DateTime.UtcNow,
+            CompletedAt = null,
             ComputeTarget = target,
             Hyperparameters = hyperparamsDict
         };
@@ -131,7 +132,7 @@ public sealed class SqliteExperimentService : IExperimentService
         using var conn = _db.CreateConnection();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            UPDATE experiments SET status = $status, started_at = $started, compute_target = $target, hyperparameters = $params
+            UPDATE experiments SET status = $status, started_at = $started, completed_at = NULL, compute_target = $target, hyperparameters = $params
             WHERE id = $id;
             """;
         cmd.Parameters.AddWithValue("$id", experimentId.ToString());
@@ -205,6 +206,40 @@ public sealed class SqliteExperimentService : IExperimentService
         cmd.ExecuteNonQuery();
 
         return updated;
+    }
+
+    public Task<ExperimentRun> RecordRunAsync(Guid experimentId, ExperimentRun run, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        using var conn = _db.CreateConnection();
+        using var transaction = conn.BeginTransaction();
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText = """
+            INSERT INTO experiment_runs (id, experiment_id, run_number, started_at, completed_at, status, metrics, log_output, error_message)
+            VALUES ($id, $eid, (SELECT COALESCE(MAX(run_number), 0) + 1 FROM experiment_runs WHERE experiment_id = $eid),
+                    $started, $completed, $status, $metrics, $log, $error)
+            RETURNING run_number;
+            """;
+        cmd.Parameters.AddWithValue("$id", run.Id.ToString());
+        cmd.Parameters.AddWithValue("$eid", experimentId.ToString());
+        cmd.Parameters.AddWithValue("$started", run.StartedAt.ToString("O"));
+        cmd.Parameters.AddWithValue("$completed", run.CompletedAt?.ToString("O") ?? (object)DBNull.Value);
+        cmd.Parameters.AddWithValue("$status", run.Status.ToString());
+        cmd.Parameters.AddWithValue("$metrics", JsonSerializer.Serialize(run.Metrics, _jsonOptions));
+        cmd.Parameters.AddWithValue("$log", (object?)run.LogOutput ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$error", (object?)run.ErrorMessage ?? DBNull.Value);
+        var number = Convert.ToInt32(cmd.ExecuteScalar());
+
+        cmd.CommandText = """
+            UPDATE experiments SET status = $status, completed_at = $completed,
+                metrics = CASE WHEN $status = 'Completed' THEN $metrics ELSE metrics END
+            WHERE id = $eid;
+            """;
+        cmd.ExecuteNonQuery();
+        transaction.Commit();
+        return Task.FromResult(run with { RunNumber = number });
     }
 
     public async IAsyncEnumerable<ExperimentRun> StreamRunsAsync(
