@@ -1,6 +1,7 @@
 @page "/datasets"
 @inject IDatasetService DatasetService
 @inject IAzureStorageService AzureStorage
+@inject LabWorkspace Lab
 
 <PageTitle>Datasets - DS-Workbench</PageTitle>
 
@@ -72,7 +73,7 @@
                         <span class="dataset-icon">@GetFormatIcon(dataset.Format)</span>
                         <div class="dataset-info">
                             <h3>@dataset.Name</h3>
-                            <span class="dataset-meta">v@dataset.Version • @FormatSize(dataset.SizeBytes)</span>
+                            <span class="dataset-meta">v@(dataset.Version) • @FormatSize(dataset.SizeBytes)</span>
                         </div>
                         <span class="location-badge @dataset.StorageLocation.ToString().ToLower()">
                             @(dataset.StorageLocation == DatasetStorageLocation.Local ? "💾" : "☁️")
@@ -88,8 +89,8 @@
                     <div class="dataset-footer">
                         <span class="created-date">Created @dataset.CreatedAt.ToString("MMM dd, yyyy")</span>
                         <div class="dataset-actions">
-                            <button class="btn-icon" title="Preview" @onclick="() => PreviewDataset(dataset.Id)">👁️</button>
-                            <button class="btn-icon" title="New Version" @onclick="() => CreateVersion(dataset.Id)">📝</button>
+                            <button class="btn-icon" title="Preview" @onclick="() => PreviewDataset(dataset)">👁️</button>
+                            <button class="btn-icon" title="New Version" @onclick="() => ShowVersionDialog(dataset)">📝</button>
                             <button class="btn-icon" title="Delete" @onclick="() => DeleteDataset(dataset.Id)">🗑️</button>
                         </div>
                     </div>
@@ -98,27 +99,87 @@
         </div>
     }
 
-    <!-- Import Dialog -->
+    <!-- Import Dialog, also used to add a new version -->
     @if (_showImportDialog)
     {
+        var title = _versionOf is null ? "Import Dataset" : $"New version of {_versionOf.Name}";
         <div class="modal-overlay" @onclick="HideImportDialog">
-            <div class="modal-content" @onclick:stopPropagation="true">
-                <h2>Import Dataset</h2>
+            <div class="modal-content" role="dialog" aria-modal="true" aria-label="@title" @onclick:stopPropagation="true">
+                <h2>@title</h2>
+                @if (_versionOf is null)
+                {
+                    <div class="form-group">
+                        <label for="dataset-name">Name (optional)</label>
+                        <input id="dataset-name" type="text" @bind="_newDatasetName" placeholder="Uses the file name if empty" />
+                    </div>
+                }
                 <div class="form-group">
-                    <label>Name</label>
-                    <input type="text" @bind="_newDatasetName" placeholder="My Dataset" />
+                    <label for="dataset-path">File Path</label>
+                    <input id="dataset-path" type="text" @bind="_newDatasetPath" placeholder="C:\data\dataset.csv" />
+                    <small>CSV, TSV, JSON, Parquet or Excel (.xlsx), up to 64 MB. A file from outside @Lab.Root is copied into it.</small>
                 </div>
-                <div class="form-group">
-                    <label>File Path</label>
-                    <input type="text" @bind="_newDatasetPath" placeholder="C:\data\dataset.csv" />
-                </div>
-                <div class="form-group">
-                    <label>Description (optional)</label>
-                    <textarea @bind="_newDatasetDescription" placeholder="Description of your dataset..."></textarea>
-                </div>
+                @if (_versionOf is null)
+                {
+                    <div class="form-group">
+                        <label for="dataset-description">Description (optional)</label>
+                        <textarea id="dataset-description" @bind="_newDatasetDescription" placeholder="Description of your dataset..."></textarea>
+                    </div>
+                }
+                @if (_importError is not null)
+                {
+                    <p class="form-error" role="alert">@_importError</p>
+                }
                 <div class="modal-actions">
                     <button class="btn btn-secondary" @onclick="HideImportDialog">Cancel</button>
-                    <button class="btn btn-primary" @onclick="ImportDataset">Import</button>
+                    <button class="btn btn-primary" @onclick="ImportDataset" disabled="@_isImporting">@(_isImporting ? "Importing..." : "Import")</button>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Preview -->
+    @if (_previewOf is not null)
+    {
+        <div class="modal-overlay" @onclick="HidePreview">
+            <div class="modal-content wide" role="dialog" aria-modal="true" aria-label="Preview of @_previewOf.Name" @onclick:stopPropagation="true">
+                <h2>@_previewOf.Name <small>v@(_previewOf.Version)</small></h2>
+                @if (_previewError is not null)
+                {
+                    <p class="form-error" role="alert">@_previewError</p>
+                }
+                else if (_preview is null)
+                {
+                    <p>Loading preview...</p>
+                }
+                else
+                {
+                    <p>Showing @_preview.Rows.Count.ToString("N0") of @_preview.TotalRows.ToString("N0") rows.</p>
+                    <div class="preview-scroll" tabindex="0">
+                        <table>
+                            <thead>
+                                <tr>
+                                    @foreach (var column in _preview.Columns)
+                                    {
+                                        <th scope="col">@column</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in _preview.Rows)
+                                {
+                                    <tr>
+                                        @foreach (var cell in row)
+                                        {
+                                            <td>@cell</td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" @onclick="HidePreview">Close</button>
                 </div>
             </div>
         </div>
@@ -138,6 +199,14 @@
     private string _newDatasetName = "";
     private string _newDatasetPath = "";
     private string _newDatasetDescription = "";
+    private Dataset? _versionOf;
+    private string? _importError;
+    private bool _isImporting;
+
+    // Preview
+    private Dataset? _previewOf;
+    private DatasetPreview? _preview;
+    private string? _previewError;
 
     private IEnumerable<Dataset> FilteredDatasets => _datasets
         .Where(d => string.IsNullOrEmpty(_searchQuery) || d.Name.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase))
@@ -158,9 +227,17 @@
     }
 
     private void ShowImportDialog() => _showImportDialog = true;
+    private void ShowVersionDialog(Dataset dataset)
+    {
+        _versionOf = dataset;
+        _showImportDialog = true;
+    }
+
     private void HideImportDialog()
     {
         _showImportDialog = false;
+        _versionOf = null;
+        _importError = null;
         _newDatasetName = "";
         _newDatasetPath = "";
         _newDatasetDescription = "";
@@ -168,25 +245,53 @@
 
     private async Task ImportDataset()
     {
-        if (string.IsNullOrWhiteSpace(_newDatasetName) || string.IsNullOrWhiteSpace(_newDatasetPath))
+        var path = _newDatasetPath.Trim().Trim('"');
+        if (path.Length == 0)
+        {
+            _importError = "Enter the path of a file.";
             return;
+        }
 
-        await DatasetService.CreateAsync(_newDatasetName, _newDatasetPath, _newDatasetDescription);
-        HideImportDialog();
-        await LoadDataAsync();
+        _isImporting = true;
+        _importError = null;
+        try
+        {
+            if (_versionOf is not null)
+                await DatasetService.CreateVersionAsync(_versionOf.Id, path);
+            else
+                await DatasetService.CreateAsync(
+                    string.IsNullOrWhiteSpace(_newDatasetName) ? Path.GetFileNameWithoutExtension(path) : _newDatasetName.Trim(),
+                    path, _newDatasetDescription);
+            HideImportDialog();
+            await LoadDataAsync();
+        }
+        catch (Exception error)
+        {
+            _importError = error.Message;
+        }
+        finally
+        {
+            _isImporting = false;
+        }
     }
 
-    private async Task PreviewDataset(Guid id)
+    private async Task PreviewDataset(Dataset dataset)
     {
-        var preview = await DatasetService.GetPreviewAsync(id);
-        // TODO: Show preview in modal
+        _previewOf = dataset;
+        _preview = null;
+        _previewError = null;
+        try
+        {
+            var preview = await DatasetService.GetPreviewAsync(dataset.Id);
+            if (_previewOf == dataset) _preview = preview;
+        }
+        catch (Exception error)
+        {
+            if (_previewOf == dataset) _previewError = error.Message;
+        }
     }
 
-    private async Task CreateVersion(Guid id)
-    {
-        // TODO: Show version creation dialog
-        await Task.CompletedTask;
-    }
+    private void HidePreview() => _previewOf = null;
 
     private async Task DeleteDataset(Guid id)
     {

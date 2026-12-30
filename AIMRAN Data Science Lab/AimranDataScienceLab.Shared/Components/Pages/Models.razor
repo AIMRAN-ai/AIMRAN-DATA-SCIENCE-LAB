@@ -61,7 +61,7 @@
                     <div class="model-header">
                         <div class="model-title">
                             <h3>@model.Name</h3>
-                            <span class="version-badge">v@model.Version</span>
+                            <span class="version-badge">v@(model.Version)</span>
                         </div>
                         <span class="status-badge @model.Status.ToString().ToLower()">
                             @GetStatusIcon(model.Status) @model.Status
@@ -198,7 +198,7 @@
         <div class="modal-overlay" @onclick="HideDeployDialog">
             <div class="modal-content" @onclick:stopPropagation="true">
                 <h2>Deploy Model</h2>
-                <p>Deploy <strong>@_selectedModel.Name</strong> v@_selectedModel.Version</p>
+                <p>Deploy <strong>@_selectedModel.Name</strong> v@(_selectedModel.Version)</p>
                 <div class="form-group">
                     <label>Endpoint Name</label>
                     <input type="text" @bind="_deployEndpoint" placeholder="my-model-endpoint" />

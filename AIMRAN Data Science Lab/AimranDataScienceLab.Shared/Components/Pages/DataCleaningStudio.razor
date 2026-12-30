@@ -103,18 +103,23 @@
                         <div class="quality-breakdown">
                             <div class="quality-item">
                                 <span>Completeness</span>
-                                <div class="mini-bar"><div style="width: @(_currentProfile.QualityScore.CompletenessScore)%"></div></div>
+                                <div class="mini-bar"><div style="width: @(Css(_currentProfile.QualityScore.CompletenessScore))%"></div></div>
                                 <span>@_currentProfile.QualityScore.CompletenessScore.ToString("F0")%</span>
                             </div>
                             <div class="quality-item">
-                                <span>Accuracy</span>
-                                <div class="mini-bar"><div style="width: @(_currentProfile.QualityScore.AccuracyScore)%"></div></div>
-                                <span>@_currentProfile.QualityScore.AccuracyScore.ToString("F0")%</span>
+                                <span>Validity</span>
+                                <div class="mini-bar"><div style="width: @(Css(_currentProfile.QualityScore.ValidityScore))%"></div></div>
+                                <span>@_currentProfile.QualityScore.ValidityScore.ToString("F0")%</span>
                             </div>
                             <div class="quality-item">
                                 <span>Consistency</span>
-                                <div class="mini-bar"><div style="width: @(_currentProfile.QualityScore.ConsistencyScore)%"></div></div>
+                                <div class="mini-bar"><div style="width: @(Css(_currentProfile.QualityScore.ConsistencyScore))%"></div></div>
                                 <span>@_currentProfile.QualityScore.ConsistencyScore.ToString("F0")%</span>
+                            </div>
+                            <div class="quality-item">
+                                <span>Uniqueness</span>
+                                <div class="mini-bar"><div style="width: @(Css(_currentProfile.QualityScore.UniquenessScore))%"></div></div>
+                                <span>@_currentProfile.QualityScore.UniquenessScore.ToString("F0")%</span>
                             </div>
                         </div>
                     </div>
@@ -127,6 +132,13 @@
                                 <span class="label">Rows</span>
                                 <span class="value">@_currentProfile.TotalRows.ToString("N0")</span>
                             </div>
+                            @if (_currentProfile.RowsRead < _currentProfile.TotalRows)
+                            {
+                                <div class="info-item">
+                                    <span class="label">Measured from</span>
+                                    <span class="value">first @_currentProfile.RowsRead.ToString("N0") rows</span>
+                                </div>
+                            }
                             <div class="info-item">
                                 <span class="label">Columns</span>
                                 <span class="value">@_currentProfile.TotalColumns</span>
@@ -169,16 +181,19 @@
 
                     <!-- Recommendations Card -->
                     <div class="card recommendations-card">
-                        <h3>🤖 AI Recommendations</h3>
+                        <h3>Suggested fixes</h3>
                         <div class="recommendations-list">
-                            @foreach (var rec in _currentProfile.Columns.SelectMany(c => c.Recommendations).Take(5))
+                            @if (_currentProfile.Recommendations.Count == 0)
+                            {
+                                <p>Nothing to fix.</p>
+                            }
+                            @foreach (var rec in _currentProfile.Recommendations)
                             {
                                 <div class="recommendation-item">
                                     <div class="rec-header">
-                                        <span class="rec-type">@rec.OperationType</span>
-                                        <span class="rec-confidence">@(rec.ConfidenceScore * 100)% confidence</span>
+                                        <span class="rec-type">@rec.Description</span>
                                     </div>
-                                    <p>@rec.Description</p>
+                                    <p>@rec.Rationale</p>
                                     <button class="btn btn-sm btn-apply" @onclick="() => ApplyRecommendation(rec)">
                                         Apply
                                     </button>
@@ -251,11 +266,11 @@
                                         <p>@issue.Description</p>
                                         <span class="issue-stats">Affects @issue.AffectedCount records (@issue.AffectedPercentage.ToString("F1")%)</span>
                                     </div>
-                                    @if (!string.IsNullOrEmpty(issue.SuggestedFix))
-                                    {
-                                        <button class="btn btn-sm btn-fix">Fix: @issue.SuggestedFix</button>
-                                    }
                                 </div>
+                            }
+                            @foreach (var rec in col.Recommendations)
+                            {
+                                <button class="btn btn-sm btn-fix" @onclick="() => ApplyRecommendation(rec)">@rec.Description</button>
                             }
                         </div>
                     }
@@ -705,6 +720,9 @@
     {
         // TODO: Implement pipeline details view
     }
+
+    // CSS needs a point as the decimal mark, whatever the computer's language.
+    private static string Css(double value) => value.ToString("F0", System.Globalization.CultureInfo.InvariantCulture);
 
     private string GetQualityClass(double score) => score switch
     {

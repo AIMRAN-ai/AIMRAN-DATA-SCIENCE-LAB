@@ -95,7 +95,7 @@
                                 <option value="">Choose a dataset...</option>
                                 @foreach (var ds in _datasets)
                                 {
-                                    <option value="@ds.Id">@ds.Name (v@ds.Version — @FormatBytes(ds.SizeBytes))</option>
+                                    <option value="@ds.Id">@ds.Name (v@(ds.Version) — @FormatBytes(ds.SizeBytes))</option>
                                 }
                             </select>
                         </div>

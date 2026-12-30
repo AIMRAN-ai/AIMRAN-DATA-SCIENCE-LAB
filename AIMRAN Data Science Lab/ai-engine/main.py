@@ -7,7 +7,7 @@ import os
 
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
-from routers import experiments, models, profiling, cleaning, code_execution, visualization
+from routers import experiments, models, profiling, cleaning, code_execution, tables, visualization
 
 
 @asynccontextmanager
@@ -43,6 +43,7 @@ async def runtime_probe():
 
 app.include_router(experiments.router, prefix="/api/experiments", tags=["experiments"])
 app.include_router(models.router, prefix="/api/models", tags=["models"])
+app.include_router(tables.router, prefix="/api/tables", tags=["tables"])
 app.include_router(profiling.router, prefix="/api/profiling", tags=["profiling"])
 app.include_router(cleaning.router, prefix="/api/cleaning", tags=["cleaning"])
 # Managed services must not evaluate arbitrary code or mutate the running environment.

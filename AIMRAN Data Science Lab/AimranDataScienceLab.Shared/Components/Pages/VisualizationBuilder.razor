@@ -188,7 +188,16 @@
         _selectedDataset = _datasets.FirstOrDefault(d => d.Id == id);
         if (_selectedDataset is not null)
         {
-            _preview = await DatasetService.GetPreviewAsync(_selectedDataset.Id, 10);
+            _errorMessage = "";
+            _preview = null;
+            try
+            {
+                _preview = await DatasetService.GetPreviewAsync(_selectedDataset.Id, 10);
+            }
+            catch (Exception error)
+            {
+                _errorMessage = error.Message;
+            }
             _xColumn = "";
             _yColumn = "";
             _result = null;

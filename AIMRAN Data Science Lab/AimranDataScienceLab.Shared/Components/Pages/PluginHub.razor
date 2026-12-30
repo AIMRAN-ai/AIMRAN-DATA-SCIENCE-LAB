@@ -269,7 +269,7 @@
                             {
                                 <div class="model-version-row">
                                     <div class="mv-main">
-                                        <span class="mv-badge">v@version.Version</span>
+                                        <span class="mv-badge">v@(version.Version)</span>
                                         <span class="mv-algo">@version.Algorithm</span>
                                         <span class="mv-sep">·</span>
                                         <span class="mv-framework">@version.Framework</span>
@@ -331,7 +331,7 @@
         <div class="modal-overlay" @onclick="HideNewVersionDialog">
             <div class="modal-content" @onclick:stopPropagation="true">
                 <h2>New Version — @_versioningModel.Name</h2>
-                <p>Current: v@_versioningModel.Version</p>
+                <p>Current: v@(_versioningModel.Version)</p>
                 <div class="form-group">
                     <label>New Model File Path</label>
                     <input type="text" @bind="_newVersionFilePath" placeholder="C:\models\model-v2.pkl" />

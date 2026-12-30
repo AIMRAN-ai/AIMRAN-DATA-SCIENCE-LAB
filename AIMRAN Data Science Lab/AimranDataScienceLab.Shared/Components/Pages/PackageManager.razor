@@ -85,7 +85,7 @@
                     <div class="package-card @(IsDataSciencePackage(pkg.Name) ? "ds-package" : "")">
                         <div class="pkg-header">
                             <span class="pkg-name">@pkg.Name</span>
-                            <span class="pkg-version">v@pkg.Version</span>
+                            <span class="pkg-version">v@(pkg.Version)</span>
                         </div>
                         @if (IsDataSciencePackage(pkg.Name))
                         {

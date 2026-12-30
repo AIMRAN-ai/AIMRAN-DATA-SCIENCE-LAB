@@ -156,7 +156,7 @@
                         <option value="">Select a dataset...</option>
                         @foreach (var dataset in _datasets)
                         {
-                            <option value="@dataset.Id">@dataset.Name (v@dataset.Version)</option>
+                            <option value="@dataset.Id">@dataset.Name (v@(dataset.Version))</option>
                         }
                     </select>
                 </div>

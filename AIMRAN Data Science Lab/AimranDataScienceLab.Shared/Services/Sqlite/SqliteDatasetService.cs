@@ -1,6 +1,8 @@
 using System.Text.Json;
 using AimranDataScienceLab.Engine.Data;
+using AimranDataScienceLab.Gateway;
 using AIMRAN_Data_Science_Lab.Models;
+using AIMRAN_Data_Science_Lab.Services.Data;
 
 namespace AIMRAN_Data_Science_Lab.Services.Sqlite;
 
@@ -12,9 +14,15 @@ public sealed class SqliteDatasetService : IDatasetService
     private readonly SqliteConnectionFactory _db;
     private readonly JsonSerializerOptions _jsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
-    public SqliteDatasetService(SqliteConnectionFactory db)
+    private readonly LabWorkspace _workspace;
+    private readonly object _numbering = new();
+    private readonly IPythonEngineClient _engine;
+
+    public SqliteDatasetService(SqliteConnectionFactory db, LabWorkspace workspace, IPythonEngineClient engine)
     {
         _db = db;
+        _workspace = workspace;
+        _engine = engine;
     }
 
     public Task<IReadOnlyList<Dataset>> GetAllAsync(CancellationToken cancellationToken = default)
@@ -48,41 +56,20 @@ public sealed class SqliteDatasetService : IDatasetService
         return Task.FromResult(reader.Read() ? MapDataset(reader) : null);
     }
 
-    public Task<Dataset> CreateAsync(string name, string filePath, string? description = null, CancellationToken cancellationToken = default)
+    public async Task<Dataset> CreateAsync(string name, string filePath, string? description = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        cancellationToken.ThrowIfCancellationRequested();
 
-        var fileInfo = new FileInfo(filePath);
-        var format = GetFormatFromExtension(fileInfo.Extension);
-
-        var dataset = new Dataset
-        {
-            Name = name,
-            Description = description,
-            FilePath = filePath,
-            SizeBytes = fileInfo.Exists ? fileInfo.Length : 0,
-            Format = format,
-            CreatedAt = DateTime.UtcNow
-        };
-
+        var dataset = await ReadFileAsync(
+            new Dataset { Name = name, Description = description, FilePath = filePath, CreatedAt = DateTime.UtcNow },
+            cancellationToken);
         InsertDataset(dataset);
-        return Task.FromResult(dataset);
+        return dataset;
     }
 
-    public async Task<Dataset> ImportFromFileAsync(string sourceFilePath, string? name = null, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(sourceFilePath);
-
-        if (!File.Exists(sourceFilePath))
-        {
-            throw new FileNotFoundException("Source file not found.", sourceFilePath);
-        }
-
-        var fileName = name ?? Path.GetFileNameWithoutExtension(sourceFilePath);
-        return await CreateAsync(fileName, sourceFilePath, cancellationToken: cancellationToken);
-    }
+    public Task<Dataset> ImportFromFileAsync(string sourceFilePath, string? name = null, CancellationToken cancellationToken = default) =>
+        CreateAsync(name ?? Path.GetFileNameWithoutExtension(sourceFilePath.Trim().Trim('"')), sourceFilePath, cancellationToken: cancellationToken);
 
     public Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
@@ -102,32 +89,96 @@ public sealed class SqliteDatasetService : IDatasetService
         var existing = await GetByIdAsync(datasetId, cancellationToken)
             ?? throw new InvalidOperationException($"Dataset {datasetId} not found.");
 
-        var fileInfo = new FileInfo(newFilePath);
-        var newDataset = existing with
+        var version = await ReadFileAsync(existing with
         {
             Id = Guid.NewGuid(),
             FilePath = newFilePath,
-            SizeBytes = fileInfo.Exists ? fileInfo.Length : 0,
-            Version = existing.Version + 1,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
-        };
-
-        InsertDataset(newDataset);
-        return newDataset;
+        }, cancellationToken);
+        lock (_numbering)
+        {
+            version = version with { Version = LatestVersion(existing.Name) + 1 };
+            InsertDataset(version);
+        }
+        return version;
     }
 
-    public Task<DatasetPreview> GetPreviewAsync(Guid id, int rowCount = 100, CancellationToken cancellationToken = default)
+    public async Task<DatasetPreview> GetPreviewAsync(Guid id, int rowCount = 100, CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        var dataset = await GetByIdAsync(id, cancellationToken)
+            ?? throw new InvalidOperationException($"Dataset {id} not found.");
 
-        // Real implementation will parse the actual file via the Rust engine
-        return Task.FromResult(new DatasetPreview
+        if (TableReader.CanRead(dataset.FilePath))
         {
-            Columns = ["Column1", "Column2", "Column3"],
-            Rows = [["Value1", "Value2", "Value3"]],
-            TotalRows = 1
-        });
+            var table = await TableReader.ReadAsync(dataset.FilePath, rowCount, cancellationToken);
+            return new DatasetPreview { Columns = table.Columns, Rows = table.Rows, TotalRows = table.TotalRows };
+        }
+        var preview = await _engine.PreviewTableAsync(dataset.FilePath, rowCount, cancellationToken);
+        return new DatasetPreview { Columns = preview.Columns, Rows = preview.Rows, TotalRows = preview.TotalRows };
+    }
+
+    /// <summary>
+    /// Reads the whole file before anything is recorded, and fills in what it holds. A file from elsewhere is
+    /// copied into the workspace, because the engines and AI may only open files there. A table that other
+    /// programs would read differently is copied as plain CSV. The original is never changed.
+    /// </summary>
+    private async Task<Dataset> ReadFileAsync(Dataset dataset, CancellationToken cancellationToken)
+    {
+        // "Copy as path" in Windows adds quotes.
+        var source = Path.GetFullPath(dataset.FilePath.Trim().Trim('"'), _workspace.Root);
+        var extension = Path.GetExtension(source).ToLowerInvariant();
+        var readable = TableReader.CanRead(source);
+        if (!readable && extension is not (".parquet" or ".xlsx")) throw new InvalidDataException(TableReader.SupportedTypes);
+        TableReader.CheckSize(source);
+
+        var table = readable ? await TableReader.ReadAsync(source, 0, cancellationToken) : null;
+        var standard = table?.IsStandard ?? true;
+        var path = standard && _workspace.Contains(source)
+            ? source
+            : _workspace.NewFile("datasets", dataset.Name, standard ? extension : ".csv");
+        try
+        {
+            if (!standard)
+            {
+                var all = await TableReader.ReadAsync(source, int.MaxValue, cancellationToken);
+                await TableReader.WriteCsvAsync(path, all.Columns, all.Rows, cancellationToken);
+            }
+            else if (path != source)
+            {
+                File.Copy(source, path);
+                new FileInfo(path).IsReadOnly = false;
+            }
+
+            var (rows, columns) = (table?.TotalRows ?? 0, table?.Columns.Count ?? 0);
+            if (table is null)
+            {
+                var preview = await _engine.PreviewTableAsync(path, 0, cancellationToken);
+                (rows, columns) = (preview.TotalRows, preview.Columns.Count);
+            }
+            return dataset with
+            {
+                FilePath = path,
+                SizeBytes = new FileInfo(path).Length,
+                Format = GetFormatFromExtension(Path.GetExtension(path)),
+                RowCount = rows,
+                ColumnCount = columns
+            };
+        }
+        catch
+        {
+            _workspace.Discard(path);
+            throw;
+        }
+    }
+
+    private int LatestVersion(string name)
+    {
+        using var conn = _db.CreateConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT COALESCE(MAX(version), 0) FROM datasets WHERE name = $name;";
+        cmd.Parameters.AddWithValue("$name", name);
+        return Convert.ToInt32(cmd.ExecuteScalar());
     }
 
     private void InsertDataset(Dataset dataset)
@@ -186,9 +237,7 @@ public sealed class SqliteDatasetService : IDatasetService
         ".csv" => DatasetFormat.Csv,
         ".parquet" => DatasetFormat.Parquet,
         ".json" => DatasetFormat.Json,
-        ".xlsx" or ".xls" => DatasetFormat.Excel,
-        ".feather" => DatasetFormat.Feather,
-        ".pkl" or ".pickle" => DatasetFormat.Pickle,
+        ".xlsx" => DatasetFormat.Excel,
         _ => DatasetFormat.Csv
     };
 }
