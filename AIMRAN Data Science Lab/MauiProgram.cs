@@ -1,3 +1,4 @@
+using AIMRAN_Data_Science_Lab.Services;
 using AimranDataScienceLab.Engine;
 using Microsoft.Extensions.Logging;
 
@@ -38,6 +39,7 @@ namespace AIMRAN_Data_Science_Lab
             builder.Services.AddSingleton<IEngineManager>(provider =>
             {
                 var httpClient = new HttpClient();
+                var data = provider.GetRequiredService<LabWorkspace>().Root;
 #if PORTABLE_ENGINES
                 // Single-file extraction changes AppContext.BaseDirectory. The engines
                 // travel alongside the original executable, not inside the extraction cache.
@@ -48,10 +50,10 @@ namespace AIMRAN_Data_Science_Lab
                     var root = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath!)!, "engines");
                     if (!File.Exists(Path.Combine(root, ".managed")) || !File.Exists(Path.Combine(root, "engines.json")))
                         throw new InvalidOperationException("Extract the complete AIMRAN ZIP before launching the desktop.");
-                    return new EngineManager(httpClient, engineRoot: root);
+                    return new EngineManager(httpClient, engineRoot: root, dataDirectory: data);
                 }
 #endif
-                return new EngineManager(httpClient);
+                return new EngineManager(httpClient, dataDirectory: data);
             });
 
             // ── Configure Local Database Path for Windows Deployment ───

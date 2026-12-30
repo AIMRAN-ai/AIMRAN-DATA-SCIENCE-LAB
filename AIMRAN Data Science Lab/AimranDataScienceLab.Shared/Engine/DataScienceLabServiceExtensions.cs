@@ -51,6 +51,9 @@ public static class DataScienceLabServiceExtensions
             }
         });
 
+        // The folder that holds the lab's files. AI and the engines can't open anything outside it.
+        services.AddSingleton(_ => new LabWorkspace());
+
         // Core services — SQLite-backed (persistent)
         services.AddSingleton<IProjectService, SqliteProjectService>();
         services.AddSingleton<IDatasetService, SqliteDatasetService>();

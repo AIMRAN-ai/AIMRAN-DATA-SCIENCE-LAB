@@ -1,4 +1,5 @@
 using AimranDataScienceLab.Web.Components;
+using AIMRAN_Data_Science_Lab.Services;
 using AIMRAN_Data_Science_Lab.Web.Hubs;
 using AIMRAN_Data_Science_Lab.Services.Collaboration;
 using AIMRAN_Data_Science_Lab.Services.Notifications;
@@ -85,8 +86,9 @@ try
     // ── Register the Full AIMRAN Data Science Lab Service Stack ──────────────────
     Log.Information("🔧 Initializing AIMRAN Data Science Lab service stack...");
     builder.Services.AddAimranDataScienceLab();
-    builder.Services.AddSingleton<IEngineManager>(_ => new EngineManager(
-        new HttpClient(new HttpClientHandler { UseProxy=false,AllowAutoRedirect=false })));
+    builder.Services.AddSingleton<IEngineManager>(services => new EngineManager(
+        new HttpClient(new HttpClientHandler { UseProxy=false,AllowAutoRedirect=false }),
+        dataDirectory: services.GetRequiredService<LabWorkspace>().Root));
     builder.Services.AddHostedService<IsolatedRuntimeHost>();
 
     Log.Information("✅ All services registered successfully");

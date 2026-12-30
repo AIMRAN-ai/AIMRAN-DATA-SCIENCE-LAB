@@ -130,6 +130,7 @@ public class EngineManager : IEngineManager, IDisposable
     private readonly Dictionary<ExternalEngine, EngineManifestEntry> _manifestEntries;
     private readonly EngineManifest _manifest;
     private readonly string _engineRoot;
+    private readonly string? _dataDirectory;
     private readonly CancellationTokenSource _internalCts;
     private readonly object _statusLock = new();
 
@@ -141,15 +142,17 @@ public class EngineManager : IEngineManager, IDisposable
     /// engines.json — an external override if present, otherwise the embedded default) with
     /// executables and working directories rooted at <paramref name="engineRoot"/> (defaults to
     /// %APPDATA%\AIMRAN Lab\Engines). Each host passes its own root so both launch identically
-    /// from one source of truth (design spec §4, W4).
+    /// from one source of truth (design spec §4, W4). <paramref name="dataDirectory"/> is the one
+    /// folder that engines may read tables from.
     /// </summary>
-    public EngineManager(HttpClient httpClient, EngineManifest? manifest = null, string? engineRoot = null)
+    public EngineManager(HttpClient httpClient, EngineManifest? manifest = null, string? engineRoot = null, string? dataDirectory = null)
     {
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
         _httpClient.Timeout = TimeSpan.FromSeconds(5);
 
         _engineRoot = string.IsNullOrWhiteSpace(engineRoot) ? DefaultEngineRoot() : engineRoot!;
         _manifest = manifest ?? EngineManifest.Resolve(_engineRoot);
+        _dataDirectory = dataDirectory;
 
         _engineStatus = new();
         _runningProcesses = new();
@@ -498,7 +501,7 @@ public class EngineManager : IEngineManager, IDisposable
     /// the executable, working directory, and arguments all come from <c>engines.json</c>, and the
     /// port is injected as <c>{port}</c>, so no engine's launch details are special-cased in code.
     /// </summary>
-    private Process? CreateEngineProcess(ExternalEngine engine, EngineConfiguration config)
+    internal Process? CreateEngineProcess(ExternalEngine engine, EngineConfiguration config)
     {
         var entry = _manifestEntries[engine];
 
@@ -540,7 +543,6 @@ public class EngineManager : IEngineManager, IDisposable
             if (File.Exists(Path.Combine(_engineRoot, ".portable")))
             {
                 psi.Environment["AIMRAN_PORTABLE"] = "1";
-                psi.Environment["AIMRAN_DATA_DIR"] = Path.Combine(runtime, "Data");
                 psi.Environment["MPLBACKEND"] = "Agg";
                 if (entry.Id == "r")
                 {
@@ -562,6 +564,10 @@ public class EngineManager : IEngineManager, IDisposable
             psi.Environment["PYTHONDONTWRITEBYTECODE"] = "1";
             psi.Environment["R_LIBS_USER"] = Path.Combine(runtime, "R", "library");
         }
+
+        // Isolated workers can't open the person's files at all, so they aren't pointed at any.
+        if (_dataDirectory is not null && !File.Exists(Path.Combine(_engineRoot, ".isolated")))
+            psi.Environment["AIMRAN_DATA_DIR"] = _dataDirectory;
 
         foreach (var arg in entry.Args)
         {
