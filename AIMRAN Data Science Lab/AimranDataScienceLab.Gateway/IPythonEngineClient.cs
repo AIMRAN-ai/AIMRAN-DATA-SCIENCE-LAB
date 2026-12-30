@@ -77,6 +77,14 @@ public interface IPythonEngineClient
     #region Data Profiling
 
     /// <summary>
+    /// Read the first rows of a table and count the rest.
+    /// </summary>
+    Task<PythonTablePreview> PreviewTableAsync(
+        string datasetPath,
+        int rows,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Profile a dataset using the Python engine's statistical capabilities.
     /// </summary>
     Task<PythonProfileResult> ProfileDatasetAsync(
@@ -234,6 +242,13 @@ public sealed record PythonPredictionResult
     public IReadOnlyList<double>? Probabilities { get; init; }
     public IReadOnlyList<object>? Classes { get; init; }
     public IReadOnlyList<IReadOnlyList<double>>? ClassProbabilities { get; init; }
+}
+
+public sealed record PythonTablePreview
+{
+    public required IReadOnlyList<string> Columns { get; init; }
+    public required IReadOnlyList<IReadOnlyList<string>> Rows { get; init; }
+    public int TotalRows { get; init; }
 }
 
 public sealed record PythonProfileResult

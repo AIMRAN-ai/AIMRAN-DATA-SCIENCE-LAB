@@ -40,4 +40,8 @@
     <EmbeddedResource Include="engines.json" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="AimranDataScienceLab.Shared.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -24,7 +24,7 @@
              the items exist. DefaultItemExcludes is a property read AT glob time, so
              it excludes siblings from every default item type at once. Enumerated
              (not AimranDataScienceLab.*\**) to mirror the proven <Compile Remove>. -->
-        <DefaultItemExcludes>$(DefaultItemExcludes);AimranDataScienceLab.Core\**;AimranDataScienceLab.Engine\**;AimranDataScienceLab.Engine.Tests\**;AimranDataScienceLab.Gateway\**;AimranDataScienceLab.ServiceTemplates\**;AimranDataScienceLab.Shared\**;AimranDataScienceLab.Web\**</DefaultItemExcludes>
+        <DefaultItemExcludes>$(DefaultItemExcludes);AimranDataScienceLab.Core\**;AimranDataScienceLab.Engine\**;AimranDataScienceLab.Engine.Tests\**;AimranDataScienceLab.Gateway\**;AimranDataScienceLab.ServiceTemplates\**;AimranDataScienceLab.Shared\**;AimranDataScienceLab.Shared.Tests\**;AimranDataScienceLab.Web\**</DefaultItemExcludes>
 
         <!-- Ship only the client. Engine workspaces can contain local data and compiled dependencies. -->
         <DefaultItemExcludes>$(DefaultItemExcludes);ai-engine\**;rust-engine\**;r-engine\**;Documentation\**;Accounts\**;**\.env*;**\*.user;**\*.pfx;**\*.key;**\*.db</DefaultItemExcludes>
@@ -129,6 +129,7 @@
       <Compile Remove="AimranDataScienceLab.Gateway\**" />
       <Compile Remove="AimranDataScienceLab.ServiceTemplates\**" />
       <Compile Remove="AimranDataScienceLab.Shared\**" />
+      <Compile Remove="AimranDataScienceLab.Shared.Tests\**" />
       <Compile Remove="AimranDataScienceLab.Web\**" />
       <Content Remove="AimranDataScienceLab.Core\**" />
       <Content Remove="AimranDataScienceLab.Engine\**" />
@@ -136,6 +137,7 @@
       <Content Remove="AimranDataScienceLab.Gateway\**" />
       <Content Remove="AimranDataScienceLab.ServiceTemplates\**" />
       <Content Remove="AimranDataScienceLab.Shared\**" />
+      <Content Remove="AimranDataScienceLab.Shared.Tests\**" />
       <Content Remove="AimranDataScienceLab.Web\**" />
       <None Remove="AimranDataScienceLab.Core\**" />
       <None Remove="AimranDataScienceLab.Engine\**" />
@@ -143,6 +145,7 @@
       <None Remove="AimranDataScienceLab.Gateway\**" />
       <None Remove="AimranDataScienceLab.ServiceTemplates\**" />
       <None Remove="AimranDataScienceLab.Shared\**" />
+      <None Remove="AimranDataScienceLab.Shared.Tests\**" />
       <None Remove="AimranDataScienceLab.Web\**" />
     </ItemGroup>
 

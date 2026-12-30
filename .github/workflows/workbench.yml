@@ -32,3 +32,16 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet test "AIMRAN Data Science Lab/AimranDataScienceLab.Engine.Tests" -c Release
+  shared:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.100
+      - run: dotnet test "AIMRAN Data Science Lab/AimranDataScienceLab.Shared.Tests" -c Release

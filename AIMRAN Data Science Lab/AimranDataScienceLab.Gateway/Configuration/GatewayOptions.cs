@@ -23,6 +23,9 @@ public sealed record PythonEngineConfig
     public string BaseUrl { get; init; } = "http://localhost:8100";
     public string HealthEndpoint { get; init; } = "/health";
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>For work that is slow by nature: training, cleaning, running code and changing packages.</summary>
+    public TimeSpan LongTimeout { get; init; } = TimeSpan.FromMinutes(30);
     public bool AutoStart { get; init; } = true;
     public string? PythonPath { get; init; }
     public string? ScriptPath { get; init; }
