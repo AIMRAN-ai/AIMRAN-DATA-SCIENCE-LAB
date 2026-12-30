@@ -1,5 +1,6 @@
 using System.IO.Enumeration;
 using System.Text.RegularExpressions;
+using AIMRAN_Data_Science_Lab.Models;
 
 namespace AIMRAN_Data_Science_Lab.Services;
 
@@ -79,6 +80,16 @@ public sealed partial class LabWorkspace
         {
             return false;
         }
+    }
+
+    /// <summary>The dataset's file, or an error that says how to get it back.</summary>
+    public string FileOf(Dataset dataset)
+    {
+        if (!Contains(dataset.FilePath))
+            throw new WorkspaceException($"{dataset.Name} is stored outside the lab's folder ({dataset.FilePath}). Import it again to use it.");
+        if (!File.Exists(dataset.FilePath))
+            throw new WorkspaceException($"The file of {dataset.Name} is no longer there: {dataset.FilePath}");
+        return dataset.FilePath;
     }
 
     /// <summary>The path as people and AI see it: relative to the workspace, with forward slashes.</summary>

@@ -1,10 +1,9 @@
 """Read the start of a table for the lab, in formats it can't open itself."""
 
 from fastapi import APIRouter
-import pandas as pd
 from pydantic import BaseModel, Field
 
-from modeling import read_table
+from modeling import as_text, read_table
 from routers.models import validation
 
 router = APIRouter()
@@ -21,19 +20,12 @@ class PreviewResult(BaseModel):
     total_rows: int
 
 
-def text(value):
-    if pd.api.types.is_scalar(value) and pd.isna(value):
-        return ""
-    return value.isoformat() if hasattr(value, "isoformat") else str(value)
-
-
 @router.post("/preview", response_model=PreviewResult)
 def preview(request: PreviewRequest):
     with validation():
         frame = read_table(request.dataset_path)
-    head = frame.head(request.rows)
     return PreviewResult(
         columns=list(frame.columns),
-        rows=[[text(v) for v in row] for row in head.itertuples(index=False)],
+        rows=as_text(frame.head(request.rows)).to_numpy().tolist(),
         total_rows=len(frame),
     )

@@ -35,7 +35,7 @@
                 <option value="">-- Select a dataset --</option>
                 @foreach (var dataset in _datasets)
                 {
-                    <option value="@dataset.Id">@dataset.Name (@dataset.Format)</option>
+                    <option value="@dataset.Id">@dataset.Name v@(dataset.Version) (@dataset.Format)</option>
                 }
             </select>
         </div>
@@ -49,6 +49,21 @@
         }
     </div>
 
+    @if (_error is not null)
+    {
+        <p class="clean-message error" role="alert">@_error</p>
+    }
+    else if (_notice is not null)
+    {
+        <div class="clean-message" role="status">
+            <strong>@_notice</strong>
+            @foreach (var line in _noticeDetails)
+            {
+                <span>@line</span>
+            }
+        </div>
+    }
+
     @if (_isProcessing)
     {
         <div class="processing-overlay">
@@ -57,7 +72,7 @@
             @if (_progress != null)
             {
                 <div class="progress-bar">
-                    <div class="progress-fill" style="width: @(_progress.PercentComplete)%"></div>
+                    <div class="progress-fill" style="width: @(Css(_progress.PercentComplete))%"></div>
                 </div>
                 <span>@_progress.CurrentColumnName - @(_progress.PercentComplete.ToString("F0"))%</span>
             }
@@ -237,7 +252,7 @@
                                         </div>
                                     </td>
                                     <td>
-                                        <button class="btn btn-icon" title="Impute Missing" @onclick="() => ImputeColumn(col.Name)" disabled="@(col.MissingCount == 0)">
+                                        <button class="btn btn-icon" title="@(col.Median is null ? "Fill the gaps with the most common value" : "Fill the gaps with the median")" @onclick="() => ImputeColumn(col)" disabled="@(col.MissingCount == 0)">
                                             🔧
                                         </button>
                                         <button class="btn btn-icon" title="Detect Outliers" @onclick="() => DetectOutliersInColumn(col.Name)">
@@ -329,6 +344,9 @@
                                 <button class="btn btn-operation" @onclick="() => ExecuteOperation(CleaningOperationType.NormalizeDateTime)">
                                     Normalize Dates
                                 </button>
+                                <button class="btn btn-operation" @onclick="() => ExecuteOperation(CleaningOperationType.ParseNumbers)">
+                                    Turn Amounts into Numbers
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -339,7 +357,7 @@
                 <div class="pipelines-section">
                     <div class="pipelines-header">
                         <h3>Cleaning Pipelines</h3>
-                        <button class="btn btn-primary" @onclick="ShowCreatePipelineDialog">
+                        <button class="btn btn-primary" disabled title="Not available yet">
                             ➕ Create Pipeline
                         </button>
                     </div>
@@ -360,15 +378,20 @@
                                 </div>
                                 <p>@pipeline.Description</p>
                                 <div class="pipeline-steps">
-                                    <span>@pipeline.Steps.Count steps</span>
+                                    <details>
+                                        <summary>@pipeline.Steps.Count steps</summary>
+                                        <ol>
+                                            @foreach (var step in pipeline.Steps.OrderBy(s => s.Order))
+                                            {
+                                                <li>@step.Name</li>
+                                            }
+                                        </ol>
+                                    </details>
                                     <span class="aggressiveness">@pipeline.Aggressiveness</span>
                                 </div>
                                 <div class="pipeline-actions">
                                     <button class="btn btn-sm btn-primary" @onclick="() => ExecutePipeline(pipeline)">
                                         ▶️ Run
-                                    </button>
-                                    <button class="btn btn-sm btn-secondary" @onclick="() => ViewPipelineDetails(pipeline)">
-                                        👁️ View
                                     </button>
                                 </div>
                             </div>
@@ -385,8 +408,8 @@
                             <option value="@OutlierDetectionMethod.IQR">IQR (Recommended)</option>
                             <option value="@OutlierDetectionMethod.ZScore">Z-Score</option>
                             <option value="@OutlierDetectionMethod.ModifiedZScore">Modified Z-Score</option>
-                            <option value="@OutlierDetectionMethod.IsolationForest">Isolation Forest</option>
-                            <option value="@OutlierDetectionMethod.Ensemble">Ensemble</option>
+                            <option value="@OutlierDetectionMethod.IsolationForest">Isolation Forest (approximation)</option>
+                            <option value="@OutlierDetectionMethod.Ensemble">Ensemble (approximation)</option>
                         </select>
                         <button class="btn btn-primary" @onclick="DetectAllOutliers">
                             🔍 Detect Outliers
@@ -481,7 +504,9 @@
     private bool _isProcessing;
     private string _processingMessage = "";
     private ProfilingProgress? _progress;
-    private PipelineProgress? _pipelineProgress;
+    private string? _error;
+    private string? _notice;
+    private IReadOnlyList<string> _noticeDetails = [];
 
     private string _activeTab = "overview";
     private OutlierDetectionMethod _selectedOutlierMethod = OutlierDetectionMethod.IQR;
@@ -494,232 +519,104 @@
         _pipelines = (await RuleService.GetPipelinesAsync(includeTemplates: true)).ToList();
     }
 
-    private async Task OnDatasetSelected()
+    private Task OnDatasetSelected()
     {
-        if (_selectedDatasetId.HasValue)
-        {
-            _currentProfile = null;
-            _outlierResult = null;
-            await ProfileDataset();
-        }
+        _currentProfile = null;
+        _outlierResult = null;
+        return ProfileDataset();
     }
 
-    private async Task ProfileDataset()
+    /// <summary>Does the work with the page covered, and shows the reason if it fails.</summary>
+    private async Task Run(string message, Func<Guid, Task> work)
     {
-        if (!_selectedDatasetId.HasValue) return;
+        _error = _notice = null;
+        if (_selectedDatasetId is not { } id) return;
 
         _isProcessing = true;
-        _processingMessage = "Profiling dataset...";
+        _processingMessage = message;
         StateHasChanged();
-
         try
         {
-            var progress = new Progress<ProfilingProgress>(p =>
-            {
-                _progress = p;
-                InvokeAsync(StateHasChanged);
-            });
-
-            _currentProfile = await ProfilingService.ProfileDatasetAsync(
-                _selectedDatasetId.Value,
-                new ProfilingOptions { GenerateRecommendations = true },
-                progress);
+            await work(id);
+        }
+        catch (Exception error)
+        {
+            _error = error.Message;
         }
         finally
         {
             _isProcessing = false;
             _progress = null;
-            StateHasChanged();
         }
     }
 
-    private async Task DetectAllOutliers()
+    private Task ProfileDataset() => Run("Profiling dataset...", ProfileAsync);
+
+    private async Task ProfileAsync(Guid id)
     {
-        if (!_selectedDatasetId.HasValue) return;
-
-        _isProcessing = true;
-        _processingMessage = $"Detecting outliers using {_selectedOutlierMethod}...";
-        StateHasChanged();
-
-        try
+        var progress = new Progress<ProfilingProgress>(p =>
         {
-            _outlierResult = await OutlierService.DetectOutliersAsync(
-                _selectedDatasetId.Value,
-                _selectedOutlierMethod);
-            _activeTab = "outliers";
-        }
-        finally
-        {
-            _isProcessing = false;
-            StateHasChanged();
-        }
+            _progress = p;
+            InvokeAsync(StateHasChanged);
+        });
+        _currentProfile = await ProfilingService.ProfileDatasetAsync(id, new ProfilingOptions { GenerateRecommendations = true }, progress);
     }
 
-    private async Task DetectOutliersInColumn(string columnName)
+    private Task Clean(string message, params CleaningStep[] steps) =>
+        Clean(message, _ => Task.FromResult<IReadOnlyList<CleaningStep>>(steps));
+
+    /// <summary>Cleans the selected dataset and moves on to the version this creates.</summary>
+    private Task Clean(string message, Func<Guid, Task<IReadOnlyList<CleaningStep>>> choose) => Run(message, async id =>
     {
-        if (!_selectedDatasetId.HasValue) return;
-
-        _isProcessing = true;
-        _processingMessage = $"Detecting outliers in {columnName}...";
-        StateHasChanged();
-
-        try
+        var outcome = await CleaningService.ApplyAsync(id, await choose(id));
+        if (outcome.Changed)
         {
-            _outlierResult = await OutlierService.DetectOutliersInColumnsAsync(
-                _selectedDatasetId.Value,
-                [columnName],
-                _selectedOutlierMethod);
-            _activeTab = "outliers";
+            _datasets = (await DatasetService.GetAllAsync()).ToList();
+            _selectedDatasetId = outcome.Result.Id;
+            _currentProfile = null;
+            _outlierResult = null;
         }
-        finally
-        {
-            _isProcessing = false;
-            StateHasChanged();
-        }
-    }
+        _notice = outcome.Summary;
+        _noticeDetails = [.. outcome.Steps.SelectMany(s => s.Details).Take(10)];
+        if (outcome.Changed) await ProfileAsync(outcome.Result.Id);
+    });
 
-    private async Task ImputeColumn(string columnName)
+    private Task ExecuteOperation(CleaningOperationType operation) => Clean("Cleaning...", new CleaningStep(operation));
+
+    private Task ImputeColumn(ColumnProfile column) => Clean($"Filling the gaps in {column.Name}...", new CleaningStep(
+        column.Median is null ? CleaningOperationType.ImputeMode : CleaningOperationType.ImputeMedian, [column.Name]));
+
+    private Task ApplyRecommendation(CleaningRecommendation rec) => Clean("Cleaning...", new CleaningStep(
+        rec.OperationType, rec.SuggestedParameters.TryGetValue("column", out var column) ? [(string)column] : null));
+
+    private Task ExecutePipeline(CleaningPipeline pipeline) =>
+        Clean($"Running {pipeline.Name}...", [.. CleaningStep.Of(pipeline)]);
+
+    private void ShowAutoCleanDialog() => _showAutoCleanDialog = true;
+
+    private Task ExecuteAutoClean()
     {
-        if (!_selectedDatasetId.HasValue) return;
-
-        _isProcessing = true;
-        _processingMessage = $"Imputing missing values in {columnName}...";
-        StateHasChanged();
-
-        try
-        {
-            var recommendations = await CleaningService.GetImputationRecommendationsAsync(_selectedDatasetId.Value);
-            if (recommendations.TryGetValue(columnName, out var rec))
-            {
-                await CleaningService.ImputeMissingValuesAsync(
-                    _selectedDatasetId.Value,
-                    [columnName],
-                    rec.RecommendedStrategy);
-            }
-            await ProfileDataset();
-        }
-        finally
-        {
-            _isProcessing = false;
-            StateHasChanged();
-        }
-    }
-
-    private async Task ExecuteOperation(CleaningOperationType operationType)
-    {
-        if (!_selectedDatasetId.HasValue) return;
-
-        _isProcessing = true;
-        _processingMessage = $"Executing {operationType}...";
-        StateHasChanged();
-
-        try
-        {
-            // Execute based on operation type
-            switch (operationType)
-            {
-                case CleaningOperationType.DropMissingRows:
-                    await CleaningService.DropMissingRowsAsync(_selectedDatasetId.Value);
-                    break;
-                case CleaningOperationType.DropMissingColumns:
-                    await CleaningService.DropMissingColumnsAsync(_selectedDatasetId.Value);
-                    break;
-                case CleaningOperationType.RemoveDuplicates:
-                    await CleaningService.RemoveDuplicatesAsync(_selectedDatasetId.Value);
-                    break;
-            }
-            await ProfileDataset();
-        }
-        finally
-        {
-            _isProcessing = false;
-            StateHasChanged();
-        }
-    }
-
-    private async Task ExecutePipeline(CleaningPipeline pipeline)
-    {
-        if (!_selectedDatasetId.HasValue) return;
-
-        _isProcessing = true;
-        _processingMessage = $"Executing pipeline: {pipeline.Name}...";
-        StateHasChanged();
-
-        try
-        {
-            var progress = new Progress<PipelineProgress>(p =>
-            {
-                _pipelineProgress = p;
-                _processingMessage = $"Step {p.CurrentStep}/{p.TotalSteps}: {p.CurrentStepName}";
-                InvokeAsync(StateHasChanged);
-            });
-
-            await CleaningService.ExecutePipelineAsync(_selectedDatasetId.Value, pipeline, progress);
-            await ProfileDataset();
-        }
-        finally
-        {
-            _isProcessing = false;
-            _pipelineProgress = null;
-            StateHasChanged();
-        }
-    }
-
-    private void ShowAutoCleanDialog()
-    {
-        _showAutoCleanDialog = true;
-    }
-
-    private async Task ExecuteAutoClean()
-    {
-        if (!_selectedDatasetId.HasValue) return;
-
         _showAutoCleanDialog = false;
-        _isProcessing = true;
-        _processingMessage = "Running auto-clean...";
-        StateHasChanged();
-
-        try
+        var strength = _autoCleanAggressiveness switch
         {
-            var aggressiveness = _autoCleanAggressiveness switch
-            {
-                0 => CleaningAggressiveness.Conservative,
-                2 => CleaningAggressiveness.Aggressive,
-                _ => CleaningAggressiveness.Balanced
-            };
-
-            var progress = new Progress<PipelineProgress>(p =>
-            {
-                _pipelineProgress = p;
-                _processingMessage = $"Auto-clean: {p.CurrentStepName} ({p.PercentComplete:F0}%)";
-                InvokeAsync(StateHasChanged);
-            });
-
-            await CleaningService.AutoCleanAsync(_selectedDatasetId.Value, aggressiveness, progress);
-            await ProfileDataset();
-        }
-        finally
-        {
-            _isProcessing = false;
-            _pipelineProgress = null;
-            StateHasChanged();
-        }
+            0 => CleaningAggressiveness.Conservative,
+            2 => CleaningAggressiveness.Aggressive,
+            _ => CleaningAggressiveness.Balanced
+        };
+        return Clean("Running auto-clean...", id => CleaningService.PlanAsync(id, strength));
     }
 
-    private Task ApplyRecommendation(CleaningRecommendation rec)
+    private Task DetectAllOutliers() => Run("Looking for outliers...", async id =>
     {
-        return ExecuteOperation(rec.OperationType);
-    }
+        _outlierResult = await OutlierService.DetectOutliersAsync(id, _selectedOutlierMethod);
+        _activeTab = "outliers";
+    });
 
-    private void ShowCreatePipelineDialog()
+    private Task DetectOutliersInColumn(string columnName) => Run($"Looking for outliers in {columnName}...", async id =>
     {
-        // TODO: Implement pipeline creation dialog
-    }
-
-    private void ViewPipelineDetails(CleaningPipeline pipeline)
-    {
-        // TODO: Implement pipeline details view
-    }
+        _outlierResult = await OutlierService.DetectOutliersInColumnsAsync(id, [columnName], _selectedOutlierMethod);
+        _activeTab = "outliers";
+    });
 
     // CSS needs a point as the decimal mark, whatever the computer's language.
     private static string Css(double value) => value.ToString("F0", System.Globalization.CultureInfo.InvariantCulture);
@@ -756,8 +653,8 @@
 
     private string GetAggressivenessDescription() => _autoCleanAggressiveness switch
     {
-        0 => "Conservative: Only applies safe transformations with minimal data loss.",
-        2 => "Aggressive: Applies all recommended cleaning operations for maximum quality improvement.",
-        _ => "Balanced: A good trade-off between data preservation and quality improvement."
+        0 => "Conservative: Removes duplicate rows and extra spaces, fills gaps, and drops columns that are more than 70% empty.",
+        2 => "Aggressive: Also turns text in number columns into numbers, removes rows with extreme values, and drops columns that are more than 30% empty. Rows and values are lost.",
+        _ => "Balanced: Also writes each value one way, limits extreme values, and drops columns that are more than half empty."
     };
 }

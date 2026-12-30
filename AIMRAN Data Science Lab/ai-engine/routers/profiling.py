@@ -1,19 +1,19 @@
 """Data profiling and outlier detection endpoints."""
 
-import pandas as pd
 import numpy as np
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
+
+from modeling import read_table
+from routers.models import validation
 from schemas import ProfileRequest, ProfileResult, ColumnProfile, OutlierRequest, OutlierResult
 
 router = APIRouter()
 
 
 @router.post("/profile", response_model=ProfileResult)
-async def profile_dataset(request: ProfileRequest):
-    try:
-        df = _load_dataframe(request.dataset_path)
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+def profile_dataset(request: ProfileRequest):
+    with validation():
+        df = read_table(request.dataset_path)
 
     columns: list[ColumnProfile] = []
     for col in df.columns:
@@ -48,11 +48,9 @@ async def profile_dataset(request: ProfileRequest):
 
 
 @router.post("/outliers", response_model=OutlierResult)
-async def detect_outliers(request: OutlierRequest):
-    try:
-        df = _load_dataframe(request.dataset_path)
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+def detect_outliers(request: OutlierRequest):
+    with validation():
+        df = read_table(request.dataset_path)
 
     numeric_df = df.select_dtypes(include=[np.number])
     if numeric_df.empty:
@@ -62,7 +60,8 @@ async def detect_outliers(request: OutlierRequest):
 
     if request.method in ("zscore", "z_score"):
         from scipy import stats
-        z_scores = np.abs(stats.zscore(numeric_df.dropna()))
+        # Keep rows with gaps, so the row numbers below match the file.
+        z_scores = np.nan_to_num(np.abs(stats.zscore(numeric_df.to_numpy(float), nan_policy="omit")))
         outlier_mask = (z_scores > threshold).any(axis=1)
         indices = list(np.where(outlier_mask)[0].astype(int))
         scores = [float(z_scores[i].max()) for i in indices]
@@ -84,17 +83,3 @@ async def detect_outliers(request: OutlierRequest):
         outlier_indices=indices,
         outlier_scores=scores,
     )
-
-
-def _load_dataframe(path: str) -> pd.DataFrame:
-    """Load a dataset file into a DataFrame."""
-    if path.endswith(".csv"):
-        return pd.read_csv(path)
-    elif path.endswith(".parquet"):
-        return pd.read_parquet(path)
-    elif path.endswith(".json"):
-        return pd.read_json(path)
-    elif path.endswith((".xlsx", ".xls")):
-        return pd.read_excel(path)
-    else:
-        raise ValueError(f"Unsupported format: {path}")

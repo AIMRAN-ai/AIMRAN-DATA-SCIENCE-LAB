@@ -125,6 +125,37 @@ class CleaningRecommendRequest(BaseModel):
     existing_profile: Optional[dict] = None
 
 
+class CleaningStep(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    operation: str = Field(min_length=1, max_length=80)
+    columns: Optional[list[str]] = None
+    options: dict = Field(default_factory=dict)
+
+
+class CleaningApplyRequest(BaseModel):
+    dataset_path: str = Field(min_length=1)
+    output_path: str = Field(min_length=1)
+    steps: list[CleaningStep] = Field(min_length=1, max_length=50)
+
+
+class CleaningStepOutcome(BaseModel):
+    operation: str
+    rows_removed: int
+    columns_removed: list[str]
+    cells_changed: int
+    details: list[str]
+
+
+class CleaningApplyResult(BaseModel):
+    changed: bool
+    rows_before: int
+    rows_after: int
+    columns_before: int
+    columns_after: int
+    steps: list[CleaningStepOutcome]
+
+
 class RecommendedOperation(BaseModel):
     operation_type: str
     target_column: str

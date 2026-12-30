@@ -404,10 +404,10 @@ public sealed class LocalDataProfilingService : IDataProfilingService
         {
             Report(DataQualityIssueType.MissingValues, missing, values.Count, $"{missing:N0} of {values.Count:N0} values are missing");
             if (missing > values.Count * 0.6)
-                Suggest(CleaningOperationType.DropMissingColumns, $"Remove the column {columnName}", "Most of its values are missing.");
+                Suggest(CleaningOperationType.DropColumns, $"Remove the column {columnName}", "Most of its values are missing.");
             else if (numeric)
                 Suggest(CleaningOperationType.ImputeMedian, $"Fill the gaps in {columnName} with its median", "The median isn't pulled around by extreme values.");
-            else
+            else if (type != ColumnDataType.DateTime && present.Distinct().Count() <= present.Count / 2)
                 Suggest(CleaningOperationType.ImputeMode, $"Fill the gaps in {columnName} with its most common value", "The column holds text, so there is no average.");
         }
 

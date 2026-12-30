@@ -175,6 +175,14 @@ internal sealed class PythonEngineClient : IPythonEngineClient
 
     #region Cleaning Intelligence
 
+    public Task<PythonCleaningResult> CleanTableAsync(
+        string datasetPath,
+        string outputPath,
+        IReadOnlyList<PythonCleaningStep> steps,
+        CancellationToken cancellationToken = default) =>
+        PostAsync<PythonCleaningResult>(
+            "/api/cleaning/apply", new { dataset_path = datasetPath, output_path = outputPath, steps }, cancellationToken, slow: true);
+
     public async Task<PythonCleaningRecommendation> GetCleaningRecommendationsAsync(
         string datasetPath,
         object? existingProfile = null,

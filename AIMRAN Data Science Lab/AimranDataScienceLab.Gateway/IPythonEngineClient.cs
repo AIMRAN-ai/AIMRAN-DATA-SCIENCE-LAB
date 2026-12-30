@@ -105,6 +105,15 @@ public interface IPythonEngineClient
     #region Cleaning Intelligence
 
     /// <summary>
+    /// Run cleaning steps in order and write the result to a new CSV file. The original is never changed.
+    /// </summary>
+    Task<PythonCleaningResult> CleanTableAsync(
+        string datasetPath,
+        string outputPath,
+        IReadOnlyList<PythonCleaningStep> steps,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Get AI-recommended cleaning operations for a dataset.
     /// </summary>
     Task<PythonCleaningRecommendation> GetCleaningRecommendationsAsync(
@@ -278,6 +287,28 @@ public sealed record PythonOutlierResult
     public int OutlierCount { get; init; }
     public required IReadOnlyList<int> OutlierIndices { get; init; }
     public required IReadOnlyList<double> OutlierScores { get; init; }
+}
+
+public sealed record PythonCleaningStep(
+    string Operation, IReadOnlyList<string>? Columns, IReadOnlyDictionary<string, object?> Options);
+
+public sealed record PythonCleaningResult
+{
+    public bool Changed { get; init; }
+    public int RowsBefore { get; init; }
+    public int RowsAfter { get; init; }
+    public int ColumnsBefore { get; init; }
+    public int ColumnsAfter { get; init; }
+    public required IReadOnlyList<PythonCleaningStepResult> Steps { get; init; }
+}
+
+public sealed record PythonCleaningStepResult
+{
+    public required string Operation { get; init; }
+    public int RowsRemoved { get; init; }
+    public required IReadOnlyList<string> ColumnsRemoved { get; init; }
+    public int CellsChanged { get; init; }
+    public required IReadOnlyList<string> Details { get; init; }
 }
 
 public sealed record PythonCleaningRecommendation

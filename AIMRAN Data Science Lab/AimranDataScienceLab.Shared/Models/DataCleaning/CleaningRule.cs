@@ -92,43 +92,6 @@ public record PipelineStep
 }
 
 /// <summary>
-/// Execution result of a pipeline.
-/// </summary>
-public record PipelineExecutionResult
-{
-    public Guid Id { get; init; } = Guid.NewGuid();
-    public Guid PipelineId { get; init; }
-    public Guid DatasetId { get; init; }
-    public PipelineExecutionStatus Status { get; init; }
-    public IReadOnlyList<PipelineStepResult> StepResults { get; init; } = [];
-    public int TotalSteps { get; init; }
-    public int CompletedSteps { get; init; }
-    public int FailedSteps { get; init; }
-    public int SkippedSteps { get; init; }
-    public CleaningImpactMetrics? OverallImpact { get; init; }
-    public string? OutputFilePath { get; init; }
-    public DateTime StartedAt { get; init; }
-    public DateTime? CompletedAt { get; init; }
-    public TimeSpan Duration { get; init; }
-    public string? ErrorMessage { get; init; }
-}
-
-/// <summary>
-/// Result of executing a single pipeline step.
-/// </summary>
-public record PipelineStepResult
-{
-    public Guid StepId { get; init; }
-    public int Order { get; init; }
-    public string StepName { get; init; } = string.Empty;
-    public PipelineStepStatus Status { get; init; }
-    public CleaningOperationResult? OperationResult { get; init; }
-    public string? ErrorMessage { get; init; }
-    public string? SkipReason { get; init; }
-    public TimeSpan Duration { get; init; }
-}
-
-/// <summary>
 /// History entry for cleaning version control.
 /// </summary>
 public record CleaningHistoryEntry
@@ -230,25 +193,6 @@ public enum CleaningAggressiveness
     Balanced,
     Aggressive,
     Custom
-}
-
-public enum PipelineExecutionStatus
-{
-    Pending,
-    Running,
-    Completed,
-    CompletedWithErrors,
-    Failed,
-    Cancelled
-}
-
-public enum PipelineStepStatus
-{
-    Pending,
-    Running,
-    Completed,
-    Failed,
-    Skipped
 }
 
 public enum CleaningHistoryAction
