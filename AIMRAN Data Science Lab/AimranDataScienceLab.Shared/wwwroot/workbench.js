@@ -117,6 +117,7 @@ class Workspace {
     }
     route(path){
         if(this.token||!this.ready)return;
+        this.$(".ide-popup").hidden=true;
         const kind=({"code-editor":"script",notebook:"notebook","data-viewer":"data"})[path];
         if(!kind)return;
         const found=this.docs.find(d=>d.kind===kind);
@@ -500,8 +501,8 @@ class Workspace {
         on(this.root,"ide-dock",()=>this.ready&&this.size());
         on(this.host,"ide-catalog",()=>this.refreshCatalog());
         on(this.host,"focusin",e=>this.focusPane(e));
+        on(this.root,"pointerdown",e=>{if(!e.target.closest(".ide-popup"))this.$(".ide-popup").hidden=true});
         on(this.host,"pointerdown",e=>{
-            if(!e.target.closest(".ide-popup"))this.$(".ide-popup").hidden=true;
             this.focusPane(e);
             const bar=e.target.closest("[data-resize]");if(!bar)return;
             e.preventDefault();bar.setPointerCapture(e.pointerId);
@@ -534,8 +535,9 @@ class Workspace {
             this.render();this.schedule()
         });
         on(window,"keydown",e=>{
-            if(this.root.querySelector(".tool-route")||!this.ready)return;
+            if(!this.ready)return;
             if(e.key==="Escape"){this.$(".ide-popup").hidden=true;return}
+            const tool=this.root.querySelector(".tool-route"); // It covers the documents, so only the search works there.
             if(e.target.dataset.resize&&e.key.startsWith("Arrow")){
                 const k=e.target.dataset.resize;
                 this.resize(k,this.layout[k],e.key==="ArrowLeft"?-12:e.key==="ArrowRight"?12:0,e.key==="ArrowUp"?-12:e.key==="ArrowDown"?12:0);
@@ -543,7 +545,7 @@ class Workspace {
             }
             const combo=(e.ctrlKey?"Ctrl+":"")+(e.shiftKey?"Shift+":"")+(e.altKey?"Alt+":"")+e.key;
             const k=Object.keys(shortcuts).find(x=>shortcuts[x].toLowerCase()===combo.toLowerCase());
-            if(k){e.preventDefault();this.command(k)}
+            if(k&&(!tool||k==="search")){e.preventDefault();this.command(k)}
         });
         on(this.host,"dragstart",e=>{
             const tab=e.target.closest("[data-tab]");if(!tab)return;

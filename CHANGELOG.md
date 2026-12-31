@@ -19,6 +19,8 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 - The offline Windows edition says that it doesn't run scripts or change packages, instead of failing with an unclear message.
 - The Plugins page opens on a computer without Python or Rust.
+- Random forests and decision trees predict whole-number columns, such as sales, as amounts. They were treated as categories and usually refused.
+- The command search works on tool pages, and closes when a page opens.
 - Rolling back an agent session without naming one no longer restores every snapshot ever taken.
 
 ## [0.3.0] - 2024-01-XX
