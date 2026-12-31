@@ -1,4 +1,5 @@
 using AIMRAN_Data_Science_Lab.Services;
+using AIMRAN_Data_Science_Lab.Services.Agent;
 using AIMRAN_Data_Science_Lab.Services.Auth;
 using AIMRAN_Data_Science_Lab.Services.Azure;
 using AIMRAN_Data_Science_Lab.Services.Local;
@@ -11,6 +12,7 @@ using AimranDataScienceLab.Gateway.Clients;
 using AimranDataScienceLab.Core;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AimranDataScienceLab.Engine;
 
@@ -112,6 +114,14 @@ public static class DataScienceLabServiceExtensions
 
         // ── Extension System ─────────────────────────────────────────────
         services.AddSingleton<IExtensionManagerService, LocalExtensionManagerService>();
+
+        // ── AI control ───────────────────────────────────────────────────
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<LabCalls>();
+        services.AddSingleton<LabPresence>();
+        services.AddSingleton<LabToolCatalog>();
+        services.AddSingleton<LabToolRunner>();
+        services.AddScoped<LabWindow>();
 
         // ── Administration ───────────────────────────────────────────────
         services.AddScoped<IAdminService, LocalAdminService>();
