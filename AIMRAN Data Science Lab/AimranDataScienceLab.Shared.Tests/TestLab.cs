@@ -2,6 +2,7 @@ using AIMRAN_Data_Science_Lab.Models;
 using AIMRAN_Data_Science_Lab.Models.Auth;
 using AIMRAN_Data_Science_Lab.Services;
 using AIMRAN_Data_Science_Lab.Services.Agent;
+using AIMRAN_Data_Science_Lab.Services.Auth;
 using AimranDataScienceLab.Engine;
 using AimranDataScienceLab.Engine.Data;
 using AimranDataScienceLab.Gateway;
@@ -28,6 +29,8 @@ public sealed class TestLab : IDisposable
             return db;
         });
         services.AddSingleton(_ => new LabWorkspace(Folder["work"]));
+        services.AddSingleton<ISecretStore>(_ => new LocalSecretStore(Folder["secrets"]));
+        services.AddSingleton<IJwtTokenService>(_ => new JwtTokenService("only for tests, and long enough to sign with"));
         services.AddSingleton(_ => Engine.Client());
         configure?.Invoke(services);
         _services = services.BuildServiceProvider();

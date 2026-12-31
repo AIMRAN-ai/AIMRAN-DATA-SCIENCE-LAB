@@ -226,6 +226,24 @@ public sealed class ChatTests : IDisposable
         await Assert.ThrowsAsync<ChatProblem>(() => Chat.SaveKeyAsync("scripted", key));
 
     [Fact]
+    public async Task Labs_that_start_together_share_the_key_to_the_saved_secrets()
+    {
+        using var folder = new TempFolder();
+        for (var round = 0; round < 25; round++)
+        {
+            var place = folder[$"{round}"];
+            using var start = new Barrier(8);
+            var stores = await Task.WhenAll(Enumerable.Range(0, start.ParticipantCount).Select(_ => Task.Factory.StartNew(() =>
+            {
+                start.SignalAndWait();
+                return new AIMRAN_Data_Science_Lab.Services.Auth.LocalSecretStore(place);
+            }, TaskCreationOptions.LongRunning)));
+            await stores[0].SetAsync("k", "sk-secret");
+            foreach (var store in stores) Assert.Equal("sk-secret", await store.GetAsync("k"));
+        }
+    }
+
+    [Fact]
     public async Task Stored_secrets_are_encrypted_and_for_this_account_only()
     {
         using var folder = new TempFolder();
