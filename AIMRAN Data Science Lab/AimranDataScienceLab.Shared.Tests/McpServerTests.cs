@@ -137,10 +137,17 @@ public sealed class McpServerTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, await Post(r => r.Headers.TryAddWithoutValidation("Origin", origin)));
 
     [Fact]
-    public async Task Foreign_host_is_refused()
+    public async Task Foreign_host_is_refused() =>
+        Assert.Equal(HttpStatusCode.Forbidden, await Post(r => r.Headers.Host = $"evil.example:{_port}"));
+
+    [Fact]
+    public async Task Other_computers_cannot_reach_it()
     {
-        var status = await Post(r => r.Headers.Host = $"evil.example:{_port}");
-        Assert.InRange((int)status, 400, 404); // Windows turns it away before the lab sees it.
+        foreach (var address in (await Dns.GetHostAddressesAsync(Dns.GetHostName(), AddressFamily.InterNetwork)).Where(a => !IPAddress.IsLoopback(a)))
+        {
+            using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            await Assert.ThrowsAsync<SocketException>(() => socket.ConnectAsync(address, _port));
+        }
     }
 
     [Fact]
@@ -156,8 +163,7 @@ public sealed class McpServerTests : IAsyncLifetime
     public async Task Busy_port_gives_a_clear_error()
     {
         await Server.StopAsync();
-        using var other = new HttpListener();
-        other.Prefixes.Add($"http://127.0.0.1:{_port}/");
+        using var other = new TcpListener(IPAddress.Loopback, _port);
         other.Start();
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Server.StartAsync(_port));
         Assert.Contains(_port.ToString(), error.Message);
