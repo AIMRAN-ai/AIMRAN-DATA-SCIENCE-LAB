@@ -2,6 +2,7 @@
 //   node use-app.js <AIMRAN.exe or the web edition's address> <folder for pictures>
 // Ollama is a stand-in with a fixed script, so every run asks the lab for the same things.
 // For the web edition, LAB_DATA names the lab's folder and LAB_SETUP the file with the setup code. Its engine needs AIMRAN_MANAGED=1.
+// Windows ignores WEBVIEW2_ variables when it runs as an administrator. The workflow sets the port in the registry instead.
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs'), http = require('http'), net = require('net'), path = require('path');
 const { chromium } = require(process.env.PLAYWRIGHT ?? 'playwright-core');
@@ -33,7 +34,7 @@ async function open() {
       await pause(1000);
       browser ??= await chromium.connectOverCDP('http://127.0.0.1:9222').catch(error => { if (tries > 90) throw error; });
       page = browser?.contexts()[0]?.pages().find(p => p.url().startsWith('https://0.0.0.'));
-      if (tries > 120) throw new Error('The window shows no page.');
+      if (tries > 120) throw new Error(`The window shows no lab, but: ${browser.contexts().flatMap(c => c.pages()).map(p => p.url())}`);
     }
   } else {
     browser ??= await chromium.launch();
@@ -56,6 +57,15 @@ async function close() {
   if (await Promise.race([ended.then(() => 'ended'), pause(40000)]) !== 'ended') throw new Error('The app still runs 40 seconds after its window was closed.');
   for (let tries = 0; (await busy()).length; tries++) { must(tries < 10, `The app has ended, but something still uses port ${await busy()}.`); await pause(1000); }
 }
+
+// The whole screen, because a window that shows no page has no picture of its own.
+const screen = file => execFileSync('powershell', ['-NoProfile', '-Command', `
+  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+  $area = [Windows.Forms.SystemInformation]::VirtualScreen
+  $picture = New-Object Drawing.Bitmap $area.Width, $area.Height
+  [Drawing.Graphics]::FromImage($picture).CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
+  $picture.Save('${file}')
+  Get-CimInstance Win32_Process -Filter "Name='AIMRAN.exe' or Name='msedgewebview2.exe'" | ForEach-Object { "$($_.Name) $($_.CommandLine)".Substring(0, [Math]::Min(400, "$($_.Name) $($_.CommandLine)".Length)) }`]).toString();
 
 const listens = port => new Promise(done => {
   const socket = net.connect(port, '127.0.0.1', () => { socket.destroy(); done(true); }).on('error', () => done(false));
@@ -83,7 +93,9 @@ async function step(name, act, { needed } = {}) {
     if (page && await page.locator('#blazor-error-ui').isVisible()) throw new Error('The lab says that an unhandled error has occurred.');
   } catch (error) { failed.push(name); result = `FAILED. ${error.message.split('\n').slice(0, 4).join(' ')}`; }
   console.log(`${name} (${((Date.now() - began) / 1000).toFixed(1)} s): ${result ?? 'fine'}`);
-  await page?.screenshot({ path: path.join(pictures, `${`${++number}`.padStart(2, '0')} ${name}.png`) }).catch(error => console.log('     no picture:', error.message.split('\n')[0]));
+  const picture = path.join(pictures, `${`${++number}`.padStart(2, '0')} ${name}.png`);
+  await page?.screenshot({ path: picture }).catch(error => console.log('     no picture:', error.message.split('\n')[0]));
+  if (desktop && (number === 1 || !page && failed.includes(name))) try { console.log(screen(picture.replace('.png', ' (screen).png'))); } catch (error) { console.log('     no picture of the screen:', error.message.split('\n')[0]); }
   if (needed && failed.includes(name)) throw new Error(`The rest needs this step: ${name}.`);
 }
 
