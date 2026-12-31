@@ -72,9 +72,9 @@ public sealed class ToolsTests : IDisposable
         var tools = LabTools.All.ToLookup(t => t.Risk, t => t.Name);
         string Names(ToolRisk risk) => string.Join(" ", tools[risk].Order(StringComparer.Ordinal));
         Assert.Equal("call_status dataset_list dataset_outliers dataset_preview dataset_profile experiment_list file_list file_read file_search lab_status " +
-            "model_compare model_evaluate model_list model_predict package_list project_list", Names(ToolRisk.Free));
+            "marketplace_search model_compare model_evaluate model_list model_predict package_list project_list", Names(ToolRisk.Free));
         Assert.Equal("chart_create dataset_clean dataset_import experiment_create file_write project_create undo", Names(ToolRisk.Undoable));
-        Assert.Equal("code_run dataset_delete experiment_delete file_delete model_promote model_train package_install package_uninstall runtime_control", Names(ToolRisk.Ask));
+        Assert.Equal("code_run dataset_delete experiment_delete file_delete model_download model_promote model_train package_install package_uninstall runtime_control tool_server_add", Names(ToolRisk.Ask));
         Assert.Equal("model_delete", Names(ToolRisk.Blocked));
     }
 

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using AIMRAN_Data_Science_Lab.Services.Marketplace;
 
 namespace AIMRAN_Data_Science_Lab.Services.Agent.Chat;
 
@@ -25,10 +26,17 @@ public sealed class ChatAction(string title, string arguments) : ChatItem
     public bool CanUndo => !Undone && Result is { CanUndo: true, CallId: not null };
 }
 
+/// <summary>Something the lab tells the person. The model doesn't see it.</summary>
+public sealed class ChatNotice(string text) : ChatItem
+{
+    public string Text => text;
+}
+
 /// <summary>The chat of one lab window: what was said, and the loop that lets the model use the lab's tools.</summary>
 public sealed class LabChat : IDisposable
 {
     public const int MostRounds = 40;
+    private const int MostTools = 128; // More than this, some providers refuse.
     private const string Stopped = "The person stopped this before it was done. If it was already running, it may still finish.";
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(11); // Longer than a request for approval lasts.
     private const string Instructions = """
@@ -46,18 +54,20 @@ public sealed class LabChat : IDisposable
     private readonly IAuthService _auth;
     private readonly LabToolRunner _runner;
     private readonly LabToolCatalog _catalog;
+    private readonly ToolServers _added;
     private readonly LabCalls _calls;
     private readonly UndoStore _undo;
     private readonly ChatKeys _keys;
     private List<ChatItem> _items = [];
     private IChatConversation? _conversation;
+    private List<string> _unsaid = []; // Messages from before the conversation could start.
     private CancellationTokenSource? _run;
     private LabCaller? _caller;
     private Guid? _user;
 
-    public LabChat(IAuthService auth, LabToolRunner runner, LabToolCatalog catalog, LabCalls calls, UndoStore undo, ChatKeys keys, IEnumerable<IChatProvider> providers)
+    public LabChat(IAuthService auth, LabToolRunner runner, LabToolCatalog catalog, ToolServers added, LabCalls calls, UndoStore undo, ChatKeys keys, IEnumerable<IChatProvider> providers)
     {
-        (_auth, _runner, _catalog, _calls, _undo, _keys) = (auth, runner, catalog, calls, undo, keys);
+        (_auth, _runner, _catalog, _added, _calls, _undo, _keys) = (auth, runner, catalog, added, calls, undo, keys);
         Providers = [.. providers];
         auth.AuthStateChanged += SignedInOrOut;
     }
@@ -114,7 +124,7 @@ public sealed class LabChat : IDisposable
     public void NewChat()
     {
         Stop();
-        (_items, _conversation, _run, _caller, Problem, CanRetry) = ([], null, null, null, null, false);
+        (_items, _conversation, _unsaid, _run, _caller, Problem, CanRetry) = ([], null, [], null, null, null, false);
         Changed?.Invoke();
     }
 
@@ -130,11 +140,10 @@ public sealed class LabChat : IDisposable
         if (Busy || string.IsNullOrWhiteSpace(text)) return;
         if (Provider is not { } provider || Model is not { } model) throw new InvalidOperationException("Choose a model first.");
         var user = await UserAsync();
-        var key = await KeyAsync(user, provider);
+        await KeyAsync(user, provider);
         if (Busy) return;
         _caller ??= new LabCaller(user, $"AI chat ({provider.Name})", $"chat-{Guid.NewGuid():N}");
-        _conversation ??= provider.Start(model, key, Instructions, [.. _catalog.Offered]);
-        _conversation.Say(text.Trim());
+        _unsaid.Add(text.Trim());
         _items.Add(new ChatText(fromPerson: true).Add(text.Trim()));
         await RunAsync();
     }
@@ -157,12 +166,22 @@ public sealed class LabChat : IDisposable
     private async Task RunAsync()
     {
         // Held here, because a new chat can begin while this one is still winding down.
-        var (items, conversation, caller) = (_items, _conversation!, _caller!);
+        var (items, unsaid, caller, provider, model) = (_items, _unsaid, _caller!, Provider!, Model!);
         using var run = _run = new CancellationTokenSource();
         (Problem, CanRetry) = (null, false);
         Changed?.Invoke();
         try
         {
+            var conversation = _conversation;
+            if (conversation is null)
+            {
+                var key = await KeyAsync(caller.UserId, provider);
+                conversation = provider.Start(model, key, Instructions, await ToolsAsync(caller.UserId, items, run.Token));
+                run.Token.ThrowIfCancellationRequested();
+                _conversation = conversation;
+            }
+            unsaid.ForEach(conversation.Say);
+            unsaid.Clear();
             for (var round = 0; ; round++)
             {
                 if (round == MostRounds) throw new ChatProblem($"The AI took {MostRounds} steps without finishing, so it was paused. Try again lets it go on.");
@@ -195,9 +214,21 @@ public sealed class LabChat : IDisposable
         }
     }
 
+    /// <summary>The lab's tools and those of the person's tool servers. What is missing is said in the chat.</summary>
+    private async Task<IReadOnlyList<LabTool>> ToolsAsync(Guid user, List<ChatItem> items, CancellationToken ct)
+    {
+        List<LabTool> tools = [.. _catalog.Offered];
+        var (added, problems) = await _added.ToolsAsync(user, ct);
+        if (added.Count > MostTools - tools.Count)
+            problems = [.. problems, $"Your tool servers offer more tools than a chat can hold, so {added.Count - (MostTools - tools.Count)} are left out. Turn off a server you don't need in the Marketplace."];
+        tools.AddRange(added.Take(MostTools - tools.Count));
+        items.AddRange(problems.Select(p => new ChatNotice(p)));
+        return tools;
+    }
+
     private async Task<ChatToolAnswer> UseAsync(ChatToolCall call, List<ChatItem> items, LabCaller caller, CancellationToken ct)
     {
-        var action = new ChatAction(_catalog.Find(call.Name)?.Title ?? call.Name, call.Arguments);
+        var action = new ChatAction((_catalog.Find(call.Name) ?? _added.Find(caller.UserId, call.Name))?.Title ?? call.Name, call.Arguments);
         items.Add(action);
         Changed?.Invoke();
         try

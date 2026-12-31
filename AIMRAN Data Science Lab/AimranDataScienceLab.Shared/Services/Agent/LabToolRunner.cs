@@ -1,12 +1,13 @@
 using System.Text.Json;
 using AIMRAN_Data_Science_Lab.Models.Auth;
 using AIMRAN_Data_Science_Lab.Services.Auth;
+using AIMRAN_Data_Science_Lab.Services.Marketplace;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AIMRAN_Data_Science_Lab.Services.Agent;
 
 /// <summary>The only way AI acts in the lab, from the chat panel and from outside tools alike.</summary>
-public sealed class LabToolRunner(LabToolCatalog catalog, LabPresence presence, LabCalls calls, UndoStore undo, ActivityLog log, TimeProvider clock)
+public sealed class LabToolRunner(LabToolCatalog catalog, ToolServers added, LabPresence presence, LabCalls calls, UndoStore undo, ActivityLog log, TimeProvider clock)
 {
     private const int LongestText = 50_000;
     private const int LargestImage = 2 * 1024 * 1024;
@@ -14,11 +15,11 @@ public sealed class LabToolRunner(LabToolCatalog catalog, LabPresence presence, 
     /// <summary>Runs the tool as this person. Returns early, with a call number, if it takes longer than the patience.</summary>
     public async Task<LabToolResult> CallAsync(LabCaller caller, string name, JsonElement arguments, TimeSpan patience, CancellationToken ct)
     {
-        if (catalog.Find(name) is not { } tool) return LabToolResult.Error($"There is no tool \"{name}\".");
+        if ((catalog.Find(name) ?? added.Find(caller.UserId, name)) is not { } tool) return LabToolResult.Error($"There is no tool \"{name}\".");
         if (arguments.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) arguments = JsonDocument.Parse("{}").RootElement;
-        if (ToolParameter.Problem(tool.Parameters, arguments) is { } problem) return LabToolResult.Error(problem);
+        if (tool.Problem(arguments) is { } problem) return LabToolResult.Error(problem);
 
-        var values = new LabArguments(tool.Parameters, arguments);
+        var values = new LabArguments(tool, arguments);
         try
         {
             var context = await AdmitAsync(caller, tool, values);

@@ -1,5 +1,6 @@
 using AIMRAN_Data_Science_Lab.Services;
 using AIMRAN_Data_Science_Lab.Services.Agent;
+using AIMRAN_Data_Science_Lab.Services.Marketplace;
 using AIMRAN_Data_Science_Lab.Services.Agent.Chat;
 using AIMRAN_Data_Science_Lab.Services.Agent.Mcp;
 using AIMRAN_Data_Science_Lab.Services.Auth;
@@ -125,6 +126,12 @@ public static class DataScienceLabServiceExtensions
         services.AddSingleton<LabPresence>();
         foreach (var tool in LabTools.All) services.AddSingleton(tool);
         services.AddSingleton<LabToolCatalog>();
+        services.AddSingleton<ToolServers>();
+        var market = MarketplaceHttp.Client();
+        services.AddSingleton(new ToolServerRegistry(market));
+        services.AddSingleton(new PythonPackageIndex(market));
+        services.AddSingleton(new OpenVsx(market));
+        services.AddSingleton(lab => new HuggingFaceModels(market, lab.GetRequiredService<LabWorkspace>()));
         services.AddSingleton<LabToolRunner>();
         services.AddSingleton<LabConnections>();
         services.AddSingleton<LabMcpServer>();
@@ -132,7 +139,9 @@ public static class DataScienceLabServiceExtensions
         services.AddScoped<LabWindow>();
         services.AddSingleton<ChatKeys>();
         var web = ChatHttp.Client(); // One for all: connections are shared, sign-ins go with each request.
-        services.AddSingleton<IChatProvider>(new OllamaChat(web, Environment.GetEnvironmentVariable("OLLAMA_HOST")));
+        var ollama = new OllamaChat(web, Environment.GetEnvironmentVariable("OLLAMA_HOST"));
+        services.AddSingleton(ollama);
+        services.AddSingleton<IChatProvider>(ollama);
         services.AddSingleton<IChatProvider>(new ClaudeChat(web));
         services.AddSingleton<IChatProvider>(new OpenAiChat(web));
         services.AddSingleton<IChatProvider>(new GeminiChat(web));

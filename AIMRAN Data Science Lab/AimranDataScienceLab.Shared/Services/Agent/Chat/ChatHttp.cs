@@ -18,9 +18,9 @@ internal static partial class ChatHttp
     public static string Lost(string provider) => $"The connection to {provider} ended before the reply was complete.";
 
     // A redirect is an error: the key must not travel to an address nobody chose.
-    public static HttpClient Client() => new(new SocketsHttpHandler
+    public static HttpClient Client(bool redirects = false) => new(new SocketsHttpHandler
     {
-        AllowAutoRedirect = false,
+        AllowAutoRedirect = redirects,
         ConnectTimeout = TimeSpan.FromSeconds(15),
         PooledConnectionLifetime = TimeSpan.FromMinutes(5)
     }) { Timeout = Timeout.InfiniteTimeSpan }; // A reply can take minutes. The person can stop it.
@@ -42,7 +42,9 @@ internal static partial class ChatHttp
             string body;
             try { body = await answer.Content.ReadAsStringAsync(ct); }
             catch (Exception error) when (error is HttpRequestException or IOException) { body = ""; }
-            throw Refused(provider, (int)answer.StatusCode, Detail(body));
+            var problem = Refused(provider, (int)answer.StatusCode, Detail(body));
+            problem.Status = (int)answer.StatusCode;
+            throw problem;
         }
     }
 

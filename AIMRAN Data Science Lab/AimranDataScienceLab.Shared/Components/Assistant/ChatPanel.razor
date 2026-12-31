@@ -118,6 +118,9 @@
                     case ChatText reply:
                         <ChatReply @key="item" Item="reply" />
                         break;
+                    case ChatNotice notice:
+                        <p class="problem" @key="item">@notice.Text</p>
+                        break;
                     case ChatAction action:
                         <div class="@($"step {State(action)}")" @key="item">
                             <details>

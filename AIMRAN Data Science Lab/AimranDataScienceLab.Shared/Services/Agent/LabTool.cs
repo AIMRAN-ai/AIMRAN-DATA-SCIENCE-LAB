@@ -43,7 +43,18 @@ public sealed record LabTool(
     /// <summary>For a question about other calls: answered at once, given how long the caller will wait, and not logged as an action.</summary>
     internal Func<LabToolContext, TimeSpan, CancellationToken, Task<LabToolResult>>? Answer { get; init; }
 
-    public JsonObject Schema() => ToolParameter.ObjectSchema(Parameters);
+    /// <summary>For a tool from an added tool server, which checks its arguments itself. Parameters is empty then.</summary>
+    internal JsonObject? OwnSchema { get; init; }
+
+    public JsonObject Schema() => OwnSchema?.DeepClone().AsObject() ?? ToolParameter.ObjectSchema(Parameters);
+
+    /// <summary>Says what is wrong with the arguments, or returns null.</summary>
+    public string? Problem(JsonElement arguments)
+    {
+        if (OwnSchema is null) return ToolParameter.Problem(Parameters, arguments);
+        if (arguments.ValueKind != JsonValueKind.Object) return "The arguments must be an object.";
+        return arguments.EnumerateObject().GroupBy(a => a.Name).FirstOrDefault(g => g.Count() > 1) is { } twice ? $"\"{twice.Key}\" is given twice." : null;
+    }
 }
 
 /// <param name="Summary">What will happen, as a short phrase for the approval card and the activity list.</param>
@@ -146,11 +157,12 @@ public sealed class LabArguments
 {
     private readonly Dictionary<string, JsonElement> _values;
 
-    public LabArguments(IReadOnlyList<ToolParameter> parameters, JsonElement values)
+    public LabArguments(LabTool tool, JsonElement values)
     {
         _values = values.EnumerateObject().Where(v => v.Value.ValueKind != JsonValueKind.Null).ToDictionary(v => v.Name, v => v.Value.Clone());
         // One order, so that the same call written differently is still the same call.
-        Json = JsonSerializer.Serialize(parameters.Where(p => _values.ContainsKey(p.Name)).ToDictionary(p => p.Name, p => _values[p.Name]));
+        Json = JsonSerializer.Serialize(tool.OwnSchema is not null ? values.EnumerateObject().OrderBy(v => v.Name, StringComparer.Ordinal).ToDictionary(v => v.Name, v => v.Value)
+            : tool.Parameters.Where(p => _values.ContainsKey(p.Name)).ToDictionary(p => p.Name, p => _values[p.Name]));
     }
 
     public string Json { get; }

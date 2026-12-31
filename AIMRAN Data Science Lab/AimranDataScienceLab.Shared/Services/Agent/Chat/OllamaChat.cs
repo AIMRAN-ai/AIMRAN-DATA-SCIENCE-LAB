@@ -58,6 +58,22 @@ public sealed class OllamaChat : IChatProvider
             : throw new ChatProblem("Ollama is running, but it has no model that can use tools. Open a terminal and run: ollama pull qwen3");
     }
 
+    /// <summary>Downloads a model into Ollama.</summary>
+    /// <param name="progress">How much is done, from 0 to 1, or null while that isn't known.</param>
+    public async Task PullAsync(string model, IProgress<double?>? progress, CancellationToken ct)
+    {
+        using var answer = await _http.SendAsync(Name, Post("api/pull", new JsonObject { ["model"] = model, ["stream"] = true }), ct, Offline);
+        var status = "";
+        await foreach (var line in ChatHttp.LinesAsync(answer, Name, ct))
+        {
+            if (line.TextAt("error") is { } error) throw ChatHttp.Failed(Name, error);
+            status = line.TextAt("status") ?? status;
+            progress?.Report(line.At("total") is { ValueKind: JsonValueKind.Number } total && total.GetDouble() > 0 && line.At("completed") is { ValueKind: JsonValueKind.Number } done
+                ? done.GetDouble() / total.GetDouble() : null);
+        }
+        if (status != "success") throw new ChatProblem($"The connection to {Name} ended before the download was complete. Try again: it goes on where it stopped.");
+    }
+
     public IChatConversation Start(ChatModel model, string? key, string instructions, IReadOnlyList<LabTool> tools) => new Conversation(this, model, instructions, tools);
 
     private sealed class Conversation(OllamaChat ollama, ChatModel model, string instructions, IReadOnlyList<LabTool> tools) : IChatConversation

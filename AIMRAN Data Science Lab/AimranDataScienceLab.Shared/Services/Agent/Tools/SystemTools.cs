@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using AIMRAN_Data_Science_Lab.Models.Auth;
+using AIMRAN_Data_Science_Lab.Services.Marketplace;
 using AimranDataScienceLab.Engine;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -48,12 +49,14 @@ internal static partial class SystemTools
 
         new("package_install", "Install a Python package", "Installs a package from PyPI into the lab's Python engine.",
             [Package, new("version", ToolType.Text, "The exact version. The newest if left out.")], AimranPermission.InstallExtension, ToolRisk.Ask,
-            (context, _) =>
+            async (context, ct) =>
             {
                 var (name, version) = (PackageName(context), context.Arguments.Text("version"));
                 if (version is not null && !Version().IsMatch(version)) throw new InvalidOperationException("Give a version number, such as 1.4.2.");
-                return Task.FromResult(new LabAction($"Install the Python package {name} {version ?? "(newest version)"} from PyPI. Its code will run on this computer.",
-                    async (running, ct) => Told(await running.Get<IPackageManagerService>().InstallAsync(name, version, ct))));
+                // The version is settled now, so what is installed is what the person approved.
+                version ??= (await context.Get<PythonPackageIndex>().FindAsync(name, ct))?.Version ?? throw new InvalidOperationException($"PyPI has no package called {name}.");
+                return new LabAction($"Install the Python package {name} {version} from PyPI. Its code will run on this computer.",
+                    async (running, stop) => Told(await running.Get<IPackageManagerService>().InstallAsync(name, version, stop)));
             }),
 
         new("package_uninstall", "Remove a Python package", "Removes a package from the lab's Python engine.", [Package], AimranPermission.InstallExtension, ToolRisk.Ask,
@@ -104,15 +107,11 @@ internal static partial class SystemTools
             })
     ];
 
-    /// <summary>Only a plain name. Anything else could make pip fetch from another place.</summary>
     private static string PackageName(LabToolContext context) =>
-        context.Arguments.Text("package") is { } name && Name().IsMatch(name) ? name
+        context.Arguments.Text("package") is { } name && PythonPackageIndex.IsName(name) ? name
             : throw new InvalidOperationException("Give only the package's name on PyPI, such as seaborn. Addresses and options aren't allowed.");
 
     private static LabToolResult Told(PackageActionResult result) => new(result.Message, !result.Success);
-
-    [GeneratedRegex(@"\A[A-Za-z0-9]([A-Za-z0-9._-]{0,98}[A-Za-z0-9])?\z")]
-    private static partial Regex Name();
 
     [GeneratedRegex(@"\A[0-9][0-9A-Za-z.!+]{0,40}\z")]
     private static partial Regex Version();

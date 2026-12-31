@@ -11,7 +11,11 @@ public sealed record ChatToolAnswer(ChatToolCall Call, string Text, bool IsError
 public sealed record ChatReply(IReadOnlyList<ChatToolCall> Calls, string? Problem = null);
 
 /// <summary>Something went wrong that the person can read about and act on.</summary>
-public sealed class ChatProblem(string message, Exception? cause = null) : Exception(message, cause);
+public sealed class ChatProblem(string message, Exception? cause = null) : Exception(message, cause)
+{
+    /// <summary>The HTTP status of a refusal.</summary>
+    public int? Status { get; internal set; }
+}
 
 public interface IChatProvider
 {

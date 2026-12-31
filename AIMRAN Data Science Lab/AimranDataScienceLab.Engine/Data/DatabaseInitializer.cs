@@ -486,6 +486,16 @@ public static class DatabaseInitializer
                 last_used_at TEXT,
                 revoked_at   TEXT
             );
+
+            CREATE TABLE IF NOT EXISTS agent_tool_servers (
+                id       TEXT PRIMARY KEY,
+                user_id  TEXT NOT NULL,
+                key      TEXT NOT NULL,
+                listing  TEXT NOT NULL,
+                setup    TEXT NOT NULL,
+                enabled  INTEGER NOT NULL,
+                added_at TEXT NOT NULL
+            );
             """;
         cmd.ExecuteNonQuery();
     }

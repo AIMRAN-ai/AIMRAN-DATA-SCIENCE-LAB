@@ -10,7 +10,7 @@ namespace AIMRAN_Data_Science_Lab.Services.Agent;
 /// <summary>Everything AI can do in the lab, and what the tools share.</summary>
 public static partial class LabTools
 {
-    public static readonly IReadOnlyList<LabTool> All = [.. DatasetTools.All, .. ModelTools.All, .. FileTools.All, .. SystemTools.All];
+    public static readonly IReadOnlyList<LabTool> All = [.. DatasetTools.All, .. ModelTools.All, .. FileTools.All, .. SystemTools.All, .. MarketplaceTools.All];
 
     private static readonly JsonSerializerOptions Readable = new()
     {

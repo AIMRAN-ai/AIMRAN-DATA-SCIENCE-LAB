@@ -7,9 +7,11 @@ All notable changes to this project will be documented in this file.
 ### Added
 - AI control page: tools on this computer, such as Codex and OpenCode, can work in the lab over MCP, with a setup to copy for each. See docs/ai-control.md.
 - AI chat beside the workbench, with Ollama or your own Claude, OpenAI or Gemini key. It shows each action it takes in the lab.
+- Marketplace: add AI tool servers, Python packages and Hugging Face models after seeing their source, version and permissions. VS Code extensions are listed as not compatible.
 - Approval cards for training, installs, code, deletions and other risky steps; undo and an activity log for the rest.
 
 ### Changed
+- The Marketplace page no longer needs the platform service on port 8000, and no longer searches Conda, crates.io and NuGet, which the lab can't install from.
 - Imports, cleaning, profiles, training, model tests and charts work on the real data. Cleaning saves a new version.
 - The Python MCP server on port 8900 now needs a secret (`AIMRAN_MCP_TOKEN`, or `data/mcp.token`), stays inside the project,
   and refuses actions set to "confirm", such as promoting a model or running most commands.

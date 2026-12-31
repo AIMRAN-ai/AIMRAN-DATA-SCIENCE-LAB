@@ -33,7 +33,7 @@ The lab must be open, with you signed in. Viewers can't use AI control. Nothing 
 |---|---|
 | Runs at once | Reading: lists, previews, profiles, outliers, model tests, predictions, files |
 | Runs at once, and can be undone | Import from the lab's folder, clean, chart, create a project or experiment, write a file |
-| Waits for you | Train, run code, install or remove a package, mark a model, start or stop an engine, delete, import from elsewhere |
+| Waits for you | Train, run code, install or remove a package, add a tool server, download a model, use a tool from an added server, mark a model, start or stop an engine, delete, import from elsewhere |
 | Never | Delete a model, or anything a trained model depends on |
 
 A request waits ten minutes. Signing out or closing the lab cancels it. The card shows the exact arguments; read code before you
@@ -41,6 +41,20 @@ approve it, because it runs with your account's rights and the file limits below
 
 File tools stay in the lab's folder (**Lab status** and the environment variable `AIMRAN_WORKSPACE` name it) and never open keys, `.env` files, databases or
 `.git`. What a tool reads may be sent to the AI service behind it.
+
+## Marketplace
+
+**Marketplace** adds things from public sites. The lab doesn't review them. **Review** shows the source, version, permissions and, for a
+tool server, the exact command, before anything is added.
+
+- **AI tool servers** come from the MCP registry. The lab starts npm packages with `npx` (needs Node.js) and PyPI packages with `uvx`
+  (needs uv), at an exact version, or connects to a server over https. Docker images aren't supported, nor are servers that need a
+  sign-in on a web page. A server runs with your account's rights. It isn't given the lab's own keys and settings, and keys you type in are stored
+  encrypted. Its tools join your next chat in the lab, and each use waits for your approval. Codex and other connected tools don't see them.
+- **Python packages** come from PyPI, by exact name, and go into the lab's Python engine. The offline build refuses changes to its packages.
+- **Models** come from Hugging Face: a GGUF file goes into Ollama, other files into `models/` in the lab's folder, checked against
+  their hash. Files that can run code when opened, such as `.bin` and `.pkl`, are left out. Models that ask you to sign in aren't supported.
+- **VS Code extensions** are only listed. The lab's editor can't run them.
 
 ## The Python server
 
