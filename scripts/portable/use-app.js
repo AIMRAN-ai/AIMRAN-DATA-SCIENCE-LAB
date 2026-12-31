@@ -122,8 +122,12 @@ const says = (where, what, time = 60000) => page.waitForFunction(([where, what])
 const copied = () => desktop ? execFileSync('powershell', ['-NoProfile', '-Command', 'Get-Clipboard -Raw']).toString() : page.evaluate(() => navigator.clipboard.readText());
 
 // A failed click comes with a long log. This leaves out what repeats and what only says that it goes on trying.
-const why = error => [...new Set(error.message.replace(/\x1b\[\d+m/g, '').split('\n').map(line => line.trim()))]
-  .filter(line => !/^(- )?((\d+ × )?waiting (for element|\d+ms)|attempting|retrying|scrolling|done scrolling)|^$/.test(line)).slice(0, 8).join(' ');
+// Python names the error in its last line, so the end of a long text stays too.
+const why = error => {
+  const lines = [...new Set(error.message.replace(/\x1b\[\d+m/g, '').split('\n').map(line => line.trim()))]
+    .filter(line => !/^(- )?((\d+ × )?waiting (for element|\d+ms)|attempting|retrying|scrolling|done scrolling)|^$/.test(line));
+  return (lines.length > 12 ? [...lines.slice(0, 8), '…', ...lines.slice(-4)] : lines).join(' ');
+};
 
 async function step(name, act, { needed } = {}) {
   const began = Date.now();

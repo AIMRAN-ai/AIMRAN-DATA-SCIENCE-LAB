@@ -30,7 +30,9 @@ public sealed partial class ToolServers(SqliteConnectionFactory db, ISecretStore
 
     // What a program needs to find its files and reach the internet. Nothing else of the lab's is passed on.
     private static readonly string[] PassedOn =
-        ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE"];
+        ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE",
+         // Where Windows and its parts are. Programs there count on these, and the MCP library's own list leaves them out.
+         "WINDIR", "COMSPEC", "PROGRAMDATA"];
 
     private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(20);
     internal TimeSpan LongestCall { get; set; } = TimeSpan.FromMinutes(10);

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using AIMRAN_Data_Science_Lab.Services;
 using AIMRAN_Data_Science_Lab.Services.Local;
+using AIMRAN_Data_Science_Lab.Services.Marketplace;
 
 namespace AimranDataScienceLab.Shared.Tests;
 
@@ -111,6 +112,16 @@ public sealed class ScriptRunnerTests : IDisposable
             Assert.Equal("[] True", ran.Stdout.Trim());
         }
         finally { foreach (var (name, value) in before) Environment.SetEnvironmentVariable(name, value); }
+    }
+
+    /// <summary>matplotlib looks for the fonts there, and importing it fails without this setting.</summary>
+    [Fact]
+    public void Code_learns_where_windows_is()
+    {
+        if (!OperatingSystem.IsWindows()) Environment.SetEnvironmentVariable("WINDIR", @"C:\Windows");
+        var windows = Environment.GetEnvironmentVariable("WINDIR")!;
+
+        Assert.Equal(windows, ToolServers.PlainEnvironment().GetValueOrDefault("WINDIR"));
     }
 
     [Fact]
