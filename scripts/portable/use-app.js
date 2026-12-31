@@ -2,6 +2,7 @@
 //   node use-app.js <AIMRAN.exe or the web edition's address> <folder for pictures>
 // Ollama is a stand-in with a fixed script, so every run asks the lab for the same things.
 // For the web edition, LAB_DATA names the lab's folder and LAB_SETUP the file with the setup code. Its engine needs AIMRAN_MANAGED=1.
+// LAB_WINDOW, such as 752x498, gives the web edition the Windows app's styles and a window of that size.
 // Don't run it as an administrator on Windows, because WebView2 ignores WEBVIEW2_ variables then. Use.ps1 takes care of that.
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs'), http = require('http'), net = require('net'), path = require('path');
@@ -46,7 +47,12 @@ async function open() {
     }
   } else {
     browser ??= await chromium.launch();
-    page = await browser.newPage({ viewport: { width: 1280, height: 800 }, permissions: ['clipboard-read', 'clipboard-write'] });
+    const [width, height] = (process.env.LAB_WINDOW ?? '1280x800').split('x').map(Number);
+    page = await browser.newPage({ viewport: { width, height }, permissions: ['clipboard-read', 'clipboard-write'] });
+    if (process.env.LAB_WINDOW) {
+      await page.route(/\/(theme|animations)\.[^/]*css/, route => route.abort());
+      await page.route(/\/app\.[^/]*css/, route => route.fulfill({ path: path.join(__dirname, '../../AIMRAN Data Science Lab/wwwroot/app.css') }));
+    }
     await page.goto(target);
   }
   page.setDefaultTimeout(desktop ? 20000 : 5000);
@@ -54,6 +60,7 @@ async function open() {
   await page.waitForSelector('.ide-menu .account-link');
   for (const port of [8100].concat(desktop ? [8200, 8300] : []))
     for (let tries = 0; !await listens(port); tries++) { if (tries > 180) throw new Error(`Nothing answers on port ${port}.`); await pause(1000); }
+  return page.evaluate(() => `${innerWidth} by ${innerHeight}`);
 }
 
 async function close(...force) {
@@ -113,6 +120,10 @@ const says = (where, what, time = 60000) => page.waitForFunction(([where, what])
 }, [where, what.source ?? what], { timeout: time }).then(async found => (await found.jsonValue()).replace(/\s+/g, ' ').trim());
 const copied = () => desktop ? execFileSync('powershell', ['-NoProfile', '-Command', 'Get-Clipboard -Raw']).toString() : page.evaluate(() => navigator.clipboard.readText());
 
+// A failed click comes with a long log. This leaves out what repeats and what only says that it goes on trying.
+const why = error => [...new Set(error.message.replace(/\x1b\[\d+m/g, '').split('\n').map(line => line.trim()))]
+  .filter(line => !/^(- )?((\d+ × )?waiting (for element|\d+ms)|attempting|retrying|scrolling|done scrolling)|^$/.test(line)).slice(0, 8).join(' ');
+
 async function step(name, act, { needed } = {}) {
   const began = Date.now();
   let result;
@@ -122,7 +133,7 @@ async function step(name, act, { needed } = {}) {
     let hidden = page ? await unreadable() : [];
     if (hidden.length) { await pause(500); hidden = await unreadable(); } // Colours may be on their way.
     if (hidden.length) throw new Error(`Nobody can read: ${[...new Set(hidden)].join(', ')}`);
-  } catch (error) { failed.push(name); result = `FAILED. ${error.message.split('\n').slice(0, 4).join(' ')}`; }
+  } catch (error) { failed.push(name); result = `FAILED. ${why(error)}`; }
   console.log(`${name} (${((Date.now() - began) / 1000).toFixed(1)} s): ${result ?? 'fine'}`);
   const picture = path.join(pictures, `${`${++number}`.padStart(2, '0')} ${name}.png`);
   await page?.screenshot({ path: picture }).catch(error => console.log('     no picture:', error.message.split('\n')[0]));
