@@ -28,6 +28,9 @@ misreads a picture. It gets the picture too if its model can see. For Ollama tha
 
 The setups for Codex, OpenCode and Claude Code were tested with the real programs. Those for Cursor and VS Code follow their documented format.
 
+Codex asks in its own window too, before a step that waits for you in the lab. `codex exec` has nobody to ask and refuses such steps
+itself. If you want only the lab to ask, add `default_tools_approval_mode = "approve"` under `[mcp_servers.aimran-lab]`.
+
 The lab must be open, with you signed in. Viewers can't use AI control. Nothing listens until a tool is connected, and then only on
 `127.0.0.1`, port 8901. Set `AIMRAN_MCP_PORT` to use another port. **Disconnect** makes a secret useless at once.
 
