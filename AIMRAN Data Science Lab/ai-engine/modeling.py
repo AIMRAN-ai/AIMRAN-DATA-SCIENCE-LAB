@@ -101,6 +101,16 @@ def normalize(value):
     return re.sub(r"[-_ ]", "", value.lower())
 
 
+def names_groups(y):
+    """Whether a column holds categories. Numbers only do when there are a few that repeat."""
+    kinds = y.nunique()
+    return (
+        not pd.api.types.is_numeric_dtype(y)
+        or kinds <= 2
+        or (kinds <= 10 and 2 * kinds <= len(y) and (y % 1 == 0).all())
+    )
+
+
 def estimator(request, y, options):
     if normalize(request.framework) not in {"sklearn", "scikitlearn"}:
         raise ValueError("Supported framework: scikit-learn.")
@@ -133,11 +143,7 @@ def estimator(request, y, options):
     task = (
         forced
         or request.task
-        or (
-            "classification"
-            if type_of_target(y) in {"binary", "multiclass"}
-            else "regression"
-        )
+        or ("classification" if names_groups(y) else "regression")
     )
     classification = task == "classification"
     seed = request.random_state
@@ -254,7 +260,8 @@ def fit(request: TrainRequest):
         counts = y.value_counts()
         if len(counts) < 2 or counts.min() < 2:
             raise ValueError(
-                "Use at least two classes and at least two rows per class."
+                f"To predict categories, '{target}' needs at least two different values, "
+                "each in at least two rows."
             )
         stratify = y
     train, test, y_train, y_test = train_test_split(

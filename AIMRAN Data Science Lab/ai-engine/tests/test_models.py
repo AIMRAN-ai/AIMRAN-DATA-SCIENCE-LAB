@@ -167,6 +167,53 @@ class ModelAPI(unittest.TestCase):
                     "predict", {"model_path": a["model_path"], "input_data": [{"x": 5}]}
                 )
 
+    def test_tree_models_tell_amounts_from_categories(self):
+        targets = {
+            "sales": ("regression", [100 + 3 * i for i in range(60)]),
+            "age": ("regression", [20 + i % 30 for i in range(60)]),
+            "price": ("regression", [1.25 * i for i in range(60)]),
+            "bought": ("classification", [i // 30 for i in range(60)]),
+            "stars": ("classification", [1 + i // 12 for i in range(60)]),
+            "city": ("classification", ["Delhi" if i < 30 else "Pune" for i in range(60)]),
+        }
+        for target, (task, values) in targets.items():
+            with self.subTest(target=target):
+                pd.DataFrame({"x": range(60), target: values}).to_csv(
+                    self.root / "kinds.csv", index=False
+                )
+                for algorithm in ("random_forest", "decision_tree"):
+                    info = self.post(
+                        "train",
+                        {
+                            **self.train,
+                            "dataset_path": "kinds.csv",
+                            "algorithm": algorithm,
+                            "target_column": target,
+                        },
+                    )
+                    self.assertEqual(info["task"], task)
+
+    def test_ten_rows_of_whole_numbers_are_amounts(self):
+        (self.root / "orders.csv").write_text(
+            "day,orders\n" + "".join(f"{d},{180 + 11 * d}\n" for d in range(1, 11))
+        )
+        info = self.post(
+            "train",
+            {**self.train, "dataset_path": "orders.csv", "algorithm": "decision_tree"},
+        )
+        self.assertEqual(info["task"], "regression")
+
+    def test_a_column_of_names_says_what_is_missing(self):
+        pd.DataFrame({"x": range(6), "name": list("abcdef")}).to_csv(
+            self.root / "names.csv", index=False
+        )
+        answer = self.post(
+            "train",
+            {**self.train, "dataset_path": "names.csv", "algorithm": "random_forest"},
+            422,
+        )
+        self.assertIn("'name' needs at least two different values", answer["detail"])
+
     def test_other_table_formats(self):
         for ext in ("xlsx", "json", "parquet", "tsv"):
             with self.subTest(ext=ext):
