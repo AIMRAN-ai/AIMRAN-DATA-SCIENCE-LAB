@@ -323,6 +323,30 @@ def looks_like_date(text):
     return len(text) >= 6 and any(c.isdigit() for c in text)
 
 
+# 03/04/2025 is the 3rd of April or the 4th of March.
+DAY_AND_MONTH = re.compile(r"\s*(\d{1,2})([/.-])(\d{1,2})\2(?:\d{4}|\d{2})\b")
+
+
+def day_order(present, day_first):
+    """Says if the day comes first, and how a date that fits both ways was read.
+
+    A number over 12 can only be a day, so one such date settles how the rest of the column is written.
+    """
+    found = [m for m in map(DAY_AND_MONTH.match, present.unique()) if m]
+    pairs = [(m.string, int(m[1]), int(m[3])) for m in found]
+    days, months = any(a > 12 for _, a, _ in pairs), any(b > 12 for _, _, b in pairs)
+    why = ""
+    if days and months:
+        why = ". This column has dates written both ways, so check them"
+    elif days or months:
+        day_first, why = days, ", as other dates in this column are written"
+    unclear = next((text for text, a, b in pairs if a != b and max(a, b) <= 12), None)
+    if unclear is None:
+        return day_first, []
+    order = "day" if day_first else "month"
+    return day_first, [f"'{unclear.strip()[:40]}' was read with the {order} first{why}"]
+
+
 def read_dates(present, day_first):
     likely = present[present.map(looks_like_date)]
     with warnings.catch_warnings():
@@ -355,7 +379,8 @@ def normalize_date_time(frame, columns, *, day_first=False):
     frame, details = frame.copy(), []
     for name in chosen(frame, columns, lambda c: holds_dates(c, day_first)):
         present = frame[name][~missing(frame[name])]
-        dates = read_dates(present, day_first)
+        order, how = day_order(present, day_first)
+        dates = read_dates(present, order)
         frame.loc[dates.index, name] = dates.map(written).astype(object)
         odd = present.drop(dates.index)
         if len(odd):
@@ -363,6 +388,7 @@ def normalize_date_time(frame, columns, *, day_first=False):
             details.append(
                 f"{name}: {count(len(odd), *was)} left as it is, such as '{odd.iloc[0][:40]}'"
             )
+        details += [f"{name}: {line}" for line in how]
     return frame, details
 
 

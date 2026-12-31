@@ -7,6 +7,7 @@
 @inject IDatasetService DatasetService
 
 <PageTitle>Data Cleaning Studio - DS-Workbench</PageTitle>
+<RefreshAfterAi Load="LoadDatasetsAsync" />
 
 <div class="page-container">
     <header class="page-header">
@@ -35,7 +36,7 @@
                 <option value="">-- Select a dataset --</option>
                 @foreach (var dataset in _datasets)
                 {
-                    <option value="@dataset.Id">@dataset.Name v@(dataset.Version) (@dataset.Format)</option>
+                    <option @key="dataset.Id" value="@dataset.Id">@dataset.Name v@(dataset.Version) (@dataset.Format)</option>
                 }
             </select>
         </div>
@@ -348,6 +349,13 @@
                                     Turn Amounts into Numbers
                                 </button>
                             </div>
+                            <label class="date-order">
+                                A date like 03/04/2025 is
+                                <select @bind="_dateOrder">
+                                    <option value="day">3 April (day first)</option>
+                                    <option value="month">4 March (month first)</option>
+                                </select>
+                            </label>
                         </div>
                     </div>
                 </div>
@@ -512,12 +520,15 @@
     private OutlierDetectionMethod _selectedOutlierMethod = OutlierDetectionMethod.IQR;
     private int _autoCleanAggressiveness = 1;
     private bool _showAutoCleanDialog;
+    private string _dateOrder = CleaningStep.DayFirstHere ? "day" : "month";
 
     protected override async Task OnInitializedAsync()
     {
-        _datasets = (await DatasetService.GetAllAsync()).ToList();
+        await LoadDatasetsAsync();
         _pipelines = (await RuleService.GetPipelinesAsync(includeTemplates: true)).ToList();
     }
+
+    private async Task LoadDatasetsAsync() => _datasets = (await DatasetService.GetAllAsync()).ToList();
 
     private Task OnDatasetSelected()
     {
@@ -575,10 +586,10 @@
             _noticeDetails = [];
             return;
         }
-        var outcome = await CleaningService.ApplyAsync(id, steps);
+        var outcome = await CleaningService.ApplyAsync(id, [.. steps.Select(s => s.ReadingDates(_dateOrder == "day"))]);
         if (outcome.Changed)
         {
-            _datasets = (await DatasetService.GetAllAsync()).ToList();
+            await LoadDatasetsAsync();
             _selectedDatasetId = outcome.Result.Id;
             _currentProfile = null;
             _outlierResult = null;

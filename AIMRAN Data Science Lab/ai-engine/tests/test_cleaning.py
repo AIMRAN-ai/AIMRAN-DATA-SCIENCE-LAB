@@ -155,6 +155,32 @@ class CleaningTests(unittest.TestCase):
         self.assertEqual(after.splitlines()[1], "2024-04-03,1")
         self.assertEqual(after.splitlines()[2], "2024-05-06 07:08:00,2")
 
+    def test_a_day_over_12_settles_how_the_other_dates_are_read(self):
+        for dates, asked, read in (
+            (("03/04/2024", "25/12/2024"), False, ("2024-04-03", "2024-12-25")),
+            (("03/04/2024", "12/25/2024"), True, ("2024-03-04", "2024-12-25")),
+            (("3.4.24", "13.4.24"), False, ("2024-04-03", "2024-04-13")),
+        ):
+            text = "day,b\n" + "".join(f"{d},1\n" for d in dates)
+            after, _ = self.clean(text, "normalize_date_time", ["day"], day_first=asked)
+            self.assertEqual(after, "day,b\n" + "".join(f"{d},1\n" for d in read))
+            (self.root / "out.csv").unlink()
+
+    def test_says_how_dates_that_fit_both_ways_were_read(self):
+        both = "day,b\n05/05/2024,1\n03/04/2024,1\n"
+        for more, asked, says in (
+            ("", False, "day: '03/04/2024' was read with the month first"),
+            ("", True, "day: '03/04/2024' was read with the day first"),
+            ("25/12/2024,1\n", False, "day first, as other dates in this column are written"),
+            ("25/12/2024,1\n12/25/2024,1\n", False, "month first. This column has dates written both ways"),
+        ):
+            _, step = self.clean(both + more, "normalize_date_time", ["day"], day_first=asked)
+            self.assertEqual(len(step["details"]), 1)
+            self.assertIn(says, step["details"][0])
+            (self.root / "out.csv").unlink()
+        _, step = self.clean("day,b\n05/05/2024,1\n2024-03-04,1\n", "normalize_date_time", ["day"])
+        self.assertEqual(step["details"], [])
+
     def test_remove_duplicates(self):
         after, step = self.clean("a,b\n1,x\n1,x\n1,y\n", "remove_duplicates")
         self.assertEqual((after, step["rows_removed"]), ("a,b\n1,x\n1,y\n", 1))

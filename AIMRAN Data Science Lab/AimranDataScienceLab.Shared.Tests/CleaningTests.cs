@@ -43,6 +43,26 @@ public sealed class CleaningTests : IDisposable
             _lab.Engine.Requests.Single().Body.GetProperty("steps").GetRawText());
     }
 
+    [Theory]
+    [InlineData("en-IN", true)]
+    [InlineData("en-US", false)]
+    public async Task Unclear_dates_are_read_as_this_computer_writes_them_unless_the_step_says_otherwise(string region, bool dayFirst)
+    {
+        System.Globalization.CultureInfo.CurrentCulture = new(region);
+        _lab.Engine.On(Apply, _ => new { changed = false, rows_before = 1, rows_after = 1, columns_before = 2, columns_after = 2, steps = Array.Empty<object>() });
+        var sales = await _lab.ImportAsync("sales", "day,n\n03/04/2025,1\n");
+
+        await Cleaning.ApplyAsync(sales.Id,
+        [
+            new(CleaningOperationType.NormalizeDateTime),
+            new(CleaningOperationType.NormalizeDateTime, Options: new Dictionary<string, object?> { ["day_first"] = !dayFirst }),
+            new(CleaningOperationType.TrimWhitespace)
+        ]);
+
+        var options = _lab.Engine.Requests.Single().Body.GetProperty("steps").EnumerateArray().Select(s => s.GetProperty("options").GetRawText());
+        Assert.Equal([$$"""{"day_first":{{(dayFirst ? "true" : "false")}}}""", $$"""{"day_first":{{(dayFirst ? "false" : "true")}}}""", "{}"], options);
+    }
+
     [Fact]
     public async Task Nothing_to_change_saves_nothing()
     {

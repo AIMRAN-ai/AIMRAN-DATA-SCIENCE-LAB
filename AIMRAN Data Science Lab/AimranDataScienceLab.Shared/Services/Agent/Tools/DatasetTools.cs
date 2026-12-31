@@ -125,7 +125,7 @@ internal static class DatasetTools
                     new("operation", ToolType.Text, "What to do.", Required: true, Choices: Steps),
                     new("columns", ToolType.List, "Only these columns. Every column that suits the step if left out.", Items: new("column", ToolType.Text, "A column name.")),
                     new("options", ToolType.Object, "impute_constant: value. replace_values: find, replace_with. remove_outliers, cap_outliers: threshold. " +
-                        "drop_missing_rows, drop_missing_columns: threshold (0 to 1). normalize_case: style. parse_numbers: decimal. normalize_date_time: day_first. remove_duplicates: keep.")
+                        "drop_missing_rows, drop_missing_columns: threshold (0 to 1). normalize_case: style. parse_numbers: decimal. normalize_date_time: day_first (true or false, for dates like 03/04/2025 that fit both ways; as this computer writes them if left out). remove_duplicates: keep.")
                 ])),
                 new("level", ToolType.Text, "How much to change when no steps are given. balanced if left out.", Choices: ["conservative", "balanced", "aggressive"])
             ], AimranPermission.ImportDataset, ToolRisk.Undoable,

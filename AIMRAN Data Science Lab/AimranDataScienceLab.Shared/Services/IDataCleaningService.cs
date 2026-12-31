@@ -21,6 +21,16 @@ public sealed record CleaningStep(
     IReadOnlyList<string>? Columns = null,
     IReadOnlyDictionary<string, object?>? Options = null)
 {
+    private const string DayFirst = "day_first";
+
+    /// <summary>Whether this computer writes the day before the month.</summary>
+    public static bool DayFirstHere => System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern is var date && date.IndexOf('d') < date.IndexOf('M');
+
+    /// <summary>How to read dates like 03/04/2025, unless the step says it already.</summary>
+    public CleaningStep ReadingDates(bool dayFirst) => Operation != CleaningOperationType.NormalizeDateTime || Options?.ContainsKey(DayFirst) == true
+        ? this
+        : this with { Options = new Dictionary<string, object?>(Options ?? new Dictionary<string, object?>()) { [DayFirst] = dayFirst } };
+
     public static IReadOnlyList<CleaningStep> Of(CleaningPipeline pipeline) =>
     [
         .. pipeline.Steps.Where(s => s.IsEnabled).OrderBy(s => s.Order).Select(s =>

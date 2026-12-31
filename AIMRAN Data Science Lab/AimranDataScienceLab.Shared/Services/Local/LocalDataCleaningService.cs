@@ -23,7 +23,7 @@ public sealed class LocalDataCleaningService(
             var result = await engine.CleanTableAsync(
                 source,
                 output,
-                [.. steps.Select(s => new PythonCleaningStep(
+                [.. steps.Select(s => s.ReadingDates(CleaningStep.DayFirstHere)).Select(s => new PythonCleaningStep(
                     JsonNamingPolicy.SnakeCaseLower.ConvertName(s.Operation.ToString()), s.Columns, s.Options ?? new Dictionary<string, object?>()))],
                 cancellationToken);
             if (result.Changed)
