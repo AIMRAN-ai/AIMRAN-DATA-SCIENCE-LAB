@@ -153,4 +153,18 @@ public sealed class ToolServersTests : IAsyncLifetime
         _listing = _listing with { Name = "io.example/file" };
         Assert.Equal("file-2", (await AddAsync()).Key);
     }
+
+    [Fact]
+    public async Task Tool_that_never_answers_is_given_up()
+    {
+        await AddAsync();
+        Servers.LongestCall = TimeSpan.Zero;
+        var call = _lab.Get<LabToolRunner>().CallAsync(new(_ana.UserId, "AI chat", "c"), "other-lab_lab_status", default, TimeSpan.FromSeconds(20), default);
+        LabCall? waiting;
+        while ((waiting = _lab.Get<LabCalls>().WaitingFor(_ana.UserId).FirstOrDefault()) is null) await Task.Delay(20);
+        _lab.Get<LabCalls>().Decide(_ana.UserId, waiting.Id, true);
+        var result = await call;
+        Assert.True(result.IsError);
+        Assert.Contains("didn't answer", result.Text);
+    }
 }

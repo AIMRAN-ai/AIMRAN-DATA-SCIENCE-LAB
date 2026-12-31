@@ -33,6 +33,7 @@ public sealed partial class ToolServers(SqliteConnectionFactory db, ISecretStore
         ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE"];
 
     private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(20);
+    internal TimeSpan LongestCall { get; set; } = TimeSpan.FromMinutes(10);
     private readonly Dictionary<string, Task<Running>> _running = [];
     private readonly HttpClient _http = ChatHttp.Client();
 
@@ -197,7 +198,13 @@ public sealed partial class ToolServers(SqliteConnectionFactory db, ISecretStore
     private async Task<LabToolResult> CallAsync(ToolServer server, McpClient client, string tool, LabArguments arguments, CancellationToken ct)
     {
         CallToolResult result;
-        try { result = await client.CallToolAsync(tool, JsonSerializer.Deserialize<Dictionary<string, object?>>(arguments.Json), cancellationToken: ct); }
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        patience.CancelAfter(LongestCall);
+        try { result = await client.CallToolAsync(tool, JsonSerializer.Deserialize<Dictionary<string, object?>>(arguments.Json), cancellationToken: patience.Token); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return LabToolResult.Error($"{server.Listing.Title} didn't answer within {LongestCall.TotalMinutes:0} minutes. It may still be working on this.");
+        }
         catch (McpException error) { return LabToolResult.Error(error.Message); }
         catch (Exception error) when (error is not OperationCanceledException)
         {

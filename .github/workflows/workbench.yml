@@ -45,3 +45,16 @@ jobs:
             10.0.x
             11.0.100
       - run: dotnet test "AIMRAN Data Science Lab/AimranDataScienceLab.Shared.Tests" -c Release
+  windows-app:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.100'
+      - run: |
+          '{"sdk":{"version":"11.0.100"}}' | Set-Content global.json
+          dotnet workload install maui-windows
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build "AIMRAN Data Science Lab/AIMRAN Data Science Lab.csproj" -c Release -r win-x64
