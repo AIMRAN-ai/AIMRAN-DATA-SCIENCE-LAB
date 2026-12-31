@@ -72,8 +72,7 @@ const screen = file => execFileSync('powershell', ['-NoProfile', '-Command', `
   $area = [Windows.Forms.SystemInformation]::VirtualScreen
   $picture = New-Object Drawing.Bitmap $area.Width, $area.Height
   [Drawing.Graphics]::FromImage($picture).CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
-  $picture.Save('${file}')
-  Get-CimInstance Win32_Process -Filter "Name='AIMRAN.exe' or Name='msedgewebview2.exe'" | ForEach-Object { "$($_.Name) $($_.CommandLine)".Substring(0, [Math]::Min(400, "$($_.Name) $($_.CommandLine)".Length)) }`]).toString();
+  $picture.Save('${file}')`]);
 
 const listens = port => new Promise(done => {
   const socket = net.connect(port, '127.0.0.1', () => { socket.destroy(); done(true); }).on('error', () => done(false));
@@ -127,7 +126,7 @@ async function step(name, act, { needed } = {}) {
   console.log(`${name} (${((Date.now() - began) / 1000).toFixed(1)} s): ${result ?? 'fine'}`);
   const picture = path.join(pictures, `${`${++number}`.padStart(2, '0')} ${name}.png`);
   await page?.screenshot({ path: picture }).catch(error => console.log('     no picture:', error.message.split('\n')[0]));
-  if (desktop && (number === 1 || !page && failed.includes(name))) try { console.log(screen(picture.replace('.png', ' (screen).png'))); } catch (error) { console.log('     no picture of the screen:', error.message.split('\n')[0]); }
+  if (desktop && (number === 1 || !page && failed.includes(name))) try { screen(picture.replace('.png', ' (screen).png')); } catch (error) { console.log('     no picture of the screen:', error.message.split('\n')[0]); }
   if (needed && failed.includes(name)) throw new Error(`The rest needs this step: ${name}.`);
 }
 

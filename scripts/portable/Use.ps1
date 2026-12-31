@@ -16,6 +16,7 @@ if ($AsPerson) {
         $env:LOCALAPPDATA = "$env:USERPROFILE\AppData\Local"
         $env:TEMP = $env:TMP = "$env:LOCALAPPDATA\Temp"
         $env:PLAYWRIGHT = "$Temp\use\node_modules\playwright-core"
+        [Console]::OutputEncoding = [Text.Encoding]::UTF8
         node "$PSScriptRoot\use-app.js" "$Temp\Lab test\AIMRAN\AIMRAN.exe" $pictures 2>&1 | ForEach-Object { "$_" | Add-Content $steps }
         exit $LASTEXITCODE
     } catch {
