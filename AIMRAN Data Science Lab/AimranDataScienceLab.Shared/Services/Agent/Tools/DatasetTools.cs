@@ -101,6 +101,8 @@ internal static class DatasetTools
             {
                 var workspace = context.Get<LabWorkspace>();
                 var given = context.Arguments.Text("path")!.Trim().Trim('"');
+                // Windows signs in to a server just to see whether a file is there, before anyone has approved.
+                if (given.StartsWith(@"\\") || given.StartsWith("//")) throw new InvalidOperationException("Network paths can't be imported. Copy the file to this computer first.");
                 var outside = Path.IsPathFullyQualified(given) && !workspace.Contains(given);
                 var path = outside ? Path.GetFullPath(given) : workspace.Resolve(given);
                 if (!File.Exists(path)) throw new InvalidOperationException($"There is no file at {given}.");

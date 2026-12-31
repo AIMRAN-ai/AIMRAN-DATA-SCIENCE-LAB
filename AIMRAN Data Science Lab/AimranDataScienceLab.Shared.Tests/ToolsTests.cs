@@ -154,6 +154,13 @@ public sealed class ToolsTests : IDisposable
         Assert.True(File.Exists(outside));
     }
 
+    [Theory]
+    [InlineData(@"\\server\share\a.csv")]
+    [InlineData("//server/share/a.csv")]
+    [InlineData(@"\\?\C:\a.csv")]
+    public async Task Network_paths_are_refused_before_anything_looks_at_them(string path) =>
+        Assert.Contains("Copy the file", await Refused("dataset_import", new { path }));
+
     [Fact]
     public async Task Clean_saves_a_version_that_undo_removes()
     {

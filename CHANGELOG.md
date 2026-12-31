@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- AI control page: tools on this computer, such as Codex and OpenCode, can work in the lab over MCP. See docs/ai-control.md.
+- Approval cards for training, installs, code, deletions and other risky steps; undo and an activity log for the rest.
+
+### Changed
+- Imports, cleaning, profiles, training, model tests and charts work on the real data. Cleaning saves a new version.
+- The Python MCP server on port 8900 now needs a secret (`AIMRAN_MCP_TOKEN`, or `data/mcp.token`), stays inside the project,
+  and refuses actions set to "confirm", such as promoting a model or running most commands.
+
+### Fixed
+- Rolling back an agent session without naming one no longer restores every snapshot ever taken.
+
 ## [0.3.0] - 2024-01-XX
 
 ### Added
