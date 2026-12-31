@@ -41,7 +41,7 @@
 }
 
 .role-badge {
-    color: var(--violet, #a78bfa);
+    color: #c5a3fa; /* These cards are dark in every theme. */
 }
 
 .table-wrapper {
