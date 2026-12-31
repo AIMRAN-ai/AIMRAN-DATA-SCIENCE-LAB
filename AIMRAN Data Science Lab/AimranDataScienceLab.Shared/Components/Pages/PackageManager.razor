@@ -2,6 +2,8 @@
 @inject IPackageManagerService PackageMgr
 
 <PageTitle>Packages - AIMRAN Data Science Lab</PageTitle>
+<ConfirmDelete @ref="_confirm" Deleted="StateHasChanged" />
+<RefreshAfterAi Load="LoadPackagesAsync" />
 
 <div class="page-container">
     <header class="page-header">
@@ -102,7 +104,7 @@
                         {
                             <div class="pkg-actions">
                                 <button class="btn-icon-sm danger" title="Uninstall"
-                                        @onclick="() => UninstallPackage(pkg.Name)"
+                                        @onclick='() => _confirm.AskAsync(new($"Uninstall {pkg.Name}?", "Whatever needs it stops working until you install it again.", () => UninstallPackage(pkg.Name), "Uninstall"))'
                                         disabled="@_isInstalling">🗑️</button>
                             </div>
                         }
@@ -114,6 +116,7 @@
 </div>
 
 @code {
+    private ConfirmDelete _confirm = default!;
     private List<PackageInfo> _packages = [];
     private bool _isLoading = true;
     private bool _isInstalling;
@@ -156,7 +159,11 @@
     {
         _isLoading = true;
         StateHasChanged();
+        await LoadPackagesAsync();
+    }
 
+    private async Task LoadPackagesAsync()
+    {
         try
         {
             _whyNot = await PackageMgr.WhyNotAsync();

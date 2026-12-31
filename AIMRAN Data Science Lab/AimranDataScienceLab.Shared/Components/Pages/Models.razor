@@ -1,10 +1,13 @@
 @page "/models"
 @inject IModelService ModelService
+@inject Deletions Deletions
 @inject IExperimentService ExperimentService
 @inject IDatasetService DatasetService
 @inject IAzureMlService AzureMlService
 
 <PageTitle>Model Lab - DS-Workbench</PageTitle>
+<ConfirmDelete @ref="_confirm" Deleted="LoadDataAsync" />
+<RefreshAfterAi Load="LoadDataAsync" />
 
 <div class="page-container">
     <header class="page-header">
@@ -62,7 +65,7 @@
         <div class="model-grid">
             @foreach (var model in _models.OrderByDescending(m => m.CreatedAt))
             {
-                <div class="model-card">
+                <div class="model-card" @key="model.Id">
                     <div class="model-header">
                         <div class="model-title">
                             <h3>@model.Name</h3>
@@ -124,7 +127,7 @@
                                 <button class="btn-icon" title="Deploy" @onclick="() => ShowDeployDialog(model)">🚀</button>
                                 <button class="btn-icon cloud" title="Deploy to Azure" @onclick="() => DeployToAzure(model)">☁️</button>
                             }
-                            <button class="btn-icon danger" title="Delete" @onclick="() => DeleteModel(model.Id)">🗑️</button>
+                            <button class="btn-icon danger" title="Delete" @onclick="() => _confirm.AskAsync(Deletions.OfModel(model.Id, model.Name, model.Version))">🗑️</button>
                         </div>
                     </div>
                 </div>
@@ -144,7 +147,7 @@
                         <option value="">Choose a dataset...</option>
                         @foreach (var dataset in _datasets)
                         {
-                            <option value="@dataset.Id">@dataset.Name v@(dataset.Version)</option>
+                            <option @key="dataset.Id" value="@dataset.Id">@dataset.Name v@(dataset.Version)</option>
                         }
                     </select>
                 </div>
@@ -229,7 +232,7 @@
                         <option value="">Select experiment...</option>
                         @foreach (var exp in _experiments.Where(e => e.Status == ExperimentStatus.Completed))
                         {
-                            <option value="@exp.Id">@exp.Name</option>
+                            <option @key="exp.Id" value="@exp.Id">@exp.Name</option>
                         }
                     </select>
                 </div>
@@ -267,6 +270,7 @@
 </div>
 
 @code {
+    private ConfirmDelete _confirm = default!;
     private List<MlModel> _models = [];
     private List<Experiment> _experiments = [];
     private List<Dataset> _datasets = [];
@@ -306,8 +310,6 @@
 
     private async Task LoadDataAsync()
     {
-        _isLoading = true;
-
         var modelsTask = ModelService.GetAllAsync();
         var experimentsTask = ExperimentService.GetAllAsync();
         var datasetsTask = DatasetService.GetAllAsync();
@@ -421,12 +423,6 @@
             result = await AzureMlService.DeployModelAsync(result.ResourceId, model.Name.ToLower().Replace(" ", "-"));
         }
         _error = result.IsSuccess ? null : result.ErrorMessage ?? "Azure didn't accept the model.";
-        await LoadDataAsync();
-    }
-
-    private async Task DeleteModel(Guid id)
-    {
-        await ModelService.DeleteAsync(id);
         await LoadDataAsync();
     }
 

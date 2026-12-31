@@ -9,6 +9,7 @@
 @inject NavigationManager Navigation
 
 <PageTitle>@(_project?.Name ?? "Workspace") - DS-Workbench</PageTitle>
+<RefreshAfterAi Load="LoadProjectAsync" />
 
 <div class="page-container">
     @if (_isLoading)
@@ -74,7 +75,7 @@
                                 <option value="">Choose a dataset...</option>
                                 @foreach (var ds in _datasets)
                                 {
-                                    <option value="@ds.Id">@ds.Name (v@(ds.Version) — @FormatBytes(ds.SizeBytes))</option>
+                                    <option @key="ds.Id" value="@ds.Id">@ds.Name (v@(ds.Version) — @FormatBytes(ds.SizeBytes))</option>
                                 }
                             </select>
                         </div>
@@ -354,21 +355,21 @@
     {
         _isLoading = true;
 
-        var projectTask = ProjectService.GetByIdAsync(ProjectId);
-        var datasetsTask = DatasetService.GetAllAsync();
         var metricsTask = ResourceMonitor.GetCurrentMetricsAsync();
-
-        await Task.WhenAll(projectTask, datasetsTask, metricsTask);
-
-        _project = await projectTask;
-        _datasets = (await datasetsTask).ToList();
+        await LoadProjectAsync();
         _metrics = await metricsTask;
-        await LoadSummaryAsync();
 
         _isLoading = false;
 
         // Auto-start resource monitoring
         _ = StartMonitoringAsync();
+    }
+
+    private async Task LoadProjectAsync()
+    {
+        _project = await ProjectService.GetByIdAsync(ProjectId);
+        _datasets = (await DatasetService.GetAllAsync()).ToList();
+        await LoadSummaryAsync();
     }
 
     private async Task LoadSummaryAsync()

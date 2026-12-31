@@ -1,0 +1,32 @@
+@* Loads a page's data again when AI has changed the lab, so that the page shows it at once. *@
+@using AIMRAN_Data_Science_Lab.Services.Agent
+@implements IDisposable
+@inject LabChanges Changes
+
+@code {
+    [Parameter, EditorRequired] public EventCallback Load { get; set; }
+
+    private bool _loading, _again;
+
+    protected override void OnInitialized() => Changes.Happened += Refresh;
+
+    private void Refresh() => _ = InvokeAsync(async () =>
+    {
+        // Changes that come while it loads need one more load, not one each.
+        _again = _loading;
+        if (_loading) return;
+        _loading = true;
+        try
+        {
+            do
+            {
+                _again = false;
+                await Load.InvokeAsync();
+            } while (_again);
+        }
+        catch (Exception error) { Console.Error.WriteLine(error.Message); } // The page goes on showing what it had.
+        finally { _loading = false; }
+    });
+
+    public void Dispose() => Changes.Happened -= Refresh;
+}

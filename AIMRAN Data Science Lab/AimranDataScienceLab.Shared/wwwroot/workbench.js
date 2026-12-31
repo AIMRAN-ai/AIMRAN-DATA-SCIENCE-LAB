@@ -41,6 +41,7 @@ export async function start(root,host,bridge,journal,scope,desktop,tools){
     await app.start();
 }
 export function route(path){app?.route(path)}
+export const showDialog=dialog=>dialog.showModal();
 export function dispose(host){if(app?.host===host){app.dispose();app=null}}
 class Workspace {
     constructor(root,host,bridge,journal,scope,desktop,tools){

@@ -1,0 +1,10 @@
+.confirm-delete { margin: auto; width: min(460px, calc(100vw - 32px)); padding: 20px 22px; background: var(--panel, #1e2228); color: var(--text, #e3e8ee); border: 1px solid var(--line, #343a42); border-radius: 8px; box-shadow: 0 12px 40px rgb(0 0 0 / .45); }
+.confirm-delete::backdrop { background: rgb(0 0 0 / .5); }
+.confirm-delete h2 { margin: 0 0 8px; font-size: 17px; line-height: 1.35; color: inherit; overflow-wrap: anywhere; }
+.confirm-delete p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.confirm-delete .problem { padding: 8px 10px; background: var(--bg, #171a1f); border-left: 3px solid var(--gold, #f6bb72); }
+.confirm-delete form { display: flex; justify-content: flex-end; gap: 8px; margin: 0; }
+.confirm-delete button { min-width: 92px; min-height: 36px; padding: 6px 14px; border-radius: 5px; border: 1px solid var(--line, #343a42); background: transparent; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
+.confirm-delete .delete { background: #b3261e; border-color: #b3261e; color: #fff; font-weight: 600; }
+.confirm-delete button:disabled { opacity: .6; cursor: default; }
+.confirm-delete button:focus-visible { outline: 2px solid var(--text, #e3e8ee); outline-offset: 2px; }

@@ -1,9 +1,12 @@
 @page "/datasets"
 @inject IDatasetService DatasetService
+@inject Deletions Deletions
 @inject IAzureStorageService AzureStorage
 @inject LabWorkspace Lab
 
 <PageTitle>Datasets - DS-Workbench</PageTitle>
+<ConfirmDelete @ref="_confirm" Deleted="LoadDataAsync" />
+<RefreshAfterAi Load="LoadDataAsync" />
 
 <div class="page-container">
     <header class="page-header">
@@ -68,7 +71,7 @@
         <div class="dataset-grid">
             @foreach (var dataset in FilteredDatasets)
             {
-                <div class="dataset-card">
+                <div class="dataset-card" @key="dataset.Id">
                     <div class="dataset-header">
                         <span class="dataset-icon">@GetFormatIcon(dataset.Format)</span>
                         <div class="dataset-info">
@@ -91,7 +94,7 @@
                         <div class="dataset-actions">
                             <button class="btn-icon" title="Preview" @onclick="() => PreviewDataset(dataset)">👁️</button>
                             <button class="btn-icon" title="New Version" @onclick="() => ShowVersionDialog(dataset)">📝</button>
-                            <button class="btn-icon" title="Delete" @onclick="() => DeleteDataset(dataset.Id)">🗑️</button>
+                            <button class="btn-icon" title="Delete" @onclick="() => _confirm.AskAsync(Deletions.Of(dataset))">🗑️</button>
                         </div>
                     </div>
                 </div>
@@ -187,6 +190,7 @@
 </div>
 
 @code {
+    private ConfirmDelete _confirm = default!;
     private List<Dataset> _datasets = [];
     private bool _isLoading = true;
     private bool _isAzureConfigured;
@@ -220,7 +224,6 @@
 
     private async Task LoadDataAsync()
     {
-        _isLoading = true;
         _datasets = (await DatasetService.GetAllAsync()).ToList();
         _isAzureConfigured = await AzureStorage.IsConfiguredAsync();
         _isLoading = false;
@@ -292,12 +295,6 @@
     }
 
     private void HidePreview() => _previewOf = null;
-
-    private async Task DeleteDataset(Guid id)
-    {
-        await DatasetService.DeleteAsync(id);
-        await LoadDataAsync();
-    }
 
     private async Task SyncWithAzure()
     {

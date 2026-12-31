@@ -6,6 +6,7 @@
 @using System.Net.Http.Json
 
 <PageTitle>System Settings - AIMRAN Admin</PageTitle>
+<ConfirmDelete @ref="_confirm" Deleted="StateHasChanged" />
 
 <div class="admin-page">
     <h1 class="admin-title">🔧 System Settings</h1>
@@ -172,7 +173,7 @@
                                     {
                                         <button class="btn btn-xs btn-success" @onclick="() => SetExtensionDesiredAsync(extension.Id, true)" disabled="@_managedBusy">Enable</button>
                                     }
-                                    <button class="btn btn-xs btn-danger" @onclick="() => UninstallManagedExtensionAsync(extension.Id)" disabled="@(_managedBusy || extension.DesiredEnabled)">Uninstall</button>
+                                    <button class="btn btn-xs btn-danger" @onclick='() => _confirm.AskAsync(new($"Uninstall {extension.Id}?", "Its data is kept.", () => UninstallManagedExtensionAsync(extension.Id), "Uninstall"))' disabled="@(_managedBusy || extension.DesiredEnabled)">Uninstall</button>
                                 </div>
                             </div>
                         }
@@ -316,7 +317,7 @@
                             <td>@s.UpdatedAt.ToString("MM-dd HH:mm")</td>
                             <td>
                                 <button class="btn btn-xs btn-outline" @onclick="() => ShowEdit(s)">📝</button>
-                                <button class="btn btn-xs btn-danger" @onclick="() => DeleteAsync(s.Key)">🗑️</button>
+                                <button class="btn btn-xs btn-danger" @onclick='() => _confirm.AskAsync(new($"Delete the setting {s.Key}?", $"Its value ({s.Value}) is lost.", () => DeleteAsync(s.Key)))'>🗑️</button>
                             </td>
                         </tr>
                     }
@@ -353,6 +354,7 @@
 }
 
 @code {
+    private ConfirmDelete _confirm = default!;
     private IReadOnlyList<SystemSetting> _settings = [];
     private bool _showModal, _isEdit;
     private string _editKey = "", _editValue = "", _editDescription = "";

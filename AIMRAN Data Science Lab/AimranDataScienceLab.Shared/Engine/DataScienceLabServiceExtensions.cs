@@ -64,6 +64,7 @@ public static class DataScienceLabServiceExtensions
         services.AddSingleton<IDatasetService, SqliteDatasetService>();
         services.AddSingleton<IExperimentService, SqliteExperimentService>();
         services.AddSingleton<IModelService, SqliteModelService>();
+        services.AddSingleton<Deletions>();
 
         // ── Resource Monitoring (real-time system metrics) ───────────────
         services.AddSingleton<IResourceMonitorService, LocalResourceMonitorService>();
@@ -121,6 +122,7 @@ public static class DataScienceLabServiceExtensions
         // ── AI control ───────────────────────────────────────────────────
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ActivityLog>();
+        services.AddSingleton<LabChanges>();
         services.AddSingleton<UndoStore>();
         services.AddSingleton<LabCalls>();
         services.AddSingleton<LabPresence>();

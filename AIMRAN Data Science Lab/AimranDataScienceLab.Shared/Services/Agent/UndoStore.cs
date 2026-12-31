@@ -12,7 +12,7 @@ internal sealed record UndoStep(string Kind, string Target, string? Backup = nul
 
 /// <summary>Keeps what is needed to take back what AI changed. It is on disk before the change is made.</summary>
 public sealed class UndoStore(SqliteConnectionFactory db, LabWorkspace workspace, TimeProvider clock,
-    IDatasetService datasets, IProjectService projects, IExperimentService experiments)
+    IDatasetService datasets, IProjectService projects, IExperimentService experiments, LabChanges changes)
 {
     private static readonly TimeSpan KeepFor = TimeSpan.FromDays(30);
     private readonly string _folder = Path.Combine(Path.GetDirectoryName(db.DatabasePath)!, "undo");
@@ -63,6 +63,7 @@ public sealed class UndoStore(SqliteConnectionFactory db, LabWorkspace workspace
             db.Execute("UPDATE agent_undo SET undone_at = NULL WHERE id = $0", id);
             throw;
         }
+        finally { changes.Tell(); }
     }
 
     internal async Task RevertAsync(IReadOnlyList<UndoStep> steps)

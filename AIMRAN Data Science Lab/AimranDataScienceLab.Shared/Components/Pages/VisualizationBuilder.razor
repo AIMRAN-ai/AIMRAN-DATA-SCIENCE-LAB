@@ -5,6 +5,7 @@
 @inject IJSRuntime JS
 
 <PageTitle>Visualization Builder - AIMRAN Data Science Lab</PageTitle>
+<RefreshAfterAi Load="OnInitializedAsync" />
 
 <div class="viz-page">
     <header class="viz-toolbar">
@@ -22,7 +23,7 @@
                     <option value="">Select dataset...</option>
                     @foreach (var ds in _datasets)
                     {
-                        <option value="@ds.Id">@ds.Name v@(ds.Version)</option>
+                        <option @key="ds.Id" value="@ds.Id">@ds.Name v@(ds.Version)</option>
                     }
                 </select>
             </section>

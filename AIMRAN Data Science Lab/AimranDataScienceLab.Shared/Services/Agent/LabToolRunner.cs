@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace AIMRAN_Data_Science_Lab.Services.Agent;
 
 /// <summary>The only way AI acts in the lab, from the chat panel and from outside tools alike.</summary>
-public sealed class LabToolRunner(LabToolCatalog catalog, ToolServers added, LabPresence presence, LabCalls calls, UndoStore undo, ActivityLog log, TimeProvider clock)
+public sealed class LabToolRunner(LabToolCatalog catalog, ToolServers added, LabPresence presence, LabCalls calls, UndoStore undo, LabChanges changes, ActivityLog log, TimeProvider clock)
 {
     private const int LongestText = 50_000;
     private const int LargestImage = 2 * 1024 * 1024;
@@ -51,9 +51,13 @@ public sealed class LabToolRunner(LabToolCatalog catalog, ToolServers added, Lab
                 Action = "AiActionApproved",
                 Detail = $"{call.Caller.Client}: {call.Summary} ({call.Tool.Name})"
             });
-        var result = call.Tool.Risk == ToolRisk.Free
-            ? await call.Action.Run(context, CancellationToken.None)
-            : await RunWithUndoAsync(call, context);
+        LabToolResult result;
+        if (call.Tool.Risk == ToolRisk.Free) result = await call.Action.Run(context, CancellationToken.None);
+        else
+        {
+            try { result = await RunWithUndoAsync(call, context); }
+            finally { changes.Tell(); } // Also when it failed, because part of it may be done.
+        }
         if (result.Text.Length > LongestText)
             result = result with { Text = result.Text[..LongestText] + $"\n[Shortened. The full result has {result.Text.Length:N0} characters.]" };
         return result.Image?.Length > LargestImage ? result with { Image = null, Text = result.Text + "\n[The picture is too large to send.]" } : result;

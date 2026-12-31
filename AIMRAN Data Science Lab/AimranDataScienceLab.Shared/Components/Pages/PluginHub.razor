@@ -1,8 +1,10 @@
 @page "/plugins"
 @inject IPluginManagerService PluginService
 @inject IPackageManagerService Packages
+@inject Deletions Deletions
 
 <PageTitle>Plugin Manager - DS-Workbench</PageTitle>
+<ConfirmDelete @ref="_confirm" Deleted="LoadModelVersionsAsync" />
 
 <div class="page-container">
     <header class="page-header">
@@ -138,7 +140,7 @@
                                 }
                                 <div class="pkg-actions">
                                     <button class="btn-icon-sm" title="Upgrade" @onclick="() => UpgradePipPackageAsync(pkg.Name)" disabled="@_isInstalling">⬆️</button>
-                                    <button class="btn-icon-sm danger" title="Uninstall" @onclick="() => UninstallPipPackageAsync(pkg.Name)" disabled="@_isInstalling">🗑️</button>
+                                    <button class="btn-icon-sm danger" title="Uninstall" @onclick='() => _confirm.AskAsync(new($"Uninstall {pkg.Name}?", Stops, () => UninstallPipPackageAsync(pkg.Name), "Uninstall"))' disabled="@_isInstalling">🗑️</button>
                                 </div>
                             </div>
                         }
@@ -229,7 +231,7 @@
                                     <span class="pkg-features">[@string.Join(", ", crate.Features)]</span>
                                 }
                                 <div class="pkg-actions">
-                                    <button class="btn-icon-sm danger" title="Remove" @onclick="() => RemoveRustCrateAsync(crate.Name)" disabled="@_isInstalling">🗑️</button>
+                                    <button class="btn-icon-sm danger" title="Remove" @onclick='() => _confirm.AskAsync(new($"Remove {crate.Name}?", Stops, () => RemoveRustCrateAsync(crate.Name), "Remove"))' disabled="@_isInstalling">🗑️</button>
                                 </div>
                             </div>
                         }
@@ -300,7 +302,7 @@
                                         <span class="mv-date">@version.CreatedAt.ToString("MMM dd, yyyy")</span>
                                         <div class="mv-actions">
                                             <button class="btn-icon-sm" title="New Version" @onclick="() => ShowNewVersionDialog(version)">📝</button>
-                                            <button class="btn-icon-sm danger" title="Delete" @onclick="() => DeleteModelVersionAsync(version.ModelId)">🗑️</button>
+                                            <button class="btn-icon-sm danger" title="Delete" @onclick="() => _confirm.AskAsync(Deletions.OfModel(version.ModelId, version.Name, version.Version))">🗑️</button>
                                         </div>
                                     </div>
                                 </div>
@@ -357,6 +359,8 @@
 </div>
 
 @code {
+    private const string Stops = "Whatever needs it stops working until you install it again.";
+    private ConfirmDelete _confirm = default!;
     private Tab _activeTab = Tab.Python;
 
     // Python state
@@ -684,13 +688,6 @@
         AddLog("OK", $"Version created.");
 
         HideNewVersionDialog();
-        await LoadModelVersionsAsync();
-    }
-
-    private async Task DeleteModelVersionAsync(Guid modelId)
-    {
-        await PluginService.DeleteModelVersionAsync(modelId);
-        AddLog("INFO", "Model version deleted.");
         await LoadModelVersionsAsync();
     }
 

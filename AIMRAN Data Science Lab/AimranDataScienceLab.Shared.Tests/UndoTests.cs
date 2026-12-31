@@ -53,6 +53,21 @@ public sealed class UndoTests : IDisposable
     }
 
     [Fact]
+    public async Task Open_pages_hear_of_a_half_done_change_and_of_its_undo()
+    {
+        var heard = 0;
+        _lab.Get<LabChanges>().Happened += () => heard++;
+        await Change(async undo =>
+        {
+            await Write(undo, _note, "after");
+            throw new IOException("The disk is full.");
+        });
+        Assert.Equal(1, heard);
+        await Undo.UndoAsync(_ana.UserId, Last.Id);
+        Assert.Equal(2, heard);
+    }
+
+    [Fact]
     public async Task Undo_restores_an_overwritten_file()
     {
         await Change(undo => Write(undo, _note, "after"));

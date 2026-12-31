@@ -76,6 +76,20 @@ public sealed class ToolRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task Open_pages_hear_of_a_change_but_not_of_reading_or_asking()
+    {
+        var heard = 0;
+        _lab.Get<LabChanges>().Happened += () => heard++;
+        await Call("look", patience: Long);
+        await Call("train");
+        Assert.Equal(0, heard);
+        var id = Waiting.Id;
+        Calls.Decide(_ana.UserId, id, approve: true);
+        await Status(id);
+        Assert.Equal(1, heard);
+    }
+
+    [Fact]
     public async Task Approval_covers_what_the_person_saw()
     {
         await Call("train");

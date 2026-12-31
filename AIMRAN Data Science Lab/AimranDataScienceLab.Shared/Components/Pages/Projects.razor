@@ -1,7 +1,10 @@
 @page "/projects"
 @inject IProjectService ProjectService
+@inject Deletions Deletions
 
 <PageTitle>Projects - DS-Workbench</PageTitle>
+<ConfirmDelete @ref="_confirm" Deleted="LoadDataAsync" />
+<RefreshAfterAi Load="LoadDataAsync" />
 
 <div class="page-container">
     <header class="page-header">
@@ -38,7 +41,7 @@
         <div class="project-grid">
             @foreach (var project in _projects.OrderByDescending(p => p.CreatedAt))
             {
-                <div class="project-card @project.Status.ToString().ToLower()">
+                <div class="project-card @project.Status.ToString().ToLower()" @key="project.Id">
                     <div class="project-header">
                         <h3><a href="projects/@project.Id" class="project-name-link">@project.Name</a></h3>
                         <span class="status-badge @project.Status.ToString().ToLower()">
@@ -73,7 +76,7 @@
                             {
                                 <button class="btn-icon" title="Disconnect Azure" @onclick="() => DisconnectAzure(project.Id)">🔌</button>
                             }
-                            <button class="btn-icon danger" title="Delete" @onclick="() => DeleteProject(project.Id)">🗑️</button>
+                            <button class="btn-icon danger" title="Delete" @onclick="() => _confirm.AskAsync(Deletions.Of(project))">🗑️</button>
                         </div>
                     </div>
                 </div>
@@ -138,6 +141,7 @@
 </div>
 
 @code {
+    private ConfirmDelete _confirm = default!;
     private List<Project> _projects = [];
     private bool _isLoading = true;
 
@@ -162,7 +166,6 @@
 
     private async Task LoadDataAsync()
     {
-        _isLoading = true;
         _projects = (await ProjectService.GetAllAsync()).ToList();
         _isLoading = false;
     }
@@ -206,12 +209,6 @@
         }
 
         HideCreateDialog();
-        await LoadDataAsync();
-    }
-
-    private async Task DeleteProject(Guid id)
-    {
-        await ProjectService.DeleteAsync(id);
         await LoadDataAsync();
     }
 

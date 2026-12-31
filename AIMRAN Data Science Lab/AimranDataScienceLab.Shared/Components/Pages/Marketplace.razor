@@ -14,6 +14,8 @@
 @inject IPackageManagerService Packages
 
 <PageTitle>Marketplace - DS-Workbench</PageTitle>
+<ConfirmDelete @ref="_confirm" Deleted="StateHasChanged" />
+<RefreshAfterAi Load="OnInitializedAsync" />
 
 <div class="marketplace">
     <h1>Marketplace</h1>
@@ -37,7 +39,7 @@
                             }
                         </div>
                         <button type="button" class="plain" disabled="@(_busy is not null)" @onclick="() => TurnAsync(server)">@(server.On ? "Turn off" : "Turn on")</button>
-                        <button type="button" class="plain" disabled="@(_busy is not null)" @onclick="() => RemoveAsync(server)">Remove</button>
+                        <button type="button" class="plain" disabled="@(_busy is not null)" @onclick='() => _confirm.AskAsync(new($"Remove {Line(server.Listing.Title)}?", "The settings and keys you gave it are deleted too.", () => RemoveAsync(server), "Remove"))'>Remove</button>
                     </li>
                 }
             </ul>
@@ -176,6 +178,7 @@
 </div>
 
 @code {
+    private ConfirmDelete _confirm = default!;
     private sealed record Kind(string Name, string About, string Ask, string Example, string Nothing);
 
     private static readonly Kind[] Kinds =

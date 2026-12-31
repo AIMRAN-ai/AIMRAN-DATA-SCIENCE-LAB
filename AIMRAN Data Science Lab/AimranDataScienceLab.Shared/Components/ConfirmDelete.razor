@@ -1,0 +1,69 @@
+@* Asks before something is deleted and names what goes with it. *@
+@inject IJSRuntime JS
+
+@if (_deletion is not null)
+{
+    <dialog @ref="_dialog" class="confirm-delete" role="alertdialog" aria-labelledby="delete-question" aria-describedby="delete-loses" @onclose="() => _deletion = null">
+        <h2 id="delete-question">@_deletion.Question</h2>
+        <p id="delete-loses">@_loses</p>
+        @if (_problem is not null)
+        {
+            <p class="problem" role="alert">@_problem</p>
+        }
+        <form method="dialog">
+            <button autofocus>Cancel</button>
+            <button type="button" class="delete" disabled="@_busy" @onclick="DeleteAsync">@(_busy ? "Working…" : _deletion.Button)</button>
+        </form>
+    </dialog>
+}
+
+@code {
+    /// <summary>Runs when it is deleted, so that the page can show what is left.</summary>
+    [Parameter, EditorRequired] public EventCallback Deleted { get; set; }
+
+    private Deletion? _deletion;
+    private ElementReference _dialog;
+    private string _loses = "";
+    private string? _problem;
+    private bool _busy, _opening;
+
+    public async Task AskAsync(Deletion deletion)
+    {
+        if (_busy) return;
+        (_loses, _problem) = (await deletion.Loses(), null);
+        (_deletion, _opening) = (deletion, true);
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_opening) return;
+        _opening = false;
+        await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/AimranDataScienceLab.Shared/workbench.js");
+        await module.InvokeVoidAsync("showDialog", _dialog);
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_deletion is not { } deletion) return;
+        _busy = true;
+        try
+        {
+            var loses = await deletion.Loses();
+            if (loses != _loses)
+            {
+                (_loses, _problem) = (loses, "The lab changed while you were deciding. Please read this again.");
+                return;
+            }
+            await deletion.Run();
+            _deletion = null;
+        }
+        catch (Exception error)
+        {
+            _problem = error.Message;
+            return;
+        }
+        finally { _busy = false; }
+        await Deleted.InvokeAsync();
+    }
+}

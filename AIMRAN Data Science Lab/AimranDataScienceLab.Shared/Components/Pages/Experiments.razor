@@ -1,11 +1,14 @@
 @page "/experiments"
 @inject IExperimentService ExperimentService
+@inject Deletions Deletions
 @inject IDatasetService DatasetService
 @inject IProjectService ProjectService
 @inject IModelTraining Training
 @implements IDisposable
 
 <PageTitle>Experiments - DS-Workbench</PageTitle>
+<ConfirmDelete @ref="_confirm" Deleted="LoadDataAsync" />
+<RefreshAfterAi Load="LoadDataAsync" />
 
 <div class="page-container">
     <header class="page-header">
@@ -84,7 +87,7 @@
                 <tbody>
                     @foreach (var experiment in _experiments.OrderByDescending(e => e.CreatedAt))
                     {
-                        <tr>
+                        <tr @key="experiment.Id">
                             <td>
                                 <span class="status-badge @experiment.Status.ToString().ToLower()">
                                     @GetStatusIcon(experiment.Status) @experiment.Status
@@ -130,7 +133,7 @@
                                         <button class="btn-icon" title="Stop" @onclick="() => StopExperiment(experiment.Id)">⏹️</button>
                                     }
                                     <button class="btn-icon" title="View Details" @onclick="() => _details = experiment">👁️</button>
-                                    <button class="btn-icon danger" title="Delete" @onclick="() => DeleteExperiment(experiment.Id)">🗑️</button>
+                                    <button class="btn-icon danger" title="Delete" @onclick="() => _confirm.AskAsync(Deletions.Of(experiment))">🗑️</button>
                                 </div>
                             </td>
                         </tr>
@@ -208,7 +211,7 @@
                         <option value="">Select a project...</option>
                         @foreach (var project in _projects)
                         {
-                            <option value="@project.Id">@project.Name</option>
+                            <option @key="project.Id" value="@project.Id">@project.Name</option>
                         }
                     </select>
                 </div>
@@ -218,7 +221,7 @@
                         <option value="">Select a dataset...</option>
                         @foreach (var dataset in _datasets)
                         {
-                            <option value="@dataset.Id">@dataset.Name (v@(dataset.Version))</option>
+                            <option @key="dataset.Id" value="@dataset.Id">@dataset.Name (v@(dataset.Version))</option>
                         }
                     </select>
                 </div>
@@ -236,6 +239,7 @@
 </div>
 
 @code {
+    private ConfirmDelete _confirm = default!;
     private List<Experiment> _experiments = [];
     private List<Project> _projects = [];
     private List<Dataset> _datasets = [];
@@ -266,8 +270,6 @@
 
     private async Task LoadDataAsync()
     {
-        _isLoading = true;
-
         var experimentsTask = ExperimentService.GetAllAsync();
         var projectsTask = ProjectService.GetAllAsync();
         var datasetsTask = DatasetService.GetAllAsync();
@@ -349,12 +351,6 @@
         // Nothing to stop here means the app closed while it was training.
         if (Training.Stop(id)) return;
         await ExperimentService.StopAsync(id);
-        await LoadDataAsync();
-    }
-
-    private async Task DeleteExperiment(Guid id)
-    {
-        await ExperimentService.DeleteAsync(id);
         await LoadDataAsync();
     }
 
