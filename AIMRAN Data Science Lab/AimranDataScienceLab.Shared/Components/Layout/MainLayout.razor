@@ -7,11 +7,14 @@
 @inject RuntimeMonitor Monitor
 @inject IAuthService Auth
 @inject ISessionManager Session
+@inject AIMRAN_Data_Science_Lab.Services.Agent.LabWindow Window
+@inject AIMRAN_Data_Science_Lab.Services.Agent.Mcp.LabMcpServer Connected
 @using LabMenu = AIMRAN_Data_Science_Lab.Components.Layout.NavMenu
 
 @if (Classic)
 {
     <LayoutView Layout="typeof(ClassicLayout)">@Body</LayoutView>
+    <AIMRAN_Data_Science_Lab.Components.Assistant.ApprovalCards />
 }
 else
 {
@@ -31,6 +34,7 @@ else
         {
             <div class="tool-route">Workspace failed to load. <a href="?classic">Use the original layout</a></div>
         }
+        <AIMRAN_Data_Science_Lab.Components.Assistant.ApprovalCards />
     </div>
 }
 
@@ -56,6 +60,12 @@ else
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender)
+        {
+            // Tools connected earlier can use the lab again now that a window is open.
+            try { await Connected.MatchConnectionsAsync(); }
+            catch (Exception e) { Console.Error.WriteLine(e.Message); } // The AI control page says it isn't running, and why.
+        }
         if (Classic || _failed) return;
         try
         {
