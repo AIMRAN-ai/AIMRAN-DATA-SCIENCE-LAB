@@ -139,6 +139,8 @@ def test_rm_dash_r_dash_f_is_denied(command):
         "git log > x",
         "git diff --output=x",
         "git diff --no-index /etc/passwd x",
+        "git diff",
+        "git diff --staged",
         "git show HEAD:.env",
         "git branch new",
         "python -c 'print(1)'",
@@ -154,12 +156,39 @@ def test_shell_operators_are_not_read_only(command):
 
 
 @pytest.mark.parametrize(
-    "command", ["git status", "git log --oneline -5", "git diff --staged", "pip list"]
+    "command", ["git status", "git log --oneline -5", "git diff --stat --staged", "pip list"]
 )
 def test_plain_reading_commands_still_run(call, command):
     with patch("src.mcp.tools.codebase.subprocess.run") as run:
         run.return_value = subprocess.CompletedProcess([], 0, stdout="ok", stderr="")
         assert text(call("shell_exec", command=command)) == "ok"
+
+
+def change_after_git_add(folder, *names):
+    """Leaves "old <name>" in Git's index and "new <name>" in the files."""
+    for state in ("old", "new"):
+        for name in names:
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_text(f"{state} {name}\n")
+        if state == "old":
+            for words in (["init"], ["add", "."]):
+                subprocess.run(["git", *words], cwd=folder, check=True, capture_output=True)
+
+
+@pytest.mark.parametrize("staged", [False, True])
+def test_changes_in_protected_files_are_not_shown(call, project, staged):
+    protected = [".env", "app/.env.local", "Keys/Server.PEM", "credentials/site.txt", "lab.db"]
+    change_after_git_add(project, "notes.txt", "app/main.py", *protected)
+    diff = text(call("git_diff", staged=staged))
+    assert "old notes.txt" in diff and "old app/main.py" in diff
+    assert [name for name in protected if f"old {name}" in diff or f"new {name}" in diff] == []
+
+
+def test_changes_outside_the_project_are_not_shown(call, project):
+    change_after_git_add(project.parent, "other/plan.txt", "project/notes.txt")
+    diff = text(call("git_diff"))
+    assert "new project/notes.txt" in diff
+    assert "plan" not in diff
 
 
 def test_new_file_can_be_undone(call, project):

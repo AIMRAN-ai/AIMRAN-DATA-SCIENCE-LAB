@@ -42,6 +42,12 @@ def is_protected(name: str) -> bool:
     return any(fnmatch.fnmatchcase(plain, pattern) for pattern in _PROTECTED)
 
 
+def git_paths() -> list[str]:
+    """Arguments that keep a Git command to the project's files, without the protected ones."""
+    protected = [f"**/{name}{inside}" for name in _PROTECTED for inside in ("", "/**")]
+    return ["--", ".", *(f":(exclude,icase,glob){path}" for path in protected)]
+
+
 def resolve(path: str) -> Path:
     """Return the full path of a file or folder in the project, or raise ValueError."""
     if not isinstance(path, str) or not path.strip() or "\0" in path:

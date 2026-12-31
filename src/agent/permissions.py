@@ -52,10 +52,13 @@ class PermissionBoundary:
 
     # Commands that only read, and only things in the project (GREEN zone). Options outside
     # _HARMLESS_OPTION, such as --output or a path, make them ask like any other command.
+    # So does a plain git diff, which shows protected files. The git_diff tool leaves them out.
     _READ_ONLY_COMMANDS = (
         "git status",
         "git log",
-        "git diff",
+        "git diff --stat",
+        "git diff --name-only",
+        "git diff --name-status",
         "pwd",
         "python --version",
         "pip list",

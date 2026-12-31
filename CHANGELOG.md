@@ -28,6 +28,7 @@ All notable changes to this project will be documented in this file.
 - Button labels on the cleaning, Extensions, Azure and Admin pages can be read. They were dark on dark.
 - The Settings page says that it is only a preview and saves nothing.
 - Rolling back an agent session without naming one no longer restores every snapshot ever taken.
+- The Python MCP server's `git_diff` leaves out protected files, such as `.env` and databases, and everything outside the project.
 
 ## [0.3.0] - 2024-01-XX
 

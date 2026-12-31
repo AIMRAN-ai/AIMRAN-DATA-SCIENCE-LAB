@@ -15,7 +15,7 @@ from typing import Any
 
 from src.agent.permissions import PermissionBoundary, PermissionZone
 from src.aimran_config import AgentPermissionsConfig, get_config
-from src.mcp.project import is_protected
+from src.mcp.project import git_paths, is_protected
 from src.mcp.registry import ToolDefinition, ToolRegistry, ToolResult
 
 logger = logging.getLogger(__name__)
@@ -219,13 +219,13 @@ def git_status() -> ToolResult:
 
 
 def git_diff(staged: bool = False) -> ToolResult:
-    """Run `git --no-pager diff` (or `--cached` when *staged* is True)."""
+    """Run `git --no-pager diff` (or `--cached` when *staged* is True) without protected files."""
     try:
         cmd = ["git", "--no-pager", "diff"]
         if staged:
             cmd.append("--cached")
         proc = subprocess.run(
-            cmd,
+            cmd + git_paths(),
             capture_output=True,
             text=True,
             timeout=15,
@@ -370,7 +370,10 @@ def register_codebase_tools(registry: ToolRegistry) -> None:
     registry.register(
         ToolDefinition(
             name="git_diff",
-            description="Return git diff output (unstaged or staged).",
+            description=(
+                "Return git diff output (unstaged or staged). "
+                "Changes in protected files, such as .env and databases, are left out."
+            ),
             input_schema={
                 "type": "object",
                 "properties": {
