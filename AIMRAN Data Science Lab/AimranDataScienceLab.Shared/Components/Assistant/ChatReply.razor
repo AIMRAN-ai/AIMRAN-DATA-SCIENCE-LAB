@@ -1,0 +1,19 @@
+@using AIMRAN_Data_Science_Lab.Services.Agent.Chat
+
+<div class="reply">@_html</div>
+
+@code {
+    [Parameter, EditorRequired] public ChatText Item { get; set; } = null!;
+    private MarkupString _html;
+    private string? _text;
+    private bool _new;
+
+    protected override void OnParametersSet()
+    {
+        var text = Item.Text;
+        if (!(_new = text != _text)) return;
+        (_text, _html) = (text, new(ChatMarkdown.Html(text))); // Safe: ChatMarkdown lets nothing through that runs or loads.
+    }
+
+    protected override bool ShouldRender() => _new;
+}

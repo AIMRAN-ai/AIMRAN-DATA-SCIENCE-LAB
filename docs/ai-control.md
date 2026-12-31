@@ -3,6 +3,18 @@
 Tools on your computer can work in the lab for you: load, clean and profile data, train and compare models, draw charts, and
 manage experiments, files and packages.
 
+## Chat in the lab
+
+Select **AI chat** at the top of the workbench and choose an AI:
+
+- **Ollama** needs no key. Install it, then get a model that can use tools, for example `ollama pull qwen3`. `OLLAMA_HOST` is respected.
+  Models that Ollama runs in its own cloud, or on another computer, are labelled.
+- **Claude, OpenAI or Gemini** use your own key, and that company bills you. The key is stored encrypted, for your account in the lab only.
+
+The line under the text box says where your messages, and the data the AI reads, are sent. Each step appears in the chat with its
+exact arguments and result, with **Undo** where that is possible. Changing the model starts a new chat, so a chat is never sent to a
+second company. Chats aren't saved: signing out or reloading the page clears them. The AI gets the text of a result, not the chart picture.
+
 ## Connect a tool
 
 1. Sign in to the lab and open **AI control**.

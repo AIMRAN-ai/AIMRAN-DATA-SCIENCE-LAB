@@ -3,7 +3,7 @@
 @inject LabCalls Calls
 @inject IAuthService Auth
 
-<div class="approvals" role="region" aria-label="AI requests" aria-live="assertive">
+<div class="@(Docked ? "approvals docked" : "approvals")" role="region" aria-label="AI requests" aria-live="assertive">
     @foreach (var call in _waiting)
     {
         <section class="approval" @key="call.Id" aria-labelledby="@($"ask-{call.Id}")">
@@ -25,6 +25,8 @@
 </div>
 
 @code {
+    /// <summary>Inside the chat panel instead of in the corner of the window.</summary>
+    [Parameter] public bool Docked { get; set; }
     private IReadOnlyList<LabCall> _waiting = [];
     private Guid? _user;
     private Timer? _timer;

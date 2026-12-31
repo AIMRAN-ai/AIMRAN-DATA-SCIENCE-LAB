@@ -18,15 +18,16 @@ const paths={
  data:"M3 4h18v16H3z M3 9h18 M3 14h18 M10 9v11",plot:"M3 4v16h18 M6 15l5-6 4 3 6-8",
  close:"M6 6l12 12M18 6L6 18",plus:"M5 12h14 M12 5v14",theme:"M21 12a9 9 0 1 0-9 9q2 0 1-3t3-3q5 1 5-3 M7 11h.5 M10 7h.5 M15 8h.5",
  history:"M4 4v6h6 M4 10a8 8 0 1 1 1 7 M12 7v5l3 2",tools:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+ assistant:"M4 4h16v12H10l-5 4v-4H4z M8 9h8 M8 12h5",
  more:"M5 12h.1M12 12h.1M19 12h.1",files:"M8 3h9l4 4v10H8z M4 7v14h13",check:"M4 12l5 5L20 6"
 };
 const labels={
  new:"New script",notebook:"New notebook",source:"Open script or notebook…",open:"Open Dataset",import:"Import copy",link:"Link dataset",save:"Save as…",close:"Close document",
  find:"Find in document",rename:"Rename document",search:"Search commands",explorer:"Explorer",inspector:"Inspector",console:"Output panel",theme:"Color theme",custom:"Customize toolbar",reset:"Reset layout",
  run:"Run",stop:"Stop",all:"Run all cells",clear:"Clear output",split:"Move to side",down:"Move below",join:"Join groups",detach:"Move to new window",floatGroup:"Move group to window",back:"Return to main window",
- history:"Recovery history",retention:"Recovery retention",tools:"All tools",settings:"Settings",files:"Project files",sample:"Example CSV",plot:"Example plot",example:"Example script",shortcuts:"Keyboard shortcuts",original:"Original dashboard",project:"Switch local project",undo:"Undo",redo:"Redo"
+ history:"Recovery history",retention:"Recovery retention",tools:"All tools",settings:"Settings",files:"Project files",sample:"Example CSV",plot:"Example plot",example:"Example script",shortcuts:"Keyboard shortcuts",original:"Original dashboard",project:"Switch local project",assistant:"AI chat",undo:"Undo",redo:"Redo"
 };
-const menus={File:"new notebook source open import link save project close",Edit:"undo redo find rename search",View:"explorer inspector console theme custom tools reset",Data:"open import link sample plot",Run:"run all stop clear",Window:"split down join detach floatGroup back history retention",Help:"shortcuts original"};
+const menus={File:"new notebook source open import link save project close",Edit:"undo redo find rename search",View:"assistant explorer inspector console theme custom tools reset",Data:"open import link sample plot",Run:"run all stop clear",Window:"split down join detach floatGroup back history retention",Help:"shortcuts original"};
 const shortcuts={new:"Ctrl+Alt+N",open:"Ctrl+O",save:"Ctrl+S",run:"Ctrl+Enter",search:"Ctrl+Shift+P",explorer:"Ctrl+B",console:"Ctrl+J",find:"Ctrl+F",close:"Alt+W"};
 const defaults=["new","open","import","save","|","run","stop","|","split","detach"];
 const themes=["Graphite & Teal","Deep Navy & Blue","Light Slate & Cobalt"];
@@ -61,7 +62,7 @@ class Workspace {
           <button class="ide-brand" data-cmd="files" title="Project files"><svg viewBox="0 0 32 30"><path stroke="none" fill="currentColor" d="M1 27 14 3h5l13 24h-7L16.5 11 8 27zM12 27l4.5-9 4.5 9z"/></svg>AIMRAN</button>
           <div class="menu-items">${Object.keys(menus).map(n=>'<button data-menu="'+n+'">'+n+'</button>').join('')}</div>
           <button data-cmd="search" class="ide-search">${icon("search")} Search commands or tools <kbd>Ctrl Shift P</kbd></button>
-          <span class="spacer"></span><a href="ai-engine" class="runtime-link">${icon("output")}<span>Runtimes</span></a>${this.btn("theme")}${this.btn("settings")}<a href="login" class="account-link">Sign in</a>
+          <span class="spacer"></span>${this.btn("assistant","AI chat")}<a href="ai-engine" class="runtime-link">${icon("output")}<span>Runtimes</span></a>${this.btn("theme")}${this.btn("settings")}<a href="login" class="account-link">Sign in</a>
         </div>
         <div class="ide-toolbar"></div>
         <div class="ide-stage">
@@ -157,14 +158,14 @@ class Workspace {
     }
     pos(line,col){this.$(".caret-pos").textContent="Ln "+line+", Col "+col}
     size(){
-        const l=this.layout,w=this.root.clientWidth,h=this.root.clientHeight;
-        const left=l.explorer&&w>720,right=l.inspector&&w>960;
+        const l=this.layout,full=this.root.clientWidth,w=full-(parseFloat(this.root.style.getPropertyValue("--dock"))||0),h=this.root.clientHeight;
+        const left=l.explorer&&full>720,right=l.inspector&&w>960;
         const css=this.host.style;
         css.setProperty('--left',left?Math.min(l.left,w*.3)+"px":"0px");
         css.setProperty('--right',right?Math.min(l.right,w*.28)+"px":"0px");
         css.setProperty('--bottom',l.console?Math.min(l.bottom,h*.46)+"px":"0px");
         css.setProperty('--ratio',l.ratio+"%");
-        if(w<=720)css.setProperty('--left',this.mobileTree?"min(85vw,260px)":"0px");
+        if(full<=720)css.setProperty('--left',this.mobileTree?"min(85vw,260px)":"0px");
         for(const [key,open] of Object.entries({left,right,bottom:l.console})){
             this.$('[data-resize="'+key+'"]').hidden=!open
         }
@@ -424,6 +425,7 @@ class Workspace {
             case "rename":if(d){const v=prompt("Document name",d.title)?.trim();if(v)d.title=v;this.views.get(d.id)?.el.querySelector(".ed-head span")?.replaceChildren(d.title)}break;
             case "files":case "tools":case "data":this.mobileTree=!this.mobileTree||this.panel!==k;this.panel=k;l.explorer=true;break;
             case "settings":{const link=document.createElement("a");link.href="settings";this.host.append(link);link.click();link.remove();return}
+            case "assistant":return this.call("ToggleChat");
             case "original":location.href="./?classic";return;
             case "example":return this.add(this.docs.find(x=>x.title==="orders.py")||script("orders.py",starter));
             case "plot":return this.add(this.docs.find(x=>x.kind==="plot")||{kind:"plot",title:"Daily orders",id:uid()});
@@ -495,6 +497,7 @@ class Workspace {
             const id=e.target.closest(".ide-pane")?.dataset.current;
             if(id){this.info.set(id,e.detail);this.inspect()}
         });
+        on(this.root,"ide-dock",()=>this.ready&&this.size());
         on(this.host,"ide-catalog",()=>this.refreshCatalog());
         on(this.host,"focusin",e=>this.focusPane(e));
         on(this.host,"pointerdown",e=>{

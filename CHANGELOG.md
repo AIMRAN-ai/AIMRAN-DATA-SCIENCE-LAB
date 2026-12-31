@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - AI control page: tools on this computer, such as Codex and OpenCode, can work in the lab over MCP. See docs/ai-control.md.
+- AI chat beside the workbench, with Ollama or your own Claude, OpenAI or Gemini key. It shows each action it takes in the lab.
 - Approval cards for training, installs, code, deletions and other risky steps; undo and an activity log for the rest.
 
 ### Changed

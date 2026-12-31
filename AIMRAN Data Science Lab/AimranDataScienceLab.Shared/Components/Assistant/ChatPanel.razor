@@ -1,0 +1,404 @@
+@using System.Text.Json
+@using AIMRAN_Data_Science_Lab.Services.Agent
+@using AIMRAN_Data_Science_Lab.Services.Agent.Chat
+@implements IAsyncDisposable
+@inject LabChat Chat
+@inject IAuthService Auth
+@inject IJSRuntime JS
+
+<aside class="chat" aria-label="AI chat" hidden="@(!IsOpen)" @ref="_panel">
+    <div class="edge" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize AI chat" data-edge></div>
+    <header>
+        <strong>AI chat</strong>
+        @if (_signedIn && Chat.Model is { } model)
+        {
+            <button type="button" class="model" aria-expanded="@(_choosing ? "true" : "false")" title="Change AI or model" @onclick="ToggleChoiceAsync">@model.Name</button>
+        }
+        <span class="gap"></span>
+        @if (Chat.Items.Count > 0)
+        {
+            <button type="button" class="quiet" @onclick="NewChatAsync">New chat</button>
+        }
+        <button type="button" class="quiet" aria-label="Close AI chat" @onclick="ToggleAsync">Close</button>
+    </header>
+
+    @if (!_signedIn)
+    {
+        <div class="setup"><p>Sign in to use the AI chat.</p><a class="main" href="login">Sign in</a></div>
+    }
+    else if (_choosing || Chat.Model is null)
+    {
+        <div class="setup">
+            <h2>Choose an AI</h2>
+            <ul class="providers">
+                @foreach (var provider in Chat.Providers)
+                {
+                    <li>
+                        <button type="button" aria-pressed="@(provider == _provider ? "true" : "false")" @onclick="() => PickAsync(provider)">
+                            <strong>@provider.Name</strong>
+                            <span>@(provider.SentTo is null ? "Runs on this computer. Needs no key."
+                                : provider.KeyPage is null ? $"Messages and the data it reads go to {provider.SentTo}."
+                                : $"Uses your own key. Messages and the data it reads go to {provider.SentTo}, which bills you.")</span>
+                        </button>
+                    </li>
+                }
+            </ul>
+            @if (_provider is { KeyPage: { } keyPage } cloud)
+            {
+                if (!_hasKey)
+                {
+                    <form @onsubmit="SaveKeyAsync">
+                        <label for="chat-key">@cloud.Name key</label>
+                        <input id="chat-key" type="password" autocomplete="off" spellcheck="false" @bind="_key" />
+                        <small>Stored encrypted on this computer. <a href="@keyPage" target="_blank" rel="noopener noreferrer">Get a key</a></small>
+                        <button class="main" disabled="@_loading">Save key</button>
+                    </form>
+                }
+                else
+                {
+                    <p class="stored">Your @cloud.Name key is stored. <button type="button" class="link" @onclick="RemoveKeyAsync">Remove key</button></p>
+                }
+            }
+            @if (_loading)
+            {
+                <p role="status">Getting the list of models…</p>
+            }
+            else if (_models is { Count: > 0 } models)
+            {
+                <form @onsubmit="StartAsync">
+                    <label for="chat-model">Model</label>
+                    <select id="chat-model" @bind="_modelId">
+                        @foreach (var item in models)
+                        {
+                            <option value="@item.Id">@item.Name@(item.SentTo is { } where ? $" (runs in {where})" : "")</option>
+                        }
+                    </select>
+                    @if (Chat.Items.Count > 0)
+                    {
+                        <small>This starts a new chat. The current one is cleared.</small>
+                    }
+                    <button class="main">Start chat</button>
+                </form>
+            }
+            else if (_models is not null)
+            {
+                <p>This key gives access to no chat models.</p>
+            }
+            @if (_note is not null)
+            {
+                <p class="problem" role="alert">@_note</p>
+                @if (_provider is not null && (_hasKey || _provider.KeyPage is null))
+                {
+                    <button type="button" class="plain" disabled="@_loading" @onclick="() => PickAsync(_provider)">Try again</button>
+                }
+            }
+        </div>
+    }
+    else
+    {
+        <div class="log" role="log" aria-label="Conversation" aria-busy="@(Chat.Busy ? "true" : "false")" tabindex="0" data-log>
+            @if (Chat.Items.Count == 0)
+            {
+                <div class="start">
+                    <h2>What should the lab do?</h2>
+                    <p>The AI works in the lab for you and shows each step here. It asks before it trains, installs or runs code.</p>
+                    @foreach (var idea in Ideas)
+                    {
+                        <button type="button" data-idea>@idea</button>
+                    }
+                </div>
+            }
+            @foreach (var item in Chat.Items)
+            {
+                @switch (item)
+                {
+                    case ChatText { FromPerson: true } said:
+                        <p class="said" @key="item">@said.Text</p>
+                        break;
+                    case ChatText reply:
+                        <ChatReply @key="item" Item="reply" />
+                        break;
+                    case ChatAction action:
+                        <div class="@($"step {State(action)}")" @key="item">
+                            <details>
+                                <summary><span class="name">@ApprovalText.Line(action.Title)</span> <span class="state">@Says(action)</span></summary>
+                                <dl>
+                                    @foreach (var (name, value) in Parts(action))
+                                    {
+                                        <dt>@name</dt>
+                                        <dd>@value</dd>
+                                    }
+                                    @if (action.Result is { } result)
+                                    {
+                                        <dt>Result</dt>
+                                        <dd tabindex="0">@Short(result.Text)</dd>
+                                    }
+                                </dl>
+                            </details>
+                            @if (action.CanUndo)
+                            {
+                                <button type="button" class="link" @onclick="() => Chat.UndoAsync(action)">Undo</button>
+                            }
+                            @if (action.Result?.Image is { } image)
+                            {
+                                <img src="data:image/png;base64,@Convert.ToBase64String(image)" alt="@($"Chart made by: {action.Title}")" />
+                            }
+                            @if (action.Result is { IsError: true } failed)
+                            {
+                                <p class="why">@FirstLine(failed.Text)</p>
+                            }
+                            @if (action.UndoProblem is not null)
+                            {
+                                <p class="why" role="alert">@action.UndoProblem</p>
+                            }
+                        </div>
+                        break;
+                }
+            }
+            @if (Chat.Busy && Chat.Items.LastOrDefault() is not ChatAction { Result: null })
+            {
+                <p class="thinking" role="status">Thinking…</p>
+            }
+            @if (Chat.Problem is not null)
+            {
+                <p class="problem" role="alert">@Chat.Problem</p>
+                @if (Chat.CanRetry)
+                {
+                    <button type="button" class="plain" @onclick="Chat.RetryAsync">Try again</button>
+                }
+            }
+        </div>
+        @if (IsOpen)
+        {
+            <ApprovalCards Docked="true" />
+        }
+        <form class="compose" data-compose>
+            @if (_note is not null)
+            {
+                <p class="problem" role="alert">@_note</p>
+            }
+            <textarea rows="2" aria-label="Message to the AI" placeholder="Ask for something to be done in the lab" data-draft></textarea>
+            <div>
+                <small>@(Chat.SentTo is { } place ? $"Messages and the data it reads go to {place}." : "Messages stay on this computer.")</small>
+                @if (Chat.Busy)
+                {
+                    <button type="button" class="plain" @onclick="Chat.Stop">Stop</button>
+                }
+                else
+                {
+                    <button class="main">Send</button>
+                }
+            </div>
+        </form>
+    }
+    @if (IsOpen && (!_signedIn || _choosing || Chat.Model is null))
+    {
+        <ApprovalCards Docked="true" />
+    }
+</aside>
+
+@code {
+    private static readonly string[] Ideas =
+    [
+        "Import a file from my workspace and tell me what is in it",
+        "Clean a dataset and show me what changed",
+        "Train a model and compare it with my earlier ones"
+    ];
+
+    private ElementReference _panel;
+    private IJSObjectReference? _module, _dock;
+    private DotNetObjectReference<ChatPanel>? _self;
+    private bool _signedIn, _choosing, _hasKey, _loading, _drawing, _gone;
+    private string? _note, _key, _modelId;
+    private IChatProvider? _provider;
+    private IReadOnlyList<ChatModel>? _models;
+    private CancellationTokenSource? _listing;
+
+    /// <summary>While the panel is open, it shows the approval requests.</summary>
+    public bool IsOpen { get; private set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Chat.Changed += Redraw;
+        Auth.AuthStateChanged += OnSignedInOrOut;
+        _signedIn = await Auth.GetCurrentUserAsync() is not null;
+        if (_signedIn) await Chat.LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            _self = DotNetObjectReference.Create(this);
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/AimranDataScienceLab.Shared/chatDock.js");
+            _dock = await _module.InvokeAsync<IJSObjectReference>("start", _panel, _self);
+            if (await _dock.InvokeAsync<bool>("wasOpen")) await ToggleAsync();
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    public async Task ToggleAsync()
+    {
+        if (_dock is null) return;
+        IsOpen = !IsOpen;
+        StateHasChanged();
+        await OpenChanged.InvokeAsync(IsOpen);
+        await _dock.InvokeVoidAsync("show", IsOpen);
+    }
+
+    /// <summary>Takes a message from the text box. True when it was taken, so the box can be emptied.</summary>
+    [JSInvokable]
+    public bool Send(string text)
+    {
+        if (Chat.Busy || Chat.Model is null || string.IsNullOrWhiteSpace(text)) return false;
+        _note = null;
+        _ = SendAsync(text);
+        return true;
+    }
+
+    private async Task SendAsync(string text)
+    {
+        try { await Chat.SendAsync(text); }
+        catch (Exception error)
+        {
+            _note = Words(error);
+            Redraw();
+            if (_dock is not null && !_gone) await _dock.InvokeVoidAsync("draft", text);
+        }
+    }
+
+    private async Task NewChatAsync()
+    {
+        _note = null;
+        Chat.NewChat();
+        if (_dock is not null) await _dock.InvokeVoidAsync("focus");
+    }
+
+    private async Task ToggleChoiceAsync()
+    {
+        _choosing = !_choosing;
+        _note = null;
+        if (_choosing && Chat.Provider is { } provider) await PickAsync(provider);
+    }
+
+    private async Task PickAsync(IChatProvider provider)
+    {
+        _listing?.Cancel();
+        var listing = _listing = new CancellationTokenSource();
+        (_provider, _models, _note, _key, _loading) = (provider, null, null, null, true);
+        try
+        {
+            _hasKey = provider.KeyPage is null || await Chat.HasKeyAsync(provider.Id);
+            if (!_hasKey) return;
+            StateHasChanged();
+            var models = await Chat.ModelsAsync(provider.Id, listing.Token);
+            if (listing != _listing) return;
+            _models = models;
+            _modelId = (models.FirstOrDefault(m => m.Id == Chat.Model?.Id && provider == Chat.Provider) ?? models.FirstOrDefault())?.Id;
+        }
+        catch (OperationCanceledException) when (listing.IsCancellationRequested) { }
+        catch (Exception error) { if (listing == _listing) _note = Words(error); }
+        finally { if (listing == _listing) _loading = false; }
+    }
+
+    private async Task SaveKeyAsync()
+    {
+        try
+        {
+            await Chat.SaveKeyAsync(_provider!.Id, _key ?? "");
+            await PickAsync(_provider);
+        }
+        catch (Exception error) { _note = Words(error); }
+    }
+
+    private async Task RemoveKeyAsync()
+    {
+        try
+        {
+            await Chat.RemoveKeyAsync(_provider!.Id);
+            await PickAsync(_provider);
+        }
+        catch (Exception error) { _note = Words(error); }
+    }
+
+    private async Task StartAsync()
+    {
+        if (_models?.FirstOrDefault(m => m.Id == _modelId) is not { } model) return;
+        try
+        {
+            await Chat.ChooseAsync(_provider!.Id, model);
+            (_choosing, _note) = (false, null);
+            StateHasChanged();
+            if (_dock is not null) await _dock.InvokeVoidAsync("focus");
+        }
+        catch (Exception error) { _note = Words(error); }
+    }
+
+    private static string Words(Exception error) => error is ChatProblem or UnauthorizedAccessException ? error.Message : $"Something went wrong: {error.Message}";
+
+    private static string State(ChatAction action) => action switch
+    {
+        { Undone: true } => "undone",
+        { Result: null } => "running",
+        { Result.IsError: true } => "failed",
+        _ => "done"
+    };
+
+    private static string Says(ChatAction action) => State(action) switch { "undone" => "Undone", "running" => "Working…", "failed" => "Not done", _ => "Done" };
+
+    private static IEnumerable<(string, string)> Parts(ChatAction action)
+    {
+        try { return [.. ApprovalText.Parts(action.Arguments is "" ? "{}" : action.Arguments)]; }
+        catch (Exception error) when (error is JsonException or InvalidOperationException) { return [("Request", ApprovalText.Line(action.Arguments))]; }
+    }
+
+    private static string Short(string text) => text.Length <= 6000 ? text : text[..6000] + "\n…";
+
+    private static string FirstLine(string text) => text.Split('\n', 2)[0] is { Length: > 300 } line ? line[..300] + "…" : text.Split('\n', 2)[0];
+
+    // A reply arrives in many small pieces. Draw at most twenty times a second.
+    private async void Redraw()
+    {
+        if (_drawing || _gone) return;
+        _drawing = true;
+        try
+        {
+            await Task.Delay(50);
+            _drawing = false;
+            if (!_gone) await InvokeAsync(StateHasChanged);
+        }
+        catch (ObjectDisposedException) { /* The window closed. */ }
+    }
+
+    private async void OnSignedInOrOut()
+    {
+        try
+        {
+            var signedIn = await Auth.GetCurrentUserAsync() is not null;
+            await InvokeAsync(() =>
+            {
+                if (signedIn != _signedIn) (_choosing, _note, _provider, _models, _key, _hasKey) = (false, null, null, null, null, false);
+                _signedIn = signedIn;
+                StateHasChanged();
+            });
+        }
+        catch (ObjectDisposedException) { /* The window closed. */ }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _gone = true;
+        Chat.Changed -= Redraw;
+        Auth.AuthStateChanged -= OnSignedInOrOut;
+        _listing?.Cancel();
+        try
+        {
+            if (_dock is not null) { await _dock.InvokeVoidAsync("dispose"); await _dock.DisposeAsync(); }
+            if (_module is not null) await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+        finally { _self?.Dispose(); }
+    }
+}

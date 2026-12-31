@@ -34,7 +34,11 @@ else
         {
             <div class="tool-route">Workspace failed to load. <a href="?classic">Use the original layout</a></div>
         }
-        <AIMRAN_Data_Science_Lab.Components.Assistant.ApprovalCards />
+        <AIMRAN_Data_Science_Lab.Components.Assistant.ChatPanel @ref="_chat" OpenChanged="open => _chatOpen = open" />
+        @if (!_chatOpen)
+        {
+            <AIMRAN_Data_Science_Lab.Components.Assistant.ApprovalCards />
+        }
     </div>
 }
 
@@ -45,7 +49,8 @@ else
     private DotNetObjectReference<WorkspaceRecoveryJournal>? _journalRef;
     private readonly WorkspaceRecoveryJournal _journal = new();
     private readonly Dictionary<string, CancellationTokenSource> _jobs = new();
-    private bool _failed;
+    private AIMRAN_Data_Science_Lab.Components.Assistant.ChatPanel? _chat;
+    private bool _failed, _chatOpen;
     private string? _last;
     private IWorkspaceWindows? Windows => Services.GetService(typeof(IWorkspaceWindows)) as IWorkspaceWindows;
     private string Route => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
@@ -102,6 +107,8 @@ else
     [JSInvokable]
     public async Task<object?> Account() => await Auth.GetCurrentUserAsync() is {} user
         ? new { name=user.Username, role=user.Role } : null;
+
+    [JSInvokable] public Task ToggleChat() => _chat?.ToggleAsync() ?? Task.CompletedTask;
 
     [JSInvokable] public void Active() => Session.RecordActivity();
 
