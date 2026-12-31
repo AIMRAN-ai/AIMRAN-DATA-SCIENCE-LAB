@@ -36,6 +36,9 @@ public sealed record LabTool(
     string Name, string Title, string Description, IReadOnlyList<ToolParameter> Parameters, AimranPermission Permission, ToolRisk Risk,
     Func<LabToolContext, CancellationToken, Task<LabAction>> Prepare)
 {
+    /// <summary>For a question about other calls: answered at once, given how long the caller will wait, and not logged as an action.</summary>
+    internal Func<LabToolContext, TimeSpan, CancellationToken, Task<LabToolResult>>? Answer { get; init; }
+
     public JsonObject Schema() => ToolParameter.ObjectSchema(Parameters);
 }
 

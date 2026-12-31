@@ -121,6 +121,7 @@ public static class DataScienceLabServiceExtensions
         services.AddSingleton<UndoStore>();
         services.AddSingleton<LabCalls>();
         services.AddSingleton<LabPresence>();
+        foreach (var tool in LabTools.All) services.AddSingleton(tool);
         services.AddSingleton<LabToolCatalog>();
         services.AddSingleton<LabToolRunner>();
         services.AddScoped<LabWindow>();

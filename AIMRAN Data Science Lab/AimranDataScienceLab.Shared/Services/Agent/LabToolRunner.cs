@@ -23,6 +23,7 @@ public sealed class LabToolRunner(LabToolCatalog catalog, LabPresence presence, 
         {
             var context = await AdmitAsync(caller, tool, values);
             if (tool.Risk == ToolRisk.Blocked) throw new InvalidOperationException($"\"{name}\" can't be done by AI. The person can do it in the lab.");
+            if (tool.Answer is not null) return await tool.Answer(context, patience, ct);
             var action = await tool.Prepare(context, ct);
 
             var call = calls.Open(new LabCall(caller, tool, values, action, clock.GetUtcNow()) { Execute = RunAsync }, tool.Risk == ToolRisk.Ask || action.Ask);

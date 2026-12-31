@@ -1,0 +1,119 @@
+using System.Text.RegularExpressions;
+using AIMRAN_Data_Science_Lab.Models.Auth;
+using AimranDataScienceLab.Engine;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace AIMRAN_Data_Science_Lab.Services.Agent;
+
+internal static partial class SystemTools
+{
+    private static readonly ToolParameter CallId = new("call_id", ToolType.Text, "The call_id from the earlier result.", Required: true);
+    private static readonly ToolParameter Package = new("package", ToolType.Text, "The package's name on PyPI.", Required: true);
+
+    public static readonly LabTool[] All =
+    [
+        new("lab_status", "Lab status", "Says who is signed in, where the lab's folder is, which engines run, and how much is in the lab. Call this first.",
+            [], AimranPermission.ViewDatasets, ToolRisk.Free,
+            LabTools.Read("Check the lab", async (context, ct) => LabTools.Json(new
+            {
+                User = context.User.Username, context.User.Role, Folder = context.Get<LabWorkspace>().Root,
+                Engines = (await context.Get<RuntimeMonitor>().ReadAsync()).Select(r => new { r.Name, r.State, r.Detail }),
+                Isolated = RuntimeMonitor.Isolated ? "The engines can't open the lab's files, so cleaning, charts, training and code don't work here." : null,
+                Datasets = (await context.Get<IDatasetService>().GetAllAsync(ct)).Count,
+                Projects = (await context.Get<IProjectService>().GetAllAsync(ct)).Count,
+                Models = (await context.Get<IModelService>().GetAllAsync(ct)).Count
+            }))),
+
+        new("call_status", "Result of an earlier call", "Returns the result of a call that waited for approval or was still running.",
+            [CallId], AimranPermission.ViewDatasets, ToolRisk.Free, (_, _) => throw new InvalidOperationException("Answered without running."))
+        {
+            Answer = (context, patience, ct) => context.Get<LabCalls>().StatusAsync(context.Caller, context.Arguments.Text("call_id")!, patience, ct)
+        },
+
+        new("undo", "Undo", "Takes back an earlier change. Refused when the same thing was changed again since.", [CallId], AimranPermission.ViewDatasets, ToolRisk.Undoable,
+            (context, _) =>
+            {
+                var id = context.Arguments.Text("call_id")!;
+                var what = context.Get<ActivityLog>().Recent(context.User.UserId, 1000).FirstOrDefault(a => a.Id == id)?.Summary;
+                return Task.FromResult(new LabAction(what is null ? "Undo" : $"Undo: {what}", async (running, _) =>
+                {
+                    await running.Get<UndoStore>().UndoAsync(running.User.UserId, id);
+                    return new LabToolResult("Undone.");
+                }));
+            }),
+
+        new("package_list", "List Python packages", "Lists the packages installed in the lab's Python engine.", [], AimranPermission.ViewDatasets, ToolRisk.Free,
+            LabTools.Read("List the Python packages", async (context, ct) =>
+                LabTools.Json((await context.Get<IPackageManagerService>().ListPackagesAsync(ct)).Select(p => $"{p.Name} {p.Version}")))),
+
+        new("package_install", "Install a Python package", "Installs a package from PyPI into the lab's Python engine.",
+            [Package, new("version", ToolType.Text, "The exact version. The newest if left out.")], AimranPermission.InstallExtension, ToolRisk.Ask,
+            (context, _) =>
+            {
+                var (name, version) = (PackageName(context), context.Arguments.Text("version"));
+                if (version is not null && !Version().IsMatch(version)) throw new InvalidOperationException("Give a version number, such as 1.4.2.");
+                return Task.FromResult(new LabAction($"Install the Python package {name} {version ?? "(newest version)"} from PyPI. Its code will run on this computer.",
+                    async (running, ct) => Told(await running.Get<IPackageManagerService>().InstallAsync(name, version, ct))));
+            }),
+
+        new("package_uninstall", "Remove a Python package", "Removes a package from the lab's Python engine.", [Package], AimranPermission.InstallExtension, ToolRisk.Ask,
+            (context, _) =>
+            {
+                var name = PackageName(context);
+                return Task.FromResult(new LabAction($"Remove the Python package {name}. Work that uses it will stop working.",
+                    async (running, ct) => Told(await running.Get<IPackageManagerService>().UninstallAsync(name, ct))));
+            }),
+
+        new("code_run", "Run code", "Runs Python or R code in the lab's engine and returns what it prints. The person sees the code first. Prefer the other tools when one fits.",
+            [new("code", ToolType.Text, "The code.", Required: true), new("language", ToolType.Text, "python if left out.", Choices: ["python", "r"])], AimranPermission.ExecutePython, ToolRisk.Ask,
+            (context, _) =>
+            {
+                var language = context.Arguments.Text("language") ?? "python";
+                return Task.FromResult(new LabAction($"Run this {(language == "r" ? "R" : "Python")} code. It can read and change files on this computer.", async (running, ct) =>
+                {
+                    var result = await running.Get<IExecutionSandbox>().ExecuteSecureAsync(running.Arguments.Text("code")!, language, ct: ct);
+                    var text = result.Stdout + (result.Stderr.Length > 0 ? $"\n[Errors and warnings]\n{result.Stderr}" : "");
+                    return new LabToolResult(text.Trim().Length > 0 ? text : "The code ran and printed nothing.", !result.IsSuccess,
+                        result.FigureBase64 is { Length: > 0 } figure ? Convert.FromBase64String(figure) : null);
+                }));
+            }),
+
+        new("runtime_control", "Start or stop an engine", "Starts, stops or restarts one of the lab's engines. Cleaning, charts and training need the python engine.",
+            [
+                new("engine", ToolType.Text, "The engine.", Required: true, Choices: ["python", "rust", "r"]),
+                new("action", ToolType.Text, "What to do.", Required: true, Choices: ["start", "stop", "restart"])
+            ], AimranPermission.ConfigureSystem, ToolRisk.Ask,
+            (context, _) =>
+            {
+                if (context.Services.GetService<IEngineManager>() is null) throw new InvalidOperationException("This lab doesn't manage its engines. Start them outside it.");
+                var (engine, action) = (Enum.Parse<ExternalEngine>(context.Arguments.Text("engine")!, ignoreCase: true), context.Arguments.Text("action")!);
+                return Task.FromResult(new LabAction($"{char.ToUpperInvariant(action[0])}{action[1..]} the {engine} engine", async (running, ct) =>
+                {
+                    var manager = running.Get<IEngineManager>();
+                    var worked = await (action switch
+                    {
+                        "start" => manager.StartEngineAsync(engine, ct),
+                        "stop" => manager.StopEngineAsync(engine, ct),
+                        _ => manager.RestartEngineAsync(engine, ct)
+                    });
+                    var all = await manager.GetStatusAsync();
+                    var status = engine switch { ExternalEngine.Python => all.Python, ExternalEngine.Rust => all.Rust, _ => all.R };
+                    return new LabToolResult(worked ? $"The {engine} engine is {status.Status.ToString().ToLowerInvariant()}."
+                        : $"The {engine} engine couldn't {action}. {status.ErrorMessage}", !worked);
+                }));
+            })
+    ];
+
+    /// <summary>Only a plain name. Anything else could make pip fetch from another place.</summary>
+    private static string PackageName(LabToolContext context) =>
+        context.Arguments.Text("package") is { } name && Name().IsMatch(name) ? name
+            : throw new InvalidOperationException("Give only the package's name on PyPI, such as seaborn. Addresses and options aren't allowed.");
+
+    private static LabToolResult Told(PackageActionResult result) => new(result.Message, !result.Success);
+
+    [GeneratedRegex(@"\A[A-Za-z0-9]([A-Za-z0-9._-]{0,98}[A-Za-z0-9])?\z")]
+    private static partial Regex Name();
+
+    [GeneratedRegex(@"\A[0-9][0-9A-Za-z.!+]{0,40}\z")]
+    private static partial Regex Version();
+}
