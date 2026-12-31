@@ -23,10 +23,18 @@ async function busy() {
   const answers = await Promise.all(ports.map(listens));
   return ports.filter((_, i) => answers[i]);
 }
+async function free(seconds, problem) {
+  for (let tries = 0, held; (held = await busy()).length; tries++) {
+    if (tries >= seconds) throw new Error(`${problem} ${held}. ${execFileSync('powershell', ['-NoProfile', '-Command', `
+      Get-NetTCPConnection -State Listen -LocalPort ${held} | ForEach-Object { $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($_.OwningProcess)"
+        "$($_.LocalPort) is $($p.Name) since $($p.CreationDate), started by process $($p.ParentProcessId)" }`]).toString().trim().replace(/\s*\n\s*/g, '; ')}`);
+    await pause(1000);
+  }
+}
 
 async function open() {
   if (desktop) {
-    for (let tries = 0; (await busy()).length; tries++) { must(tries < 40, `Something already uses port ${await busy()}.`); await pause(1000); }
+    await free(40, 'Something already uses port');
     const system = process.env.SystemRoot;
     app = spawn(target, { cwd: path.dirname(target), stdio: 'ignore', env: { ...process.env, PATH: `${system}\\System32;${system}`,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9222' } });
@@ -48,14 +56,14 @@ async function open() {
     for (let tries = 0; !await listens(port); tries++) { if (tries > 180) throw new Error(`Nothing answers on port ${port}.`); await pause(1000); }
 }
 
-async function close() {
+async function close(...force) {
   if (!desktop) { await page.close(); page = undefined; return; }
   const ended = new Promise(done => app.once('exit', done));
   await browser.close(); // Only lets go of the window.
-  execFileSync('taskkill', ['/PID', `${app.pid}`]); // The same as the window's close button.
+  execFileSync('taskkill', [...force, '/PID', `${app.pid}`]); // The same as the window's close button, or with /F as the Task Manager.
   browser = page = undefined;
   if (await Promise.race([ended.then(() => 'ended'), pause(40000)]) !== 'ended') throw new Error('The app still runs 40 seconds after its window was closed.');
-  for (let tries = 0; (await busy()).length; tries++) { must(tries < 10, `The app has ended, but something still uses port ${await busy()}.`); await pause(1000); }
+  await free(10, 'The app has ended, but something still uses port');
 }
 
 // The whole screen, because a window that shows no page has no picture of its own.
@@ -337,7 +345,7 @@ async function signIn(first) {
     must(await page.locator('.dataset-card', { hasText: 'Orders' }).count() > 0, 'The imported dataset is gone.');
     return `The tool that was connected can use the lab again: ${/Orders/.test(await use(codex, 'dataset_list'))}`;
   });
-  await step('Close for good', close);
+  await step('End it by force', () => close('/F'));
 
   await browser?.close();
   ollama.close();

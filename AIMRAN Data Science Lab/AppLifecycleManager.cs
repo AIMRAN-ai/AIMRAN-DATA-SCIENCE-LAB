@@ -44,19 +44,13 @@ public static class AppLifecycleManager
     }
 
     /// <summary>
-    /// Shutdown app gracefully (call from App.xaml.cs in OnDestroy)
+    /// Ends the engines. Nothing here may wait for later, because the program ends right after its window.
     /// </summary>
-    public static async Task ShutdownAsync()
+    public static void Shutdown()
     {
         try
         {
-            if (_engineManager != null)
-            {
-                System.Diagnostics.Debug.WriteLine("Shutting down engines...");
-                await _engineManager.ShutdownAllAsync();
-                (_engineManager as IDisposable)?.Dispose();
-            }
-
+            (_engineManager as IDisposable)?.Dispose();
             System.Diagnostics.Debug.WriteLine("✅ App shutdown complete");
         }
         catch (Exception ex)

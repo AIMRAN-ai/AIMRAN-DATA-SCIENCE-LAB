@@ -26,6 +26,7 @@ All notable changes to this project will be documented in this file.
 - The Plugins page opens on a computer without Python or Rust.
 - Random forests and decision trees predict whole-number columns, such as sales, as amounts. They were treated as categories and usually refused.
 - The command search works on tool pages, and closes when a page opens.
+- The Windows app's engines end with it, even when it crashes. One could keep running, use memory and lock the app's folder.
 - Button labels on the cleaning, Extensions, Azure and Admin pages can be read. They were dark on dark.
 - The Settings page says that it is only a preview and saves nothing.
 - Rolling back an agent session without naming one no longer restores every snapshot ever taken.
