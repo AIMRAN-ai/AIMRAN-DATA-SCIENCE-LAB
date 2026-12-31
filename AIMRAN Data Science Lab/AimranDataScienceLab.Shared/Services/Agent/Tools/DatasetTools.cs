@@ -94,7 +94,7 @@ internal static class DatasetTools
 
         new("dataset_import", "Import a file", "Adds a CSV, TSV, JSON, Excel or Parquet file to the lab. A file outside the lab's folder is copied in, after the person approves.",
             [
-                new("path", ToolType.Text, "A path in the lab's folder, or a full path elsewhere on this computer.", Required: true),
+                new("path", ToolType.Text, "A path in the lab's folder, such as sales.csv, or a full path elsewhere on this computer.", Required: true),
                 new("name", ToolType.Text, "The dataset's name. Uses the file name if left out."), new("description", ToolType.Text, "What the data is.")
             ], AimranPermission.ImportDataset, ToolRisk.Undoable,
             (context, _) =>
@@ -105,7 +105,14 @@ internal static class DatasetTools
                 if (given.StartsWith(@"\\") || given.StartsWith("//")) throw new InvalidOperationException("Network paths can't be imported. Copy the file to this computer first.");
                 var outside = Path.IsPathFullyQualified(given) && !workspace.Contains(given);
                 var path = outside ? Path.GetFullPath(given) : workspace.Resolve(given);
-                if (!File.Exists(path)) throw new InvalidOperationException($"There is no file at {given}.");
+                if (!File.Exists(path))
+                {
+                    // Tools such as OpenCode have a working folder of their own, and their AI looks there first.
+                    var name = Path.GetFileName(path);
+                    throw new InvalidOperationException($"There is no file at {given}. " + (workspace.Contains(name) && File.Exists(workspace.Resolve(name))
+                        ? $"The lab's folder has one with that name: use the path {name}."
+                        : $"Paths start in the lab's folder, {workspace.Root}. Use file_list to see the files."));
+                }
                 return Task.FromResult(new LabAction(outside ? $"Copy {path} into the lab and import it" : $"Import {workspace.Relative(path)}", async (running, ct) =>
                 {
                     var name = running.Arguments.Text("name") is { Length: > 0 } chosen ? chosen : Path.GetFileNameWithoutExtension(path);

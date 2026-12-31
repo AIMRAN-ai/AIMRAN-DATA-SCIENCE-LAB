@@ -23,6 +23,7 @@ public sealed class LabMcpServer(LabToolCatalog catalog, LabToolRunner runner, L
 
     private const string Instructions =
         "These tools control the AIMRAN Data Science Lab that is open on this computer. Start with lab_status. " +
+        "Paths start in the lab's folder, which it names, not in the folder you work in. " +
         "Reading and undoable changes run at once. Training, installs, code, deletions and similar steps wait until the person chooses approve in the lab's window. " +
         "When a result says a call is still waiting or running, use call_status with its call_id. Don't send the call again. " +
         "If the person denies a call, don't try to get the same effect another way. " +

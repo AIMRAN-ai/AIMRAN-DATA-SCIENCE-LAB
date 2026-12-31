@@ -154,6 +154,15 @@ public sealed class ToolsTests : IDisposable
         Assert.True(File.Exists(outside));
     }
 
+    [Fact]
+    public async Task A_missing_file_is_answered_with_where_to_look()
+    {
+        // OpenCode's AI looked in its own working folder, and gave up when it only heard that the file wasn't there.
+        _lab.Folder.Write("work/orders.csv", "a,b\n1,2\n");
+        Assert.EndsWith("The lab's folder has one with that name: use the path orders.csv.", await Refused("dataset_import", new { path = _lab.Folder["elsewhere/orders.csv"] }));
+        Assert.EndsWith($"Paths start in the lab's folder, {_lab.Workspace.Root}. Use file_list to see the files.", await Refused("dataset_import", new { path = "sales.csv" }));
+    }
+
     [Theory]
     [InlineData(@"\\server\share\a.csv")]
     [InlineData("//server/share/a.csv")]

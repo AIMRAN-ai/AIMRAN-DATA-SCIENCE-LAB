@@ -71,6 +71,7 @@ public sealed class McpServerTests : IAsyncLifetime
     {
         await using var client = await ClientAsync(_token);
         Assert.Contains("approve", client.ServerInstructions);
+        Assert.Contains("Paths start in the lab's folder", client.ServerInstructions);
         var tools = await client.ListToolsAsync();
         Assert.Contains(tools, t => t.Name == "dataset_list");
         Assert.DoesNotContain(tools, t => t.Name == "model_delete");
