@@ -134,8 +134,8 @@ internal static class ModelTools
                 DatasetTools.Dataset, new("target", ToolType.Text, "The column to predict.", Required: true),
                 new("algorithm", ToolType.Text, "How to learn. logistic_regression is for categories; linear_regression and ridge are for numbers.", Required: true,
                     Choices: [.. TrainingAlgorithm.All.Select(a => a.Id)]),
-                new("settings", ToolType.Object, "Numbers that tune the algorithm. " + string.Join(" ", TrainingAlgorithm.All.Where(a => a.Settings.Count > 0)
-                    .Select(a => $"{a.Id}: {string.Join(", ", a.Settings.Select(s => s.Name))}."))),
+                new("settings", ToolType.Object, "Numbers that tune the algorithm. " + string.Join(" ", TrainingAlgorithm.All.Select(a =>
+                    $"{a.Id}: {(a.Settings.Count > 0 ? string.Join(", ", a.Settings.Select(s => s.Name)) : "none, so leave settings out")}."))),
                 new("test_share", ToolType.Number, "The share of rows kept back for scoring. 0.2 if left out.", Min: 0.05, Max: 0.5),
                 new("name", ToolType.Text, "The model's name. Training again with the same name adds a version."),
                 new("project", ToolType.Text, "The project's name or id.")
@@ -194,7 +194,7 @@ internal static class ModelTools
         var settings = new Dictionary<string, object>();
         if (given is not { } values) return settings;
         var known = algorithm.Settings.Select(s => new ToolParameter(s.Name, s.Whole ? ToolType.Integer : ToolType.Number, s.Label, Min: s.Min, Max: s.Max)).ToList();
-        if (known.Count == 0 && values.EnumerateObject().Any()) throw new InvalidOperationException($"{algorithm.Id} has no settings.");
+        if (known.Count == 0 && values.EnumerateObject().Any()) throw new InvalidOperationException($"{algorithm.Id} has no settings. Leave settings out.");
         if (ToolParameter.Problem(known, values, "settings") is { } problem) throw new InvalidOperationException(problem);
         foreach (var value in values.EnumerateObject().Where(v => v.Value.ValueKind == JsonValueKind.Number))
             settings[value.Name] = algorithm.Settings.First(s => s.Name == value.Name).Whole ? (int)value.Value.GetDouble() : value.Value.GetDouble();

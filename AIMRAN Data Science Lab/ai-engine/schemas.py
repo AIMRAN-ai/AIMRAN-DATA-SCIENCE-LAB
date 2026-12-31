@@ -227,3 +227,4 @@ class VisualizationResult(BaseModel):
     chart_type: str
     figure_base64: str
     python_code: str
+    summary: str  # What the chart shows, in numbers.

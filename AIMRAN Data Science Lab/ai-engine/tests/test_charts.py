@@ -132,6 +132,45 @@ class ChartTests(unittest.TestCase):
         result = self.chart("scatter", source="big.csv", x_column="a", y_column="b")
         self.assertIn("20,000 of 30,000 rows", self.axes(result)[0].get_title(loc="left"))
 
+    def test_says_in_numbers_what_it_shows(self):
+        pd.DataFrame(
+            {
+                "day": [f"2026-01-{n + 1:02}" for n in range(50)][:31] + [None] * 19,
+                "n": range(50),
+                "down": [-2 * n for n in range(50)],
+                "same": 7,
+                "city": ["Pune", "Goa"] * 25,
+                "sold": [1234567.5 if n % 2 else n for n in range(50)],
+            }
+        ).to_csv(self.root / "in.csv", index=False)
+
+        def says(kind, x=None, y=None, **more):
+            return self.chart(kind, x_column=x, y_column=y, **more)["summary"]
+
+        self.assertTrue(says("scatter", "n", "down").startswith("n and down: correlation -1.00 over 50 rows. "))
+        self.assertTrue(says("scatter", "day", "n").startswith("day and n: correlation 1.00 over 31 rows. "))
+        self.assertEqual(says("scatter", "n", "same"), "n and same: 50 rows. That is too little variety for a correlation.")
+        self.assertEqual(says("bar", "city", "n"), "Average of n by city: Pune 24, Goa 25.")
+        self.assertEqual(says("bar", "city", "sold", options={"aggregate": "max"}), "Highest of sold by city: Pune 48, Goa 1234568.")
+        self.assertEqual(
+            says("line", "n", "down"),
+            "down by n: 50 points from 0 to 49. The first is 0, the last -98, the lowest -98 at 49 and the highest 0 at 0.",
+        )
+        spread = "n: 50 values from 0 to 49. Their average is 24.5, and a quarter are below 12.25, half below 24.5, three quarters below 36.75."
+        self.assertEqual(says("histogram", "n"), spread)
+        self.assertEqual(says("box", columns=["n"]), spread)
+        self.assertTrue(says("heatmap", columns=["n", "down"]).startswith("n and down: correlation -1.00 over 50 rows. "))
+
+    def test_names_the_strongest_links_first(self):
+        n = pd.Series(range(60))
+        table = pd.DataFrame({f"c{i}": n * (i % 3) + (n * (7 + i)) % 11 for i in range(9)})
+        table.to_csv(self.root / "in.csv", index=False)
+        lines = self.chart("correlation")["summary"].splitlines()
+        self.assertEqual((len(lines), lines[0]), (21, "The 20 strongest of 36 pairs:"))
+        strength = [abs(float(line.split("correlation ")[1].split(" over")[0])) for line in lines[1:]]
+        self.assertEqual(strength, sorted(strength, reverse=True))
+        self.assertEqual(sum("no straight-line link" in line for line in lines), 1)
+
     def test_mistakes_are_explained(self):
         pd.DataFrame({"id": range(100), "n": range(100)}).to_csv(
             self.root / "many.csv", index=False

@@ -228,11 +228,15 @@ def rewrite(frame, columns, change):
     frame, details = frame.copy(), []
     for name in columns:
         present = frame[name][~missing(frame[name])]
-        after = present.map({value: change(value) for value in present.unique()})
+        new = {value: change(value) for value in present.unique()}
+        after = present.map(new)
         changed = int((after != present).sum())
         frame.loc[present.index, name] = after
         if changed:
-            details.append(f"{name}: {count(changed, 'value')} changed")
+            some = [f"'{a[:40]}' to '{b[:40]}'" for a, b in new.items() if a != b][:3]
+            details.append(
+                f"{name}: {count(changed, 'value')} changed, such as {', '.join(some)}"
+            )
     return frame, details
 
 
@@ -254,7 +258,8 @@ def normalize_case(frame, columns, *, style="common"):
     for name in columns:
         words = frame[name][~missing(frame[name])].str.strip()
         tally = words.value_counts().rename_axis("word").reset_index(name="n")
-        tally = tally.sort_values(["n", "word"], ascending=[False, True])
+        tally["plain"] = tally["word"].map(lambda w: w.isupper() or w.islower())
+        tally = tally.sort_values(["n", "plain", "word"], ascending=[False, True, True])
         tally["key"] = tally["word"].str.lower()
         usual = tally.drop_duplicates("key").set_index("key")["word"].to_dict()
         frame, done = rewrite(

@@ -120,6 +120,21 @@ class CleaningTests(unittest.TestCase):
                 self.assertEqual([line[:-2] for line in after.splitlines()[1:]], expected)
                 (self.root / "out.csv").unlink()
 
+    def test_text_steps_show_what_became_of_the_values(self):
+        table = "city,b\n pune ,1\nPune,2\nPune,3\nDELHI,4\nDelhi,5\nusa,6\nUSA,7\nx,8\n"
+        self.assertEqual(self.clean(table, "trim_whitespace")[1]["details"], ["city: 1 value changed, such as ' pune ' to 'pune'"])
+        (self.root / "out.csv").unlink()
+        after, step = self.clean(table, "normalize_case")
+        # As often one way as the other: Delhi is a name, and nothing says which of USA and usa is meant.
+        self.assertEqual([line.split(",")[0] for line in after.splitlines()[1:]], [" Pune ", "Pune", "Pune", "Delhi", "Delhi", "USA", "USA", "x"])
+        self.assertEqual(step["details"], ["city: 3 values changed, such as ' pune ' to ' Pune ', 'DELHI' to 'Delhi', 'usa' to 'USA'"])
+
+    def test_only_a_few_changed_values_are_shown_and_not_in_full(self):
+        rows = "".join(f"{'long ' * 20}{n},{n}\n" for n in range(9))
+        details = self.clean("a,b\n" + rows, "normalize_case", ["a"], style="upper")[1]["details"][0]
+        self.assertTrue(details.startswith("a: 9 values changed, such as 'long long"))
+        self.assertEqual((details.count(" to "), len(details) < 400), (3, True))
+
     def test_parse_numbers(self):
         after, step = self.clean(
             'price,b\n"$1,200.50",1\n₹ 300,2\nn/k,3\n(45),4\n12%,5\n', "parse_numbers", ["price"]

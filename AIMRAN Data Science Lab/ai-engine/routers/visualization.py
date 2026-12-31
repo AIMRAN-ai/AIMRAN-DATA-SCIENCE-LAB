@@ -2,12 +2,13 @@
 
 import base64
 import io
+from itertools import combinations
 
 from fastapi import APIRouter
 import numpy as np
 import pandas as pd
 
-from cleaning_ops import holds_dates
+from cleaning_ops import count, holds_dates
 from modeling import data_path, read_table
 from routers.models import validation
 from schemas import VisualizationRequest, VisualizationResult
@@ -243,6 +244,7 @@ def generate_chart(request: VisualizationRequest):
                 )
         figure = Figure(figsize=(10, 6))
         steps = draw(frame, figure, request)
+        summary = in_numbers(frame, request)
         figure.tight_layout()
         picture = io.BytesIO()
         figure.savefig(picture, format="png", dpi=100, bbox_inches="tight")
@@ -267,7 +269,72 @@ def generate_chart(request: VisualizationRequest):
         chart_type=request.chart_type,
         figure_base64=base64.b64encode(picture.getvalue()).decode(),
         python_code="\n".join(code),
+        summary=summary,
     )
+
+
+def in_numbers(frame, request):
+    """What the chart shows, for an AI that can't see the picture or misreads it."""
+    kind = request.chart_type.lower()
+    if kind == "scatter":
+        return links(frame, [(request.x_column, request.y_column)])
+    if kind in ("heatmap", "correlation"):
+        return links(frame, combinations(number_columns(frame, request, 20), 2))
+    if kind in ("histogram", "box"):
+        names = [request.x_column] if kind == "histogram" and request.x_column else None
+        names = names or number_columns(frame, request, 1 if kind == "histogram" else 6)
+        return "\n".join(spread(frame, name) for name in names)
+    data, x, label, _ = grouped(frame, request)
+    names = data.index.astype(str).str.slice(0, 40)
+    if len(data) <= MOST_GROUPS:
+        values = ", ".join(f"{name} {brief(value)}" for name, value in zip(names, data))
+        return f"{label} by {x}: {values}."
+    low, high = data.argmin(), data.argmax()
+    return (
+        f"{label} by {x}: {len(data):,} points from {names[0]} to {names[-1]}. "
+        f"The first is {brief(data.iloc[0])}, the last {brief(data.iloc[-1])}, "
+        f"the lowest {brief(data.iloc[low])} at {names[low]} "
+        f"and the highest {brief(data.iloc[high])} at {names[high]}."
+    )
+
+
+def links(frame, pairs):
+    """How closely pairs of columns move together, the closest first."""
+    pairs = list(pairs)
+    table = frame[list(dict.fromkeys(name for pair in pairs for name in pair))].copy()
+    for name in table.select_dtypes(["datetime", "datetimetz"]):
+        table[name] = table[name].astype("int64").where(table[name].notna())
+    corr = table.corr().round(2) + 0  # Adding 0 turns -0 into 0.
+    pairs.sort(key=lambda pair: -np.nan_to_num(abs(corr.loc[pair]), nan=-1))
+    lines = [f"The 20 strongest of {len(pairs)} pairs:"] if len(pairs) > 20 else []
+    for a, b in pairs[:20]:
+        rows = count(int(table[[a, b]].notna().all(axis=1).sum()), "row")
+        if np.isnan(corr.loc[a, b]):
+            lines.append(f"{a} and {b}: {rows}. That is too little variety for a correlation.")
+        else:
+            lines.append(f"{a} and {b}: correlation {corr.loc[a, b]:.2f} over {rows}.")
+    if not np.isnan(corr.loc[pairs[0]]):
+        lines[-1] += (
+            " 1 means that they rise together, -1 that one falls as the other rises, "
+            "and 0 that there is no straight-line link."
+        )
+    return "\n".join(lines)
+
+
+def spread(frame, name):
+    found = frame[name].dropna()
+    if not len(found):
+        return f"{name}: no values."
+    low, *quarters, high = map(brief, found.quantile([0, 0.25, 0.5, 0.75, 1]))
+    return (
+        f"{name}: {count(len(found), 'value')} from {low} to {high}. Their average is "
+        f"{brief(found.mean())}, and a quarter are below {quarters[0]}, half below "
+        f"{quarters[1]}, three quarters below {quarters[2]}."
+    )
+
+
+def brief(value):
+    return format(float(value), ".0f" if abs(value) >= 1000 else ".4g")
 
 
 def column(request, field):

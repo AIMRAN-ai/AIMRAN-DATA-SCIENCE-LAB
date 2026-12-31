@@ -149,7 +149,7 @@ internal static class DatasetTools
                 });
             }),
 
-        new("chart_create", "Draw a chart", "Draws a chart from a dataset, returns the picture and saves it in the lab's charts folder.",
+        new("chart_create", "Draw a chart", "Draws a chart from a dataset, returns the picture with the numbers behind it, and saves it in the lab's charts folder.",
             [
                 Dataset, new("type", ToolType.Text, "The kind of chart.", Required: true, Choices: ["bar", "line", "scatter", "histogram", "box", "heatmap", "correlation"]),
                 new("x", ToolType.Text, "The column for the horizontal axis. Needed for bar, line, scatter and histogram."),
@@ -178,7 +178,7 @@ internal static class DatasetTools
                     var path = workspace.NewFile("charts", arguments.Text("title") ?? $"{dataset.Name} {arguments.Text("type")}", ".png");
                     running.Undo.BeforeChange(path);
                     await File.WriteAllBytesAsync(path, picture, ct);
-                    return new LabToolResult($"Saved as {workspace.Relative(path)}.", Image: picture);
+                    return new LabToolResult($"Saved as {workspace.Relative(path)}.\n{chart.Summary}".TrimEnd(), Image: picture);
                 });
             }),
 

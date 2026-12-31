@@ -215,6 +215,7 @@ async function signIn(first) {
     must(await chat.locator('.step img').evaluate(image => image.naturalWidth > 100), 'The chart shows no picture.');
     must(Object.keys(pictured).filter(name => pictured[name]).join() === 'chart_create' && Buffer.from(pictured.chart_create[0], 'base64').toString('latin1', 1, 4) === 'PNG',
       'The AI did not get the chart, and only the chart, as a picture.');
+    must(/visits and sales: correlation 0\.\d\d over/.test(answers.chart_create), `The AI got no numbers with the chart: ${answers.chart_create}`);
     return steps.map(s => s.name).join(' / ');
   });
   await step('Undo the chart', async () => {

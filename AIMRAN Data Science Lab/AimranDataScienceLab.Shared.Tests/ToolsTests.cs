@@ -183,9 +183,10 @@ public sealed class ToolsTests : IDisposable
     public async Task Chart_returns_a_picture_and_keeps_the_file()
     {
         await _lab.ImportAsync("visits", "city,n\nPune,2\n");
-        _lab.Engine.On("/api/visualization/generate", _ => new { chart_type = "bar", figure_base64 = Png, python_code = "plt" });
+        _lab.Engine.On("/api/visualization/generate", _ => new { chart_type = "bar", figure_base64 = Png, python_code = "plt", summary = "Sum of n by city: Pune 3." });
         var result = await Call("chart_create", new { dataset = "visits", type = "bar", x = "city", y = "n", aggregate = "sum" });
         Assert.Equal(Convert.FromBase64String(Png), result.Image);
+        Assert.Contains(".png.\nSum of n by city: Pune 3.\n", result.Text);
         Assert.Equal("sum", _lab.Engine.Requests[^1].Body.GetProperty("options").GetProperty("aggregate").GetString());
         Assert.Single(Directory.GetFiles(_lab.Folder["work/charts"], "*.png"));
         await Ok("undo", new { call_id = LastId });
@@ -223,6 +224,7 @@ public sealed class ToolsTests : IDisposable
         Assert.Equal(3, _lab.Engine.Requests[^1].Body.GetProperty("hyperparameters").GetProperty("max_depth").GetInt32());
         Assert.Single(await _lab.Get<IModelService>().GetAllAsync());
         Assert.Contains("max_depth", await Refused("model_train", new { dataset = "visits", target = "bought", algorithm = "decision_tree", settings = new { depth = 3 } }));
+        Assert.Contains("Leave settings out", await Refused("model_train", new { dataset = "visits", target = "bought", algorithm = "linear_regression", settings = new { alpha = 0.1 } }));
     }
 
     [Fact]

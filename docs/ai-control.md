@@ -15,8 +15,8 @@ The line under the text box says where your messages, and the data the AI reads,
 exact arguments and result, with **Undo** where that is possible. Changing the model starts a new chat, so a chat is never sent to a
 second company. Chats aren't saved: signing out or reloading the page clears them.
 
-The AI gets the picture of a chart as well as the text, if its model can see pictures. For Ollama that takes a model with vision, such as
-`ollama pull qwen3-vl`. A model that can't see is told so, so that it doesn't describe a chart it never saw.
+With each chart it draws, the AI gets the numbers behind it, such as a correlation or the value of each bar, because a small model easily
+misreads a picture. It gets the picture too if its model can see. For Ollama that takes a model with vision, such as `ollama pull qwen3-vl`.
 
 ## Connect a tool
 
