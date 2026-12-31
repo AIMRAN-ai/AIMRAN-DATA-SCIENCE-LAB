@@ -5,6 +5,7 @@
 @inject IAuthService Auth
 @inject LabConnections Connections
 @inject LabMcpServer Server
+@inject LabConnectionTest Test
 @inject LabToolCatalog Catalog
 @inject ActivityLog Log
 @inject UndoStore Undo
@@ -33,7 +34,7 @@
                 @foreach (var connection in _connections)
                 {
                     <li @key="connection.Id">
-                        <span><strong>@connection.App</strong><small>Added @When(connection.CreatedAt) · @(connection.LastUsedAt is { } used ? $"last used {When(used)}" : "not used yet")</small></span>
+                        <span><strong>@connection.App</strong><small>Added @When(connection.CreatedAt) · @(connection.LastUsedAt is { } used ? $"last used {When(used)}" : "hasn't connected yet")</small></span>
                         <button type="button" class="plain" @onclick="() => DisconnectAsync(connection)">Disconnect</button>
                     </li>
                 }
@@ -41,17 +42,29 @@
         }
         <form @onsubmit="ConnectAsync">
             <label>Tool
-                <select @bind="_app">@foreach (var app in Apps) { <option>@app</option> }</select>
+                <select @bind="_app">@foreach (var app in ConnectGuide.Apps) { <option>@app</option> }</select>
             </label>
-            <button class="main">Connect a tool</button>
+            <button class="@(_token is null ? "main" : "plain")">Connect a tool</button>
+            @if (Server.Url is not null) { <button type="button" class="plain" disabled="@_busy" @onclick="TestAsync">Test the lab's side</button> }
         </form>
-        @if (_token is not null)
+        @if (_token is not null && Server.Url is { } address)
         {
+            var setup = ConnectGuide.For(_new!.App, address, _token);
             <div class="secret">
-                <h3>Give these to @_tokenApp</h3>
-                <p>Add an MCP server with this address and secret. The secret is shown only now. If you lose it, disconnect the tool and connect it again.</p>
-                <label>Address <span><input readonly value="@Server.Url" /><button type="button" class="plain" @onclick='() => CopyAsync(Server.Url!, "Address")'>Copy address</button></span></label>
-                <label>Secret (bearer token) <span><input readonly value="@_token" /><button type="button" class="plain" @onclick='() => CopyAsync(_token!, "Secret")'>Copy secret</button></span></label>
+                <h3>Set up @(_new!.App == "Another tool" ? "your tool" : _new.App)</h3>
+                <ol class="steps">
+                    <li>
+                        <p>@setup.Where</p>
+                        <pre tabindex="0">@setup.Copy</pre>
+                        <button type="button" class="main" @onclick='() => CopyAsync(setup.Copy, "Setup")'>Copy setup</button>
+                        @if (setup.Existing is not null) { <p>@setup.Existing</p> }
+                    </li>
+                    <li><p>@setup.Then</p></li>
+                    <li><p>Ask it: “What is in my lab?”
+                        @if (_connections.FirstOrDefault(c => c.Id == _new.Id)?.LastUsedAt is null) { <span role="status">Waiting for it to connect…</span> }
+                        else { <strong role="status">It has connected.</strong> }</p></li>
+                </ol>
+                <p>This contains a secret that lets a program use your lab. It is shown only now. If you lose it, disconnect the tool and connect it again.</p>
                 <button type="button" class="link" @onclick="() => _token = null">Done</button>
             </div>
         }
@@ -95,9 +108,10 @@
 </div>
 
 @code {
-    private static readonly string[] Apps = ["Codex", "OpenCode", "Claude Code", "Cursor", "VS Code", "Another tool"];
-    private string _app = Apps[0];
-    private string? _token, _tokenApp, _error, _notice;
+    private string _app = ConnectGuide.Apps[0];
+    private string? _token, _error, _notice;
+    private LabConnection? _new;
+    private Timer? _timer;
     private bool _busy;
     private Guid _user;
     private IReadOnlyList<LabConnection> _connections = [];
@@ -109,6 +123,8 @@
         _user = user.UserId;
         Calls.Changed += OnChanged;
         Load();
+        // A tool that only connects does nothing else that this page would hear about.
+        _timer = new Timer(_ => { if (_token is not null) OnChanged(_user); }, null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3));
     }
 
     private void Load() => (_connections, _activity) = (Connections.List(_user), Log.Recent(_user, 50));
@@ -125,15 +141,22 @@
         var (connection, token) = Connections.Create(_user, _app);
         try { await Server.MatchConnectionsAsync(); }
         catch { Connections.Revoke(_user, connection.Id); throw; }
-        (_token, _tokenApp) = (token, connection.App);
+        (_token, _new) = (token, connection);
     });
 
     private Task StartAsync() => TryAsync(Server.MatchConnectionsAsync);
 
+    private Task TestAsync() => TryAsync(async () =>
+    {
+        var result = await Test.RunAsync(_user);
+        if (result.Works) _notice = result.Text; else _error = result.Text;
+    });
+
     private Task DisconnectAsync(LabConnection connection) => TryAsync(async () =>
     {
         Connections.Revoke(_user, connection.Id);
-        (_token, _notice) = (null, $"{connection.App} is disconnected. Its secret no longer works.");
+        if (connection.Id == _new?.Id) _token = null;
+        _notice = $"{connection.App} is disconnected. Its secret no longer works.";
         await Server.MatchConnectionsAsync();
     });
 
@@ -176,5 +199,9 @@
         LabCallState.Failed => "Failed", LabCallState.Denied => "Denied", LabCallState.Expired => "Not answered in time", _ => "Cancelled"
     };
 
-    public void Dispose() => Calls.Changed -= OnChanged;
+    public void Dispose()
+    {
+        _timer?.Dispose();
+        Calls.Changed -= OnChanged;
+    }
 }

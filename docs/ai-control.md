@@ -18,8 +18,11 @@ second company. Chats aren't saved: signing out or reloading the page clears the
 ## Connect a tool
 
 1. Sign in to the lab and open **AI control**.
-2. Choose the tool and select **Connect a tool**.
-3. Add an MCP server (streamable HTTP) to the tool, with the address and secret shown. The secret is shown once.
+2. Choose Codex, OpenCode, Claude Code, Cursor, VS Code or another tool, and select **Connect a tool**.
+3. Copy the setup to the place the page names, and restart the tool. It holds a secret that is shown once.
+4. The page says when the tool has connected. **Test the lab's side** checks the lab without the tool.
+
+The setups for Codex, OpenCode and Claude Code were tested with the real programs. Those for Cursor and VS Code follow their documented format.
 
 The lab must be open, with you signed in. Viewers can't use AI control. Nothing listens until a tool is connected, and then only on
 `127.0.0.1`, port 8901. Set `AIMRAN_MCP_PORT` to use another port. **Disconnect** makes a secret useless at once.

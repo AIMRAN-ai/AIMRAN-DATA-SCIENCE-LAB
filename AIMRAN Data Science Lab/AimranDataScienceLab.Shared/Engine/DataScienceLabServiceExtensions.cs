@@ -128,6 +128,7 @@ public static class DataScienceLabServiceExtensions
         services.AddSingleton<LabToolRunner>();
         services.AddSingleton<LabConnections>();
         services.AddSingleton<LabMcpServer>();
+        services.AddSingleton<LabConnectionTest>();
         services.AddScoped<LabWindow>();
         services.AddSingleton<ChatKeys>();
         var web = ChatHttp.Client(); // One for all: connections are shared, sign-ins go with each request.
