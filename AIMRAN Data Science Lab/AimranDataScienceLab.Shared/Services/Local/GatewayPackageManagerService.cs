@@ -15,6 +15,10 @@ internal sealed class GatewayPackageManagerService : IPackageManagerService
         _gateway = gateway;
     }
 
+    public async Task<string?> WhyNotAsync(CancellationToken cancellationToken = default) =>
+        await LabEdition.IsManagedAsync(_gateway.PythonEngine.CheckHealthAsync, cancellationToken)
+            ? "This edition of the lab comes with a fixed set of Python packages, so none can be added or removed." : null;
+
     public async Task<IReadOnlyList<PackageInfo>> ListPackagesAsync(CancellationToken cancellationToken = default)
     {
         var result = await _gateway.PythonEngine.ListPackagesAsync(cancellationToken);
@@ -34,6 +38,7 @@ internal sealed class GatewayPackageManagerService : IPackageManagerService
         string? version = null,
         CancellationToken cancellationToken = default)
     {
+        if (await WhyNotAsync(cancellationToken) is { } why) return new PackageActionResult { PackageName = packageName, Message = why };
         var result = await _gateway.PythonEngine.InstallPackageAsync(packageName, version, cancellationToken);
         return new PackageActionResult
         {
@@ -47,6 +52,7 @@ internal sealed class GatewayPackageManagerService : IPackageManagerService
         string packageName,
         CancellationToken cancellationToken = default)
     {
+        if (await WhyNotAsync(cancellationToken) is { } why) return new PackageActionResult { PackageName = packageName, Message = why };
         var result = await _gateway.PythonEngine.UninstallPackageAsync(packageName, cancellationToken);
         return new PackageActionResult
         {

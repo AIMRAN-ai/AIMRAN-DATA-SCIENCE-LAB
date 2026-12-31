@@ -16,7 +16,11 @@ public sealed class FakeEngine : HttpMessageHandler
 
     public List<(string Path, JsonElement Body)> Requests { get; } = [];
     public bool Stopped { get; set; }
+    /// <summary>Like the packaged Windows edition's engines, which refuse scripts and package changes.</summary>
+    public bool Managed { get; set; }
     public TimeSpan Delay { get; set; }
+
+    public FakeEngine() => On("/health", _ => new { status = "healthy", engine = "python-ai", managed = Managed });
 
     public FakeEngine On(string path, Func<JsonElement, object> answer)
     {

@@ -16,6 +16,12 @@
         </div>
     </header>
 
+    @if (_whyNot is not null)
+    {
+        <section class="install-section"><p>@_whyNot</p></section>
+    }
+    else
+    {
     <!-- Install Section -->
     <section class="install-section">
         <div class="install-form">
@@ -55,6 +61,7 @@
             }
         </div>
     </section>
+    }
 
     <!-- Installed Packages -->
     <section class="packages-section">
@@ -91,11 +98,14 @@
                         {
                             <span class="ds-badge">🔬 DS</span>
                         }
-                        <div class="pkg-actions">
-                            <button class="btn-icon-sm danger" title="Uninstall"
-                                    @onclick="() => UninstallPackage(pkg.Name)"
-                                    disabled="@_isInstalling">🗑️</button>
-                        </div>
+                        @if (_whyNot is null)
+                        {
+                            <div class="pkg-actions">
+                                <button class="btn-icon-sm danger" title="Uninstall"
+                                        @onclick="() => UninstallPackage(pkg.Name)"
+                                        disabled="@_isInstalling">🗑️</button>
+                            </div>
+                        }
                     </div>
                 }
             </div>
@@ -113,6 +123,7 @@
     private string _searchText = "";
 
     private string _actionMessage = "";
+    private string? _whyNot;
     private bool _actionSuccess;
 
     private List<PackageInfo> _filteredPackages => string.IsNullOrWhiteSpace(_searchText)
@@ -148,6 +159,7 @@
 
         try
         {
+            _whyNot = await PackageMgr.WhyNotAsync();
             _packages = (await PackageMgr.ListPackagesAsync()).ToList();
         }
         catch (Exception ex)

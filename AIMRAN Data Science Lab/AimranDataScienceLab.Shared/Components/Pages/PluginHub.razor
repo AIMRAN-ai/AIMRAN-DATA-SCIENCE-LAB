@@ -1,6 +1,6 @@
 @page "/plugins"
 @inject IPluginManagerService PluginService
-@inject IModelService ModelService
+@inject IPackageManagerService Packages
 
 <PageTitle>Plugin Manager - DS-Workbench</PageTitle>
 
@@ -26,7 +26,11 @@
     </div>
 
     <!-- ═══════════ PYTHON TAB ═══════════ -->
-    @if (_activeTab == Tab.Python)
+    @if (_activeTab == Tab.Python && _whyNoPython is not null)
+    {
+        <p class="limit">@_whyNoPython <a href="packages">See which ones</a></p>
+    }
+    else if (_activeTab == Tab.Python)
     {
         <div class="tab-content">
             <!-- Install Bar -->
@@ -145,7 +149,11 @@
     }
 
     <!-- ═══════════ RUST TAB ═══════════ -->
-    @if (_activeTab == Tab.Rust)
+    @if (_activeTab == Tab.Rust && !PluginService.HasRustSource)
+    {
+        <p class="limit">This lab came without the Rust engine's source code, so its modules can't be changed here.</p>
+    }
+    else if (_activeTab == Tab.Rust)
     {
         <div class="tab-content">
             <!-- Install Bar -->
@@ -352,6 +360,7 @@
     private Tab _activeTab = Tab.Python;
 
     // Python state
+    private string? _whyNoPython;
     private List<PythonPackage> _pythonPackages = [];
     private List<PythonPackage> _outdatedPythonPackages = [];
     private bool _isLoadingPython = true;
@@ -452,10 +461,10 @@
         await LoadPythonPackagesAsync();
     }
 
-    private void SwitchTab(Tab tab)
+    private Task SwitchTab(Tab tab)
     {
         _activeTab = tab;
-        _ = tab switch
+        return tab switch
         {
             Tab.Python => LoadPythonPackagesAsync(),
             Tab.Rust => LoadRustCratesAsync(),
@@ -469,6 +478,8 @@
     private async Task LoadPythonPackagesAsync()
     {
         _isLoadingPython = true;
+        _whyNoPython = await Packages.WhyNotAsync();
+        if (_whyNoPython is not null) return;
         _pythonPackages = (await PluginService.ListPythonPackagesAsync()).ToList();
         _isLoadingPython = false;
     }

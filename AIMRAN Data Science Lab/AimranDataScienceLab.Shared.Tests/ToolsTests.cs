@@ -331,9 +331,33 @@ public sealed class ToolsTests : IDisposable
     {
         _lab.Engine.On("/api/code/execute", _ => new { stdout = "42\n", stderr = "", exit_code = 0, execution_time_seconds = 0.1, has_figure = false });
         Assert.Contains("42", await Ok("code_run", new { code = "print(42)" }, approve: true));
-        var sent = _lab.Engine.Requests.Count;
         Assert.Contains("os.system", await Refused("code_run", new { code = "os.system('x')" }, approve: true));
-        Assert.Equal(sent, _lab.Engine.Requests.Count);
+        Assert.Single(_lab.Engine.Requests, r => r.Path == "/api/code/execute");
+    }
+
+    [Fact]
+    public async Task An_edition_without_scripts_says_so_before_asking()
+    {
+        _lab.Engine.Managed = true;
+        Assert.Contains("doesn't run scripts", await Refused("code_run", new { code = "print(42)" }));
+        Assert.Contains("fixed set of Python packages", await Refused("package_install", new { package = "seaborn", version = "0.13.2" }));
+        Assert.Contains("fixed set of Python packages", await Refused("package_uninstall", new { package = "seaborn" }));
+        Assert.Contains("doesn't run scripts", await Ok("lab_status", new { }));
+        Assert.DoesNotContain(_lab.Engine.Requests, r => r.Path.StartsWith("/api/code/"));
+    }
+
+    [Fact]
+    public async Task Pages_get_the_same_answer_in_an_edition_without_scripts()
+    {
+        _lab.Engine.Managed = true;
+        var ran = await _window.ServiceProvider.GetRequiredService<IExecutionSandbox>().ExecuteSecureAsync("print(42)", "python");
+        Assert.False(ran.IsSuccess);
+        Assert.Contains("doesn't run scripts", ran.Stderr);
+        var packages = _window.ServiceProvider.GetRequiredService<IPackageManagerService>();
+        Assert.Contains("fixed set", (await packages.InstallAsync("seaborn")).Message);
+        Assert.Contains("fixed set", (await packages.UninstallAsync("seaborn")).Message);
+        _lab.Engine.Managed = false;
+        Assert.Null(await packages.WhyNotAsync());
     }
 
     [Fact]

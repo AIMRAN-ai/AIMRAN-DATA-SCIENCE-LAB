@@ -53,6 +53,7 @@
             }
         </div>
         <p class="about">@_kind.About</p>
+        @if (NoPackages) { <p class="why">@_packagesWhyNot</p> }
         <form @onsubmit="SearchAsync">
             <label for="market-query">@_kind.Ask</label>
             <input id="market-query" type="search" autocomplete="off" spellcheck="false" placeholder="@_kind.Example" @bind="_query" />
@@ -133,7 +134,7 @@
                                             <dt>License</dt><dd>@(package.License.Length > 0 ? Line(package.License) : "Not named. See its web page.")</dd>
                                             <dt>What it can do</dt><dd>Its code runs in the lab's Python engine with your account's rights.@(package.Needs > 0 ? $" It brings along up to {Count(package.Needs, "other package")}, and what those need." : "")</dd>
                                         </dl>
-                                        <button type="button" class="main" disabled="@(_busy is not null)" @onclick="() => InstallAsync(package)">Install @package.Version</button>
+                                        <button type="button" class="main" disabled="@(_busy is not null || NoPackages)" @onclick="() => InstallAsync(package)">Install @package.Version</button>
                                         break;
                                     case ModelListing when _model is { } model:
                                         <dl>
@@ -188,7 +189,8 @@
     private Kind _kind = Kinds[0];
     private string _query = "", _asked = "";
     private bool _searching, _failed;
-    private string? _message, _busy;
+    private string? _message, _busy, _packagesWhyNot;
+    private bool NoPackages => _kind == Kinds[1] && _packagesWhyNot is not null;
     private double? _done;
     private IReadOnlyList<object>? _found;
     private object? _open;
@@ -202,6 +204,7 @@
     protected override async Task OnInitializedAsync()
     {
         if (await Auth.GetCurrentUserAsync() is { } user) _added = Servers.List(user.UserId);
+        _packagesWhyNot = await Packages.WhyNotAsync();
     }
 
     private void Show(Kind kind)

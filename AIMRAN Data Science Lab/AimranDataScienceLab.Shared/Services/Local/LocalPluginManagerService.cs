@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using AIMRAN_Data_Science_Lab.Models;
@@ -150,6 +151,8 @@ public sealed partial class LocalPluginManagerService : IPluginManagerService
 
     #region Rust Crates
 
+    public bool HasRustSource => IsolatedRuntimeRoot() is null && FindCargoDir() is not null;
+
     public async Task<IReadOnlyList<RustCrate>> ListRustCratesAsync(CancellationToken cancellationToken = default)
     {
         // Parse Cargo.toml [dependencies] section
@@ -297,7 +300,7 @@ public sealed partial class LocalPluginManagerService : IPluginManagerService
         return exitCode == 0 ? stdout : null;
     }
 
-    private static async Task<(int ExitCode, string Stdout, string Stderr)> RunProcessDetailedAsync(
+    internal static async Task<(int ExitCode, string Stdout, string Stderr)> RunProcessDetailedAsync(
         string fileName, string arguments, CancellationToken cancellationToken, string? workingDirectory = null)
     {
         if (IsolatedRuntimeRoot() is not null)
@@ -315,7 +318,8 @@ public sealed partial class LocalPluginManagerService : IPluginManagerService
             WorkingDirectory = workingDirectory ?? ""
         };
 
-        process.Start();
+        try { process.Start(); }
+        catch (Win32Exception) { return (-1, string.Empty, $"{fileName} isn't installed on this computer, or isn't on its PATH."); }
 
         var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);

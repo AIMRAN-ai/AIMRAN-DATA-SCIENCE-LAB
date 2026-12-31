@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using AimranDataScienceLab.Gateway;
 
 namespace AimranDataScienceLab.Shared.Tests;
@@ -14,6 +15,25 @@ public sealed class EngineClientTests
         var error = await Assert.ThrowsAsync<EngineRequestException>(() => engine.Client().TrainModelAsync(Train));
         Assert.Equal("Remove rows with missing labels before training.", error.Message);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, error.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("[true]", true)] // As R writes it.
+    [InlineData("false", false)]
+    [InlineData("null", false)]
+    public async Task Health_says_whether_the_engine_is_managed(string value, bool managed)
+    {
+        var health = await new FakeEngine().On("/health", _ => new { status = "healthy", managed = JsonDocument.Parse(value).RootElement }).Client().CheckHealthAsync();
+        Assert.True(health.IsHealthy);
+        Assert.Equal(managed, health.Managed);
+    }
+
+    [Fact]
+    public async Task Health_of_another_program_is_not_an_error()
+    {
+        var health = await new FakeEngine().On("/health", _ => "ok").Client().CheckHealthAsync();
+        Assert.False(health.Managed);
     }
 
     [Fact]

@@ -19,7 +19,8 @@ internal static partial class SystemTools
             {
                 User = context.User.Username, context.User.Role, Folder = context.Get<LabWorkspace>().Root,
                 Engines = (await context.Get<RuntimeMonitor>().ReadAsync()).Select(r => new { r.Name, r.State, r.Detail }),
-                Isolated = RuntimeMonitor.Isolated ? "The engines can't open the lab's files, so cleaning, charts, training and code don't work here." : null,
+                Isolated = RuntimeMonitor.Isolated ? "The engines can't open the lab's files, so cleaning, charts and training don't work here." : null,
+                Scripts = await context.Get<IExecutionSandbox>().WhyNotAsync("python", ct), Packages = await context.Get<IPackageManagerService>().WhyNotAsync(ct),
                 Datasets = (await context.Get<IDatasetService>().GetAllAsync(ct)).Count,
                 Projects = (await context.Get<IProjectService>().GetAllAsync(ct)).Count,
                 Models = (await context.Get<IModelService>().GetAllAsync(ct)).Count
@@ -52,6 +53,7 @@ internal static partial class SystemTools
             async (context, ct) =>
             {
                 var (name, version) = (PackageName(context), context.Arguments.Text("version"));
+                if (await context.Get<IPackageManagerService>().WhyNotAsync(ct) is { } why) throw new InvalidOperationException(why);
                 if (version is not null && !Version().IsMatch(version)) throw new InvalidOperationException("Give a version number, such as 1.4.2.");
                 // The version is settled now, so what is installed is what the person approved.
                 version ??= (await context.Get<PythonPackageIndex>().FindAsync(name, ct))?.Version ?? throw new InvalidOperationException($"PyPI has no package called {name}.");
@@ -60,25 +62,27 @@ internal static partial class SystemTools
             }),
 
         new("package_uninstall", "Remove a Python package", "Removes a package from the lab's Python engine.", [Package], AimranPermission.InstallExtension, ToolRisk.Ask,
-            (context, _) =>
+            async (context, ct) =>
             {
                 var name = PackageName(context);
-                return Task.FromResult(new LabAction($"Remove the Python package {name}. Work that uses it will stop working.",
-                    async (running, ct) => Told(await running.Get<IPackageManagerService>().UninstallAsync(name, ct))));
+                if (await context.Get<IPackageManagerService>().WhyNotAsync(ct) is { } why) throw new InvalidOperationException(why);
+                return new LabAction($"Remove the Python package {name}. Work that uses it will stop working.",
+                    async (running, stop) => Told(await running.Get<IPackageManagerService>().UninstallAsync(name, stop)));
             }),
 
         new("code_run", "Run code", "Runs Python or R code in the lab's engine and returns what it prints. The person sees the code first. Prefer the other tools when one fits.",
             [new("code", ToolType.Text, "The code.", Required: true), new("language", ToolType.Text, "python if left out.", Choices: ["python", "r"])], AimranPermission.ExecutePython, ToolRisk.Ask,
-            (context, _) =>
+            async (context, ct) =>
             {
                 var language = context.Arguments.Text("language") ?? "python";
-                return Task.FromResult(new LabAction($"Run this {(language == "r" ? "R" : "Python")} code. It can read and change files on this computer.", async (running, ct) =>
+                if (await context.Get<IExecutionSandbox>().WhyNotAsync(language, ct) is { } why) throw new InvalidOperationException(why + " Use the lab's other tools.");
+                return new LabAction($"Run this {(language == "r" ? "R" : "Python")} code. It can read and change files on this computer.", async (running, stop) =>
                 {
-                    var result = await running.Get<IExecutionSandbox>().ExecuteSecureAsync(running.Arguments.Text("code")!, language, ct: ct);
+                    var result = await running.Get<IExecutionSandbox>().ExecuteSecureAsync(running.Arguments.Text("code")!, language, ct: stop);
                     var text = result.Stdout + (result.Stderr.Length > 0 ? $"\n[Errors and warnings]\n{result.Stderr}" : "");
                     return new LabToolResult(text.Trim().Length > 0 ? text : "The code ran and printed nothing.", !result.IsSuccess,
                         result.FigureBase64 is { Length: > 0 } figure ? Convert.FromBase64String(figure) : null);
-                }));
+                });
             }),
 
         new("runtime_control", "Start or stop an engine", "Starts, stops or restarts one of the lab's engines. Cleaning, charts and training need the python engine.",

@@ -12,6 +12,15 @@ Microsoft Edge WebView2. The unsigned application runs local services on
 Keep the folder together. Do not launch the EXE from inside the ZIP. If an
 existing isolated AIMRAN installation is present its runtime policy wins.
 Managed engines disable arbitrary script execution and live package changes.
+
+AI in the lab is optional and needs an administrator account. Choose Sign in,
+then Administrator. The setup code it asks for is the text in this file:
+  %APPDATA%\AIMRAN Lab\Database\aimran-lab.db.setup
+AI chat, at the top of the window, uses Ollama on this computer or your own
+Claude, OpenAI or Gemini key. With such a key, your messages and the data the AI
+reads are sent to that company. AI control connects Codex, OpenCode and similar
+tools through 127.0.0.1 port 8901. AI asks before it trains, installs or deletes.
+
 This is the desktop environment. It does not deploy the separate web platform,
 external cloud services or optional GPU training stacks.
 

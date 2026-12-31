@@ -40,6 +40,7 @@ internal sealed class REngineClient : IREngineClient
             {
                 EngineName = "R Plumber Engine",
                 IsHealthy = response.IsSuccessStatusCode,
+                Managed = await EngineHealth.IsManagedAsync(response, cancellationToken),
                 ResponseTime = sw.Elapsed,
                 Version = response.Headers.TryGetValues("X-Engine-Version", out var values) ? values.FirstOrDefault() : null
             };

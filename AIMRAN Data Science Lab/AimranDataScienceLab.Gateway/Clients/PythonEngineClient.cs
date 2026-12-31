@@ -44,6 +44,7 @@ internal sealed class PythonEngineClient : IPythonEngineClient
             {
                 EngineName = "Python AI Engine",
                 IsHealthy = response.IsSuccessStatusCode,
+                Managed = await EngineHealth.IsManagedAsync(response, limit.Token),
                 ResponseTime = sw.Elapsed,
                 Version = response.Headers.TryGetValues("X-Engine-Version", out var values) ? values.FirstOrDefault() : null
             };

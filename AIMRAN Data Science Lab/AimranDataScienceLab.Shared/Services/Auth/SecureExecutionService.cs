@@ -1,4 +1,5 @@
 using AIMRAN_Data_Science_Lab.Models.Auth;
+using AimranDataScienceLab.Gateway;
 using Microsoft.Extensions.Logging;
 
 namespace AIMRAN_Data_Science_Lab.Services.Auth;
@@ -13,6 +14,7 @@ internal sealed class SecureExecutionService : IExecutionSandbox
     private readonly IRExecutionService _r;
     private readonly IAuditService _audit;
     private readonly IAuthorizationService _authz;
+    private readonly IGatewayManager _gateway;
     private readonly ILogger<SecureExecutionService> _logger;
 
     public SecureExecutionService(
@@ -20,12 +22,14 @@ internal sealed class SecureExecutionService : IExecutionSandbox
         IRExecutionService r,
         IAuditService audit,
         IAuthorizationService authz,
+        IGatewayManager gateway,
         ILogger<SecureExecutionService> logger)
     {
         _python = python;
         _r = r;
         _audit = audit;
         _authz = authz;
+        _gateway = gateway;
         _logger = logger;
     }
 
@@ -51,6 +55,10 @@ internal sealed class SecureExecutionService : IExecutionSandbox
             : CodeValidationResult.Allowed;
     }
 
+    public async Task<string?> WhyNotAsync(string engine, CancellationToken ct = default) =>
+        await LabEdition.IsManagedAsync(engine.Equals("r", StringComparison.OrdinalIgnoreCase) ? _gateway.REngine.CheckHealthAsync : _gateway.PythonEngine.CheckHealthAsync, ct)
+            ? "This edition of the lab doesn't run scripts. Its engines only do the lab's own work, such as cleaning, charts and training." : null;
+
     public async Task<CodeExecutionResult> ExecuteSecureAsync(
         string code,
         string engine,
@@ -69,13 +77,13 @@ internal sealed class SecureExecutionService : IExecutionSandbox
             : AimranPermission.ExecuteR;
         await _authz.RequirePermissionAsync(permission, ct);
 
-        if (RuntimeMonitor.Isolated)
+        if (await WhyNotAsync(engine, ct) is { } why)
         {
             await _audit.LogAsync("ExecutionBlocked", $"Engine={engine}; Managed operations only", ct);
             return new CodeExecutionResult
             {
                 Stdout = "",
-                Stderr = "This isolated runtime accepts approved analysis operations only. Script execution is disabled.",
+                Stderr = why,
                 ExitCode = -1,
                 ExecutionTimeSeconds = 0
             };
