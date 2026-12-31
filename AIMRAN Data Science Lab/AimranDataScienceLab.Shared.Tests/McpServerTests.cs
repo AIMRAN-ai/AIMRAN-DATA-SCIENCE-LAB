@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 using AIMRAN_Data_Science_Lab.Models.Auth;
@@ -141,14 +142,8 @@ public sealed class McpServerTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, await Post(r => r.Headers.Host = $"evil.example:{_port}"));
 
     [Fact]
-    public async Task Other_computers_cannot_reach_it()
-    {
-        foreach (var address in (await Dns.GetHostAddressesAsync(Dns.GetHostName(), AddressFamily.InterNetwork)).Where(a => !IPAddress.IsLoopback(a)))
-        {
-            using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-            await Assert.ThrowsAsync<SocketException>(() => socket.ConnectAsync(address, _port));
-        }
-    }
+    public void Other_computers_cannot_reach_it() =>
+        Assert.Equal([IPAddress.Loopback], IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Where(l => l.Port == _port).Select(l => l.Address));
 
     [Fact]
     public async Task Bad_requests_do_not_stop_the_server()
