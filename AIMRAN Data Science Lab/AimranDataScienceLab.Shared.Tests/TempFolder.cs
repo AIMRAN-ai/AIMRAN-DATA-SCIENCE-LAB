@@ -5,7 +5,7 @@ public sealed class TempFolder : IDisposable
 {
     public string Path { get; } = Directory.CreateTempSubdirectory("aimran-test-").FullName;
 
-    public string this[string name] => System.IO.Path.Combine(Path, name);
+    public string this[string name] => System.IO.Path.GetFullPath(name, Path);
 
     public string Write(string name, string text) => Write(name, new System.Text.UTF8Encoding(false).GetBytes(text));
 

@@ -2,8 +2,9 @@
 @implements IDisposable
 @inject IProjectService ProjectService
 @inject IDatasetService DatasetService
-@inject IModelService ModelService
+@inject IModelTraining Training
 @inject IExperimentService ExperimentService
+@inject IModelService ModelService
 @inject IResourceMonitorService ResourceMonitor
 @inject NavigationManager Navigation
 
@@ -57,29 +58,7 @@
                         <h3>🐍 Python Environment</h3>
                     </div>
                     <div class="panel-body">
-                        <div class="form-group">
-                            <label>Environment</label>
-                            <select @bind="_config.PythonEnvironment">
-                                <option value="default">System Default (python)</option>
-                                <option value="venv">Project venv</option>
-                                <option value="conda-base">Conda — base</option>
-                                <option value="conda-ml">Conda — ml-env</option>
-                                <option value="conda-torch">Conda — pytorch</option>
-                                <option value="conda-tf">Conda — tensorflow</option>
-                                <option value="custom">Custom Path...</option>
-                            </select>
-                        </div>
-                        @if (_config.PythonEnvironment == "custom")
-                        {
-                            <div class="form-group">
-                                <label>Custom Python Path</label>
-                                <input type="text" @bind="_customPythonPath" placeholder="/usr/bin/python3" />
-                            </div>
-                        }
-                        <div class="env-info">
-                            <span class="info-dot active"></span>
-                            <small>@GetPythonEnvDisplay()</small>
-                        </div>
+                        <p>Training runs in the lab's own Python engine with scikit-learn. Start it on the <a href="ai-engine">Runtimes</a> page.</p>
                     </div>
                 </section>
 
@@ -123,53 +102,6 @@
                     </div>
                 </section>
 
-                <!-- Model Type Selector -->
-                <section class="workspace-panel">
-                    <div class="panel-header">
-                        <h3>🤖 Model Type</h3>
-                    </div>
-                    <div class="panel-body">
-                        <div class="form-group">
-                            <label>Algorithm</label>
-                            <select @bind="_config.Algorithm">
-                                <option value="">Select algorithm...</option>
-                                <optgroup label="Classification">
-                                    <option value="LogisticRegression">Logistic Regression</option>
-                                    <option value="RandomForest">Random Forest</option>
-                                    <option value="XGBoost">XGBoost</option>
-                                    <option value="LightGBM">LightGBM</option>
-                                    <option value="SVM">SVM</option>
-                                </optgroup>
-                                <optgroup label="Regression">
-                                    <option value="LinearRegression">Linear Regression</option>
-                                    <option value="RandomForestRegressor">Random Forest Regressor</option>
-                                    <option value="GradientBoosting">Gradient Boosting</option>
-                                </optgroup>
-                                <optgroup label="Deep Learning">
-                                    <option value="NeuralNetwork">Neural Network</option>
-                                    <option value="CNN">CNN</option>
-                                    <option value="RNN">RNN</option>
-                                    <option value="Transformer">Transformer</option>
-                                </optgroup>
-                                <optgroup label="Clustering">
-                                    <option value="KMeans">K-Means</option>
-                                    <option value="DBSCAN">DBSCAN</option>
-                                </optgroup>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label>Framework</label>
-                            <select @bind="_config.Framework">
-                                <option value="">Select framework...</option>
-                                <option value="scikit-learn">scikit-learn</option>
-                                <option value="PyTorch">PyTorch</option>
-                                <option value="TensorFlow">TensorFlow</option>
-                                <option value="ML.NET">ML.NET</option>
-                                <option value="ONNX">ONNX</option>
-                            </select>
-                        </div>
-                    </div>
-                </section>
             </div>
 
             <!-- Center Column: Training Config + Logs -->
@@ -181,48 +113,15 @@
                         <h3>⚙️ Training Configuration</h3>
                     </div>
                     <div class="panel-body">
-                        <div class="config-grid">
-                            <div class="form-group">
-                                <label>Compute Target</label>
-                                <select @bind="_config.ComputeTarget">
-                                    <option value="@ComputeTarget.Local">💻 Local</option>
-                                    <option value="@ComputeTarget.AzureMl">☁️ Azure ML</option>
-                                    <option value="@ComputeTarget.AzureGpu">🎮 Azure GPU</option>
-                                </select>
-                            </div>
-                            <div class="form-group">
-                                <label>Epochs</label>
-                                <input type="number" @bind="_config.Epochs" min="1" max="10000" />
-                            </div>
-                            <div class="form-group">
-                                <label>Batch Size</label>
-                                <input type="number" @bind="_config.BatchSize" min="1" max="4096" />
-                            </div>
-                            <div class="form-group">
-                                <label>Learning Rate</label>
-                                <input type="number" @bind="_config.LearningRate" step="0.0001" min="0.00001" max="1" />
-                            </div>
-                            <div class="form-group">
-                                <label>Validation Split</label>
-                                <input type="number" @bind="_config.ValidationSplit" step="0.05" min="0" max="0.5" />
-                            </div>
-                            <div class="form-group">
-                                <label>Random Seed</label>
-                                <input type="number" @bind="_config.RandomSeed" />
-                            </div>
-                        </div>
-
-                        <div class="training-actions">
-                            <button class="btn btn-primary btn-lg" @onclick="StartTraining" disabled="@(!CanStartTraining)">
-                                🚀 Start Training
-                            </button>
-                            @if (_isTraining)
-                            {
+                        <TrainingForm DatasetId="_selectedDataset?.Id" Busy="_isTraining" OnTrain="StartTraining" />
+                        @if (_isTraining)
+                        {
+                            <div class="training-actions">
                                 <button class="btn btn-danger" @onclick="StopTraining">
                                     ⏹️ Stop
                                 </button>
-                            }
-                        </div>
+                            </div>
+                        }
 
                         @if (!string.IsNullOrEmpty(_validationMessage))
                         {
@@ -373,15 +272,15 @@
                     <div class="panel-body">
                         <div class="summary-grid">
                             <div class="summary-item">
-                                <span class="summary-value">@_project.DatasetIds.Count</span>
+                                <span class="summary-value">@_experiments.Select(e => e.DatasetId).Distinct().Count()</span>
                                 <span class="summary-label">Datasets</span>
                             </div>
                             <div class="summary-item">
-                                <span class="summary-value">@_project.ExperimentIds.Count</span>
+                                <span class="summary-value">@_experiments.Count</span>
                                 <span class="summary-label">Experiments</span>
                             </div>
                             <div class="summary-item">
-                                <span class="summary-value">@_project.ModelIds.Count</span>
+                                <span class="summary-value">@_modelCount</span>
                                 <span class="summary-label">Models</span>
                             </div>
                         </div>
@@ -419,19 +318,15 @@
 
     private Project? _project;
     private List<Dataset> _datasets = [];
+    private IReadOnlyList<Experiment> _experiments = [];
+    private int _modelCount;
     private bool _isLoading = true;
-
-    // Python environment
-    private string _customPythonPath = "";
 
     // Dataset selection
     private string _selectedDatasetId = "";
     private Dataset? _selectedDataset => !string.IsNullOrEmpty(_selectedDatasetId) && Guid.TryParse(_selectedDatasetId, out var id)
         ? _datasets.FirstOrDefault(d => d.Id == id)
         : null;
-
-    // Training config (mutable copy for binding)
-    private TrainingConfigState _config = new();
 
     // Training state
     private bool _isTraining;
@@ -468,6 +363,7 @@
         _project = await projectTask;
         _datasets = (await datasetsTask).ToList();
         _metrics = await metricsTask;
+        await LoadSummaryAsync();
 
         _isLoading = false;
 
@@ -475,99 +371,37 @@
         _ = StartMonitoringAsync();
     }
 
-    private bool CanStartTraining =>
-        !_isTraining &&
-        _project is not null &&
-        !string.IsNullOrEmpty(_selectedDatasetId) &&
-        !string.IsNullOrEmpty(_config.Algorithm) &&
-        !string.IsNullOrEmpty(_config.Framework);
-
-    private async Task StartTraining()
+    private async Task LoadSummaryAsync()
     {
-        if (!CanStartTraining || _project is null)
-            return;
+        _experiments = await ExperimentService.GetByProjectAsync(ProjectId);
+        var ids = _experiments.Select(e => e.Id).ToHashSet();
+        _modelCount = (await ModelService.GetAllAsync()).Count(m => ids.Contains(m.ExperimentId));
+    }
 
-        if (!Guid.TryParse(_selectedDatasetId, out var datasetId))
-        {
-            _validationMessage = "Please select a valid dataset.";
-            _validationIsError = true;
-            return;
-        }
-
+    private async Task StartTraining(ModelTrainingRequest request)
+    {
+        if (_isTraining || _project is null) return;
         _validationMessage = "";
         _validationIsError = false;
         _isTraining = true;
         _trainingCts = new CancellationTokenSource();
-
-        AddLog("INFO", $"Starting training: {_config.Algorithm} with {_config.Framework}");
-        AddLog("INFO", $"Dataset: {_selectedDataset?.Name ?? "unknown"} | Epochs: {_config.Epochs} | Batch: {_config.BatchSize} | LR: {_config.LearningRate}");
-        AddLog("INFO", $"Compute: {_config.ComputeTarget} | Python: {GetPythonEnvDisplay()}");
-
+        AddLog("INFO", $"Training {request.Algorithm} on {_selectedDataset?.Name} to predict {request.TargetColumn}...");
         try
         {
-            var experiment = await ExperimentService.CreateAsync(
-                $"{_project.Name} — {_config.Algorithm}",
-                _project.Id,
-                datasetId,
-                $"Auto-created from workspace. Framework: {_config.Framework}");
-
-            AddLog("INFO", $"Experiment created: {experiment.Name} (ID: {experiment.Id})");
-
-            var hyperparameters = new Dictionary<string, object>
-            {
-                ["epochs"] = _config.Epochs,
-                ["batch_size"] = _config.BatchSize,
-                ["learning_rate"] = _config.LearningRate,
-                ["validation_split"] = _config.ValidationSplit,
-                ["algorithm"] = _config.Algorithm,
-                ["framework"] = _config.Framework,
-                ["python_env"] = _config.PythonEnvironment
-            };
-
-            if (_config.RandomSeed.HasValue)
-                hyperparameters["random_seed"] = _config.RandomSeed.Value;
-
-            var started = await ExperimentService.StartAsync(
-                experiment.Id,
-                hyperparameters,
-                _config.ComputeTarget,
-                _trainingCts.Token);
-
-            AddLog("INFO", $"Experiment started (Status: {started.Status})");
-
-            // Stream run logs
-            await foreach (var run in ExperimentService.StreamRunsAsync(experiment.Id, _trainingCts.Token))
-            {
-                AddLog("INFO", $"Run #{run.RunNumber} — {run.Status}");
-
-                if (!string.IsNullOrEmpty(run.LogOutput))
-                    AddLog("LOG", run.LogOutput);
-
-                if (run.Metrics.Count > 0)
-                {
-                    foreach (var m in run.Metrics)
-                        AddLog("METRIC", $"{m.Key} = {m.Value:F4}");
-                }
-
-                if (!string.IsNullOrEmpty(run.ErrorMessage))
-                    AddLog("ERROR", run.ErrorMessage);
-
-                await InvokeAsync(StateHasChanged);
-
-                if (run.Status is ExperimentStatus.Completed or ExperimentStatus.Failed or ExperimentStatus.Cancelled)
-                    break;
-            }
-
-            AddLog("INFO", "Training completed.");
+            var result = await Training.TrainAsync(request with { ProjectId = _project.Id }, _trainingCts.Token);
+            AddLog("INFO", $"Run {result.Run.RunNumber} of {result.Experiment.Name}: {result.Run.LogOutput}");
+            foreach (var metric in result.Run.Metrics) AddLog("METRIC", $"{metric.Key} = {metric.Value:F4}");
+            AddLog("INFO", $"Saved {result.Model.Name} v{result.Model.Version}");
+            await LoadSummaryAsync();
         }
         catch (OperationCanceledException)
         {
-            AddLog("WARN", "Training cancelled by user.");
+            AddLog("WARN", "Training stopped.");
         }
         catch (Exception ex)
         {
-            AddLog("ERROR", $"Training failed: {ex.Message}");
-            _validationMessage = $"Training error: {ex.Message}";
+            AddLog("ERROR", ex.Message);
+            _validationMessage = ex.Message;
             _validationIsError = true;
         }
         finally
@@ -575,7 +409,6 @@
             _isTraining = false;
             _trainingCts?.Dispose();
             _trainingCts = null;
-            await InvokeAsync(StateHasChanged);
         }
     }
 
@@ -648,18 +481,6 @@
     }
 
     // Helpers
-    private string GetPythonEnvDisplay() => _config.PythonEnvironment switch
-    {
-        "default" => "System Python",
-        "venv" => "Project Virtual Environment",
-        "conda-base" => "Conda — base",
-        "conda-ml" => "Conda — ml-env",
-        "conda-torch" => "Conda — pytorch",
-        "conda-tf" => "Conda — tensorflow",
-        "custom" => string.IsNullOrEmpty(_customPythonPath) ? "Custom (not set)" : _customPythonPath,
-        _ => _config.PythonEnvironment
-    };
-
     private static string GetProjectStatusIcon(ProjectStatus status) => status switch
     {
         ProjectStatus.Active => "🟢",
@@ -675,22 +496,6 @@
         < 1024 * 1024 * 1024 => $"{bytes / (1024.0 * 1024):F1} MB",
         _ => $"{bytes / (1024.0 * 1024 * 1024):F2} GB"
     };
-
-    /// <summary>
-    /// Mutable state class for two-way binding in Blazor forms.
-    /// </summary>
-    private sealed class TrainingConfigState
-    {
-        public string PythonEnvironment { get; set; } = "default";
-        public string Algorithm { get; set; } = "";
-        public string Framework { get; set; } = "";
-        public ComputeTarget ComputeTarget { get; set; } = ComputeTarget.Local;
-        public int Epochs { get; set; } = 10;
-        public int BatchSize { get; set; } = 32;
-        public double LearningRate { get; set; } = 0.001;
-        public double ValidationSplit { get; set; } = 0.2;
-        public int? RandomSeed { get; set; } = 42;
-    }
 
     private sealed record LogEntry(DateTime Timestamp, string Level, string Message);
 }

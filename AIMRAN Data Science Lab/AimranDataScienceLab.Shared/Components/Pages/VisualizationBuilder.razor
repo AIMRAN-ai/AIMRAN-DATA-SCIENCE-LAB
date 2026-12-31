@@ -1,6 +1,8 @@
 @page "/visualization"
 @inject IDatasetService DatasetService
 @inject IVisualizationService VisualizationService
+@inject LabWorkspace Workspace
+@inject IJSRuntime JS
 
 <PageTitle>Visualization Builder - AIMRAN Data Science Lab</PageTitle>
 
@@ -20,7 +22,7 @@
                     <option value="">Select dataset...</option>
                     @foreach (var ds in _datasets)
                     {
-                        <option value="@ds.Id">@ds.Name</option>
+                        <option value="@ds.Id">@ds.Name v@(ds.Version)</option>
                     }
                 </select>
             </section>
@@ -83,6 +85,18 @@
 
                 <section class="config-section">
                     <h3>Options</h3>
+                    @if (_chartType == "bar")
+                    {
+                        <div class="form-group">
+                            <label>When a label repeats, show the</label>
+                            <select class="form-select" @bind="_aggregate">
+                                @foreach (var name in (string[])["mean", "sum", "median", "min", "max", "count"])
+                                {
+                                    <option value="@name">@name</option>
+                                }
+                            </select>
+                        </div>
+                    }
                     <div class="form-group">
                         <label>Title</label>
                         <input type="text" class="form-input" @bind="_chartTitle" placeholder="Chart title..." />
@@ -114,7 +128,7 @@
                 <div class="code-section">
                     <div class="code-header">
                         <span>🐍 Python Code</span>
-                        <button class="btn-icon-sm" title="Copy" @onclick="CopyCode">📋</button>
+                        <button class="btn-icon-sm" title="Copy" @onclick="CopyCode">@(_copied ? "✅" : "📋")</button>
                     </div>
                     <pre class="generated-code">@_result.PythonCode</pre>
                 </div>
@@ -149,6 +163,8 @@
     private string _xColumn = "";
     private string _yColumn = "";
     private string _chartTitle = "";
+    private string _aggregate = "mean";
+    private bool _copied;
 
     private static readonly List<ChartTypeOption> _chartTypes =
     [
@@ -211,17 +227,19 @@
         _isGenerating = true;
         _errorMessage = "";
         _result = null;
+        _copied = false;
         StateHasChanged();
 
         try
         {
             var request = new VisualizationRequest
             {
-                DatasetPath = _selectedDataset.FilePath,
+                DatasetPath = Workspace.FileOf(_selectedDataset),
                 ChartType = _chartType,
                 XColumn = string.IsNullOrEmpty(_xColumn) ? null : _xColumn,
                 YColumn = string.IsNullOrEmpty(_yColumn) ? null : _yColumn,
-                Title = string.IsNullOrEmpty(_chartTitle) ? null : _chartTitle
+                Title = string.IsNullOrEmpty(_chartTitle) ? null : _chartTitle,
+                Options = _chartType == "bar" ? new Dictionary<string, object> { ["aggregate"] = _aggregate } : null
             };
 
             _result = await VisualizationService.GenerateChartAsync(request);
@@ -236,9 +254,17 @@
         }
     }
 
-    private void CopyCode()
+    private async Task CopyCode()
     {
-        // JS interop for clipboard would go here
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", _result?.PythonCode);
+            _copied = true;
+        }
+        catch (JSException)
+        {
+            _errorMessage = "The browser didn't allow copying. Select the code and copy it with Ctrl+C.";
+        }
     }
 
     private sealed record ChartTypeOption(string Key, string Name, string Icon);

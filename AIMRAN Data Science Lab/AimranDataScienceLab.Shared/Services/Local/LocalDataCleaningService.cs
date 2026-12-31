@@ -68,7 +68,8 @@ public sealed class LocalDataCleaningService(
             Add(CleaningOperationType.NormalizeCase, Suggested(CleaningOperationType.NormalizeCase));
         if (strength == CleaningAggressiveness.Aggressive)
             Add(CleaningOperationType.ParseNumbers, Suggested(CleaningOperationType.ParseNumbers));
-        Add(CleaningOperationType.RemoveDuplicates);
+        // When many rows repeat, the repeats are probably real records, not mistakes.
+        if (profile.DuplicateRows <= profile.RowsRead * 0.1) Add(CleaningOperationType.RemoveDuplicates);
         Add(CleaningOperationType.DropColumns, profile.Columns.Except(kept));
         Add(CleaningOperationType.ImputeMedian, Suggested(CleaningOperationType.ImputeMedian));
         Add(CleaningOperationType.ImputeMode, Suggested(CleaningOperationType.ImputeMode));

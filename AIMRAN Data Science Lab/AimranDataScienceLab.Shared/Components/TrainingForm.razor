@@ -1,0 +1,130 @@
+@using System.Globalization
+@inject IDatasetService DatasetService
+
+@if (_error is not null)
+{
+    <p class="training-error" role="alert">@_error</p>
+}
+else if (_columns.Count == 0)
+{
+    <p>Choose a dataset to see its columns.</p>
+}
+else
+{
+    <div class="training-form">
+        <label>
+            Column to predict
+            <select @bind="_target">
+                <option value="">Choose a column...</option>
+                @foreach (var column in _columns)
+                {
+                    <option value="@column">@column</option>
+                }
+            </select>
+        </label>
+        <label>
+            Algorithm
+            <select value="@_algorithm.Id" @onchange="ChooseAlgorithm">
+                @foreach (var algorithm in TrainingAlgorithm.All)
+                {
+                    <option value="@algorithm.Id">@algorithm.Name</option>
+                }
+                <optgroup label="Not available yet" disabled>
+                    @foreach (var name in Planned)
+                    {
+                        <option>@name</option>
+                    }
+                </optgroup>
+            </select>
+        </label>
+        <label>
+            Rows kept for testing (%)
+            <input type="number" min="5" max="50" @bind="_testPercent" />
+        </label>
+        <label>
+            Random seed
+            <input type="number" min="0" @bind="_seed" />
+        </label>
+        @foreach (var setting in _algorithm.Settings)
+        {
+            <label @key="setting.Name">
+                @setting.Label
+                <input type="number" step="@(setting.Whole ? "1" : "any")" min="@Text(setting.Min)" max="@Text(setting.Max)" placeholder="@setting.Default"
+                       value="@_values.GetValueOrDefault(setting.Name)" @onchange="e => _values[setting.Name] = e.Value?.ToString()" />
+            </label>
+        }
+    </div>
+    <button class="train" disabled="@(Busy || _target == "")" @onclick="Train">@(Busy ? "Training..." : "Train model")</button>
+}
+
+@code {
+    private static readonly string[] Planned =
+        ["XGBoost", "LightGBM", "SVM", "Gradient Boosting", "Neural Network", "CNN", "RNN", "Transformer", "K-Means", "DBSCAN"];
+
+    [Parameter] public Guid? DatasetId { get; set; }
+    /// <summary>The form starts with what this experiment was last trained with.</summary>
+    [Parameter] public Experiment? Experiment { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<ModelTrainingRequest> OnTrain { get; set; }
+
+    private IReadOnlyList<string> _columns = [];
+    private TrainingAlgorithm _algorithm = TrainingAlgorithm.All[0];
+    private readonly Dictionary<string, string?> _values = [];
+    private Guid? _shown;
+    private string _target = "";
+    private string? _error;
+    private int _testPercent = 20;
+    private uint _seed = 42;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var wanted = Experiment?.DatasetId ?? DatasetId;
+        if (wanted == _shown) return;
+        _shown = wanted;
+        _error = null;
+        _columns = [];
+        _target = "";
+        if (wanted is not { } id) return;
+        try
+        {
+            var columns = (await DatasetService.GetPreviewAsync(id, 1)).Columns;
+            if (_shown != wanted) return;
+            _columns = columns;
+        }
+        catch (Exception error)
+        {
+            _error = error.Message;
+            return;
+        }
+
+        if (Experiment is null) return;
+        var last = Experiment.Hyperparameters.ToDictionary(p => p.Key, p => Convert.ToString(p.Value, CultureInfo.InvariantCulture));
+        if (last.GetValueOrDefault("target_column") is { } target && _columns.Contains(target)) _target = target;
+        _algorithm = TrainingAlgorithm.All.FirstOrDefault(a => a.Id == last.GetValueOrDefault("algorithm")) ?? _algorithm;
+        foreach (var setting in _algorithm.Settings) _values[setting.Name] = last.GetValueOrDefault(setting.Name);
+    }
+
+    private void ChooseAlgorithm(ChangeEventArgs e) => _algorithm = TrainingAlgorithm.All.First(a => a.Id == (string?)e.Value);
+
+    private Task Train()
+    {
+        var settings = new Dictionary<string, object>();
+        foreach (var setting in _algorithm.Settings)
+        {
+            if (!double.TryParse(_values.GetValueOrDefault(setting.Name), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)) continue;
+            settings[setting.Name] = setting.Whole && value == Math.Floor(value) && Math.Abs(value) < int.MaxValue ? (int)value : value;
+        }
+        return OnTrain.InvokeAsync(new ModelTrainingRequest
+        {
+            DatasetId = Experiment?.DatasetId ?? DatasetId,
+            ExperimentId = Experiment?.Id,
+            TargetColumn = _target,
+            Algorithm = _algorithm.Id,
+            Settings = settings,
+            TestShare = _testPercent / 100.0,
+            Seed = _seed
+        });
+    }
+
+    private static string Text(double value) => value.ToString(CultureInfo.InvariantCulture);
+}

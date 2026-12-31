@@ -106,6 +106,14 @@ public sealed class CleaningTests : IDisposable
     }
 
     [Fact]
+    public async Task Auto_clean_keeps_repeated_rows_when_repeats_are_normal()
+    {
+        var votes = await _lab.ImportAsync("votes", "city,vote\n" + string.Concat(Enumerable.Range(0, 40).Select(i => i % 2 == 0 ? "Pune,yes\n" : "Goa,no\n")));
+        Assert.DoesNotContain(await Cleaning.PlanAsync(votes.Id, CleaningAggressiveness.Balanced), s => s.Operation == CleaningOperationType.RemoveDuplicates);
+        Assert.Empty(await Cleaning.PlanAsync(votes.Id, CleaningAggressiveness.Conservative));
+    }
+
+    [Fact]
     public async Task Filling_unique_text_with_one_value_is_not_suggested()
     {
         var profile = await _lab.Get<IDataProfilingService>().ProfileDatasetAsync((await ImportMessyAsync()).Id);

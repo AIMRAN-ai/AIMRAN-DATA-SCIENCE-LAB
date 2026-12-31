@@ -568,7 +568,14 @@
     /// <summary>Cleans the selected dataset and moves on to the version this creates.</summary>
     private Task Clean(string message, Func<Guid, Task<IReadOnlyList<CleaningStep>>> choose) => Run(message, async id =>
     {
-        var outcome = await CleaningService.ApplyAsync(id, await choose(id));
+        var steps = await choose(id);
+        if (steps.Count == 0)
+        {
+            _notice = "Nothing needed changing, so no new version was saved.";
+            _noticeDetails = [];
+            return;
+        }
+        var outcome = await CleaningService.ApplyAsync(id, steps);
         if (outcome.Changed)
         {
             _datasets = (await DatasetService.GetAllAsync()).ToList();
@@ -653,7 +660,7 @@
 
     private string GetAggressivenessDescription() => _autoCleanAggressiveness switch
     {
-        0 => "Conservative: Removes duplicate rows and extra spaces, fills gaps, and drops columns that are more than 70% empty.",
+        0 => "Conservative: Removes extra spaces and duplicate rows (unless more than 10% repeat, which is probably real data), fills gaps, and drops columns that are more than 70% empty.",
         2 => "Aggressive: Also turns text in number columns into numbers, removes rows with extreme values, and drops columns that are more than 30% empty. Rows and values are lost.",
         _ => "Balanced: Also writes each value one way, limits extreme values, and drops columns that are more than half empty."
     };

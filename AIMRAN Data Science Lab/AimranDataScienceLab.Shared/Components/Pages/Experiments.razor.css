@@ -189,7 +189,7 @@
     padding: 0.2rem 0.55rem;
     border-radius: 6px;
     font-size: 0.78rem;
-    background: #f0f0f0;
+    background: var(--raised, #f0f0f0);
 }
 
 .compute-badge.local { background: #e8f5e9; color: #2e7d32; }
@@ -244,7 +244,7 @@
     transition: background 0.15s;
 }
 
-.btn-icon:hover { background: #f0f0f0; }
+.btn-icon:hover { background: var(--raised, #f0f0f0); }
 .btn-icon.cloud:hover { background: #e3f2fd; }
 .btn-icon.danger:hover { background: #fde8e8; }
 
@@ -310,3 +310,9 @@
     gap: 0.75rem;
     margin-top: 1.5rem;
 }
+
+.page-message { margin: 0 0 1rem; padding: 0.75rem 1rem; border-left: 3px solid #257de0; background: var(--panel, white); color: var(--text, #333); }
+.page-message.error { border-left-color: #d13438; }
+.modal-content.wide { max-width: 760px; max-height: 85vh; overflow: auto; }
+.results { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.results th, .results td { padding: 0.5rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line, #ddd); }

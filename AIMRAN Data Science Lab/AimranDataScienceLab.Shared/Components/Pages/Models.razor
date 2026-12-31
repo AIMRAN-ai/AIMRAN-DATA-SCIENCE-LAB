@@ -35,6 +35,11 @@
         </div>
     </div>
 
+    @if (_error is not null)
+    {
+        <p class="page-message error" role="alert">@_error</p>
+    }
+
     <!-- Model List -->
     @if (_isLoading)
     {
@@ -112,8 +117,8 @@
                     <div class="model-footer">
                         <span class="created-date">Created @model.CreatedAt.ToString("MMM dd, yyyy")</span>
                         <div class="model-actions">
-                            <button class="btn-icon" title="Test Model" @onclick="() => TestModel(model.Id)">🧪</button>
-                            <button class="btn-icon" title="New Version" @onclick="() => CreateVersion(model.Id)">📝</button>
+                            <button class="btn-icon" title="Test Model" @onclick="() => ShowTest(model)">🧪</button>
+                            <button class="btn-icon" title="Train again in Experiments to add a version" disabled>📝</button>
                             @if (!model.IsDeployed)
                             {
                                 <button class="btn-icon" title="Deploy" @onclick="() => ShowDeployDialog(model)">🚀</button>
@@ -127,12 +132,60 @@
         </div>
     }
 
+    @if (_tested is not null)
+    {
+        <div class="modal-overlay" @onclick="() => _tested = null">
+            <div class="modal-content" role="dialog" aria-label="Test model" @onclick:stopPropagation="true">
+                <h2>Test @_tested.Name v@(_tested.Version)</h2>
+                <p>@_tested.Description Choose data it hasn't learned from, with the same columns.</p>
+                <div class="form-group">
+                    <label>Dataset</label>
+                    <select @bind="_testDatasetId">
+                        <option value="">Choose a dataset...</option>
+                        @foreach (var dataset in _datasets)
+                        {
+                            <option value="@dataset.Id">@dataset.Name v@(dataset.Version)</option>
+                        }
+                    </select>
+                </div>
+                @if (_testError is not null)
+                {
+                    <p class="page-message error" role="alert">@_testError</p>
+                }
+                @if (_testResult is not null)
+                {
+                    <table class="results">
+                        <thead><tr><th>Score</th><th>After training</th><th>This test (@_testResult.Rows.ToString("N0") rows)</th></tr></thead>
+                        <tbody>
+                            @foreach (var metric in _testResult.Metrics)
+                            {
+                                <tr>
+                                    <td>@metric.Key</td>
+                                    <td>@(_tested.PerformanceMetrics.TryGetValue(metric.Key, out var before) ? before.ToString("F3") : "-")</td>
+                                    <td>@metric.Value.ToString("F3")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" @onclick="() => _tested = null">Close</button>
+                    <button class="btn btn-primary" disabled="@(_isTesting || _testDatasetId == "")" @onclick="TestModel">@(_isTesting ? "Testing..." : "Test")</button>
+                </div>
+            </div>
+        </div>
+    }
+
     <!-- Register Dialog -->
     @if (_showRegisterDialog)
     {
         <div class="modal-overlay" @onclick="HideRegisterDialog">
             <div class="modal-content large" @onclick:stopPropagation="true">
                 <h2>Register Model</h2>
+                @if (_registerError is not null)
+                {
+                    <p class="page-message error" role="alert">@_registerError</p>
+                }
                 <div class="form-row">
                     <div class="form-group">
                         <label>Name</label>
@@ -173,7 +226,7 @@
                 <div class="form-group">
                     <label>From Experiment</label>
                     <select @bind="_selectedExperimentId">
-                        <option value="">Select experiment (optional)...</option>
+                        <option value="">Select experiment...</option>
                         @foreach (var exp in _experiments.Where(e => e.Status == ExperimentStatus.Completed))
                         {
                             <option value="@exp.Id">@exp.Name</option>
@@ -199,6 +252,7 @@
             <div class="modal-content" @onclick:stopPropagation="true">
                 <h2>Deploy Model</h2>
                 <p>Deploy <strong>@_selectedModel.Name</strong> v@(_selectedModel.Version)</p>
+                <p>This marks the model as the one in use. The lab doesn't serve it to other apps yet.</p>
                 <div class="form-group">
                     <label>Endpoint Name</label>
                     <input type="text" @bind="_deployEndpoint" placeholder="my-model-endpoint" />
@@ -217,6 +271,14 @@
     private List<Experiment> _experiments = [];
     private List<Dataset> _datasets = [];
     private bool _isLoading = true;
+    private string? _error;
+
+    // Test dialog
+    private MlModel? _tested;
+    private ModelTestResult? _testResult;
+    private string _testDatasetId = "";
+    private string? _testError;
+    private bool _isTesting;
 
     // Stats
     private int _totalModels;
@@ -230,6 +292,7 @@
     private string _newModelFramework = "";
     private string _newModelPath = "";
     private string _selectedExperimentId = "";
+    private string? _registerError;
 
     // Deploy dialog
     private bool _showDeployDialog;
@@ -275,6 +338,7 @@
         _newModelFramework = "";
         _newModelPath = "";
         _selectedExperimentId = "";
+        _registerError = null;
     }
 
     private void ShowDeployDialog(MlModel model)
@@ -296,10 +360,12 @@
         if (string.IsNullOrWhiteSpace(_newModelName) ||
             string.IsNullOrWhiteSpace(_newModelAlgorithm) ||
             string.IsNullOrWhiteSpace(_newModelFramework) ||
-            string.IsNullOrWhiteSpace(_newModelPath))
+            string.IsNullOrWhiteSpace(_newModelPath) ||
+            !Guid.TryParse(_selectedExperimentId, out var experimentId))
+        {
+            _registerError = "Fill in every field and choose the experiment the model comes from.";
             return;
-
-        var experimentId = Guid.TryParse(_selectedExperimentId, out var id) ? id : Guid.Empty;
+        }
 
         await ModelService.RegisterAsync(
             _newModelName,
@@ -312,19 +378,29 @@
         await LoadDataAsync();
     }
 
-    private async Task TestModel(Guid modelId)
+    private void ShowTest(MlModel model)
     {
-        if (!_datasets.Any())
-            return;
-
-        var result = await ModelService.TestAsync(modelId, _datasets.First().Id);
-        // TODO: Show test results in modal
+        _tested = model;
+        _testResult = null;
+        _testError = null;
     }
 
-    private async Task CreateVersion(Guid modelId)
+    private async Task TestModel()
     {
-        // TODO: Show version creation dialog
-        await Task.CompletedTask;
+        if (_tested is not { } model || !Guid.TryParse(_testDatasetId, out var datasetId)) return;
+        _isTesting = true;
+        _testResult = null;
+        _testError = null;
+        try
+        {
+            var result = await ModelService.TestAsync(model.Id, datasetId);
+            if (_tested?.Id == model.Id) _testResult = result;
+        }
+        catch (Exception error)
+        {
+            _testError = error.Message;
+        }
+        finally { _isTesting = false; }
     }
 
     private async Task DeployModel()
@@ -342,8 +418,9 @@
         var result = await AzureMlService.RegisterModelAsync(model);
         if (result.IsSuccess && result.ResourceId is not null)
         {
-            await AzureMlService.DeployModelAsync(result.ResourceId, model.Name.ToLower().Replace(" ", "-"));
+            result = await AzureMlService.DeployModelAsync(result.ResourceId, model.Name.ToLower().Replace(" ", "-"));
         }
+        _error = result.IsSuccess ? null : result.ErrorMessage ?? "Azure didn't accept the model.";
         await LoadDataAsync();
     }
 

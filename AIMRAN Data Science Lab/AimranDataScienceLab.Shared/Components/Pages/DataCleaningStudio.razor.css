@@ -634,6 +634,10 @@
 }
 
 .modal {
+    /* Bootstrap hides .modal and pins it to the window. */
+    position: static;
+    height: auto;
+    display: block;
     background: var(--panel, white);
     border-radius: 12px;
     padding: 2rem;
@@ -759,3 +763,6 @@
     opacity: 0.5;
     cursor: not-allowed;
 }
+
+.btn-apply, .btn-fix { background: var(--panel, white); color: var(--text, #333); border: 1px solid var(--line, #ddd); }
+.btn-apply:hover, .btn-fix:hover { background: var(--selection, #e7f3ff); }
