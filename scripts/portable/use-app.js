@@ -136,16 +136,16 @@ const plan = [
   ['model_train', { dataset: 'Sales', target: 'sales', algorithm: 'random_forest', name: 'Sales model' }],
   ['model_evaluate', { model: 'Sales model', dataset: 'Sales' }]
 ];
-const answers = {};
+const answers = {}, pictured = {};
 const ollama = http.createServer(async (request, response) => {
   let body = '';
   for await (const part of request) body += part;
   const asked = body ? JSON.parse(body) : {};
   if (request.url === '/api/tags') return response.end(JSON.stringify({ models: [{ name: 'stand-in:latest' }] }));
-  if (request.url === '/api/show') return response.end(JSON.stringify({ capabilities: ['tools'], model_info: { 'test.context_length': 40960 } }));
+  if (request.url === '/api/show') return response.end(JSON.stringify({ capabilities: ['tools', 'vision'], model_info: { 'test.context_length': 40960 } }));
   if (request.url !== '/api/chat') { response.statusCode = 404; return response.end('{}'); }
   const results = asked.messages.filter(m => m.role === 'tool');
-  results.forEach((m, i) => { answers[plan[i][0]] = m.content; });
+  results.forEach((m, i) => { answers[plan[i][0]] = m.content; pictured[plan[i][0]] = m.images; });
   const next = plan[results.length];
   const message = next ? { tool_calls: [{ function: { name: next[0], arguments: next[1] } }] } : { content: 'The **sales** data is clean, charted and has a model.' };
   response.write(JSON.stringify({ message: { role: 'assistant', content: '', ...message }, done: false }) + '\n');
@@ -205,6 +205,8 @@ async function signIn(first) {
     const bad = steps.filter(s => s.bad && !noScripts.test(s.text));
     must(steps.length === plan.length && !bad.length, `Steps that went wrong: ${bad.map(s => s.text).join(' / ')}`);
     must(await chat.locator('.step img').evaluate(image => image.naturalWidth > 100), 'The chart shows no picture.');
+    must(Object.keys(pictured).filter(name => pictured[name]).join() === 'chart_create' && Buffer.from(pictured.chart_create[0], 'base64').toString('latin1', 1, 4) === 'PNG',
+      'The AI did not get the chart, and only the chart, as a picture.');
     return steps.map(s => s.name).join(' / ');
   });
   await step('Undo the chart', async () => {

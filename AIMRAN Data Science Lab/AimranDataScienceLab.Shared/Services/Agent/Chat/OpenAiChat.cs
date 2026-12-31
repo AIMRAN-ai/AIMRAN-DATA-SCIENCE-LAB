@@ -38,14 +38,23 @@ public sealed partial class OpenAiChat(HttpClient http) : IChatProvider
     private sealed class Conversation(OpenAiChat openAi, HttpClient http, ChatModel model, string? key, string instructions, IReadOnlyList<LabTool> tools) : IChatConversation
     {
         private readonly List<JsonNode> _input = [];
+        private readonly ChatPictures _pictures = new();
         private bool _reasons = true;
 
         public void Say(string text) => _input.Add(new JsonObject { ["role"] = "user", ["content"] = text });
 
         public void Answer(IReadOnlyList<ChatToolAnswer> answers)
         {
-            foreach (var (call, text, _) in answers)
-                _input.Add(new JsonObject { ["type"] = "function_call_output", ["call_id"] = call.Id, ["output"] = text });
+            foreach (var (call, text, _, image) in answers)
+            {
+                var answer = new JsonObject { ["type"] = "function_call_output", ["call_id"] = call.Id, ["output"] = text };
+                if (image is not null) _pictures.Add(
+                    show: () => answer["output"] = new JsonArray(
+                        new JsonObject { ["type"] = "input_text", ["text"] = text },
+                        new JsonObject { ["type"] = "input_image", ["image_url"] = "data:image/png;base64," + Convert.ToBase64String(image) }),
+                    hide: () => answer["output"] = text + ChatHttp.Unseen);
+                _input.Add(answer);
+            }
         }
 
         private async Task<HttpResponseMessage> AskAsync(CancellationToken ct)
@@ -70,6 +79,7 @@ public sealed partial class OpenAiChat(HttpClient http) : IChatProvider
                 _reasons = false;
                 return await AskAsync(ct);
             }
+            catch (ChatProblem error) when (_pictures.TakeOut(error)) { return await AskAsync(ct); }
         }
 
         public async Task<ChatReply> ReplyAsync(Action<string> onText, CancellationToken ct)

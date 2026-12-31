@@ -1,11 +1,13 @@
 namespace AIMRAN_Data_Science_Lab.Services.Agent.Chat;
 
 /// <param name="SentTo">Where this model's messages go, when that differs from the provider's other models.</param>
-public sealed record ChatModel(string Id, string Name, string? SentTo = null, int? Context = null, int? MostOutput = null);
+/// <param name="SeesPictures">Null when the provider doesn't say.</param>
+public sealed record ChatModel(string Id, string Name, string? SentTo = null, int? Context = null, int? MostOutput = null, bool? SeesPictures = null);
 
 public sealed record ChatToolCall(string Id, string Name, string Arguments);
 
-public sealed record ChatToolAnswer(ChatToolCall Call, string Text, bool IsError);
+/// <param name="Image">A picture, as PNG.</param>
+public sealed record ChatToolAnswer(ChatToolCall Call, string Text, bool IsError, byte[]? Image = null);
 
 /// <param name="Problem">Why the reply ended early, for the person. Its calls are not run then.</param>
 public sealed record ChatReply(IReadOnlyList<ChatToolCall> Calls, string? Problem = null);

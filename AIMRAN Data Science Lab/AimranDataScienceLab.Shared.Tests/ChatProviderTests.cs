@@ -19,6 +19,18 @@ public sealed class ChatProviderTests
 
     private async Task<string> ProblemAsync(Func<Task> action) => (await Assert.ThrowsAsync<ChatProblem>(action)).Message;
 
+    private static readonly byte[] Picture = [1, 2, 3];
+    private const string Picture64 = "AQID", Blind = "can't see the picture";
+
+    /// <summary>Asks for a chart, answers with a picture, and returns the request that carried it.</summary>
+    private async Task<JsonElement> ShowPictureAsync(IChatConversation chat, bool failed = false)
+    {
+        chat.Say("Draw sales");
+        chat.Answer([new(Assert.Single((await Reply(chat)).Calls), "Saved", failed, Picture)]);
+        await Reply(chat);
+        return _web.Requests[^1].Body;
+    }
+
     // ── Ollama ───────────────────────────────────────────────────────
 
     private OllamaChat Ollama(string? host = null) => new(_web.Client(), host);
@@ -27,17 +39,31 @@ public sealed class ChatProviderTests
     [Fact]
     public async Task Ollama_offers_only_models_that_can_use_tools()
     {
-        _web.On("/api/tags", """{"models":[{"name":"qwen3:8b"},{"name":"tiny:1b"},{"name":"gpt-oss:120b-cloud","remote_host":"https://ollama.com:443"}]}""");
+        _web.On("/api/tags", """{"models":[{"name":"qwen3:8b"},{"name":"tiny:1b"},{"name":"qwen3-vl:2b"},{"name":"gpt-oss:120b-cloud","remote_host":"https://ollama.com:443"}]}""");
         _web.On("/api/show", body => body.GetProperty("model").GetString() switch
         {
             "qwen3:8b" => """{"capabilities":["completion","tools"],"model_info":{"qwen3.context_length":40960}}""",
             "tiny:1b" => """{"capabilities":["completion"],"model_info":{}}""",
+            "qwen3-vl:2b" => """{"capabilities":["completion","vision","tools"]}""",
             _ => """{"capabilities":["completion","tools"],"remote_host":"https://ollama.com:443"}"""
         });
         var models = await Ollama().ModelsAsync(null, default);
-        Assert.Equal(["qwen3:8b", "gpt-oss:120b-cloud"], models.Select(m => m.Id));
+        Assert.Equal(["qwen3:8b", "qwen3-vl:2b", "gpt-oss:120b-cloud"], models.Select(m => m.Id));
         Assert.Equal((null, 40960), (models[0].SentTo, models[0].Context));
-        Assert.Contains("ollama.com", models[1].SentTo);
+        Assert.Contains("ollama.com", models[2].SentTo);
+        Assert.Equal([false, true, false], models.Select(m => m.SeesPictures));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Ollama_shows_pictures_only_to_models_that_see(bool sees)
+    {
+        _web.On("/api/chat", """{"message":{"content":"","tool_calls":[{"function":{"name":"dataset_profile","arguments":{}}}]},"done":true,"done_reason":"stop"}""",
+            """{"message":{"content":"ok"},"done":true,"done_reason":"stop"}""");
+        var answer = (await ShowPictureAsync(Ollama().Start(new("m", "m", SeesPictures: sees), null, "Be brief.", [Profile]))).GetProperty("messages")[3];
+        Assert.Equal(sees ? Picture64 : null, answer.TryGetProperty("images", out var images) ? images[0].GetString() : null);
+        Assert.Equal(!sees, answer.GetProperty("content").GetString()!.Contains(Blind));
     }
 
     [Fact]
@@ -191,6 +217,45 @@ public sealed class ChatProviderTests
         Assert.False(_web.Requests[1].Body.TryGetProperty("include", out _));
     }
 
+    private static readonly string OpenAiCall = Sse("""{"type":"response.output_item.done","item":{"type":"function_call","call_id":"c","name":"dataset_profile","arguments":"{}"}}""",
+        """{"type":"response.completed","response":{}}""");
+    private static readonly string OpenAiDone = Sse("""{"type":"response.completed","response":{}}""");
+
+    [Fact]
+    public async Task OpenAi_gets_the_picture()
+    {
+        _web.On("/v1/responses", OpenAiCall, OpenAiDone);
+        var output = (await ShowPictureAsync(OpenAiStart())).GetProperty("input")[2].GetProperty("output");
+        Assert.Equal(("input_text", "Saved"), (output[0].GetProperty("type").GetString(), output[0].GetProperty("text").GetString()));
+        Assert.Equal(("input_image", "data:image/png;base64," + Picture64), (output[1].GetProperty("type").GetString(), output[1].GetProperty("image_url").GetString()));
+    }
+
+    [Fact]
+    public async Task OpenAi_model_that_refuses_pictures_goes_on_without_them()
+    {
+        _web.Then("/v1/responses", HttpStatusCode.OK, OpenAiCall);
+        _web.Then("/v1/responses", HttpStatusCode.BadRequest, """{"error":{"message":"image_url is only supported by certain models."}}""");
+        _web.On("/v1/responses", OpenAiDone, OpenAiCall, OpenAiDone);
+        var chat = OpenAiStart();
+        var output = (await ShowPictureAsync(chat)).GetProperty("input")[2].GetProperty("output").GetString();
+        Assert.StartsWith("Saved", output);
+        Assert.Contains(Blind, output);
+
+        var asked = _web.Requests.Count;
+        await ShowPictureAsync(chat);
+        Assert.Equal(asked + 2, _web.Requests.Count); // It isn't shown a picture again.
+    }
+
+    [Fact]
+    public async Task OpenAi_refusal_that_pictures_did_not_cause_is_shown()
+    {
+        _web.Then("/v1/responses", HttpStatusCode.OK, OpenAiCall);
+        _web.Then("/v1/responses", HttpStatusCode.BadRequest, """{"error":{"message":"Bad tool."}}""");
+        _web.Then("/v1/responses", HttpStatusCode.BadRequest, """{"error":{"message":"Bad tool."}}""");
+        Assert.Contains("Bad tool.", await ProblemAsync(() => ShowPictureAsync(OpenAiStart())));
+        Assert.Equal(3, _web.Requests.Count);
+    }
+
     [Fact]
     public async Task OpenAi_cut_off_reply_drops_its_calls()
     {
@@ -309,6 +374,30 @@ public sealed class ChatProviderTests
     }
 
     [Theory]
+    [InlineData(false, "output")]
+    [InlineData(true, "error")]
+    public async Task Gemini_gets_the_picture_and_goes_on_without_it_when_refused(bool failed, string result)
+    {
+        const string path = "/v1beta/models/gemini-x:streamGenerateContent";
+        var call = Data("""{"candidates":[{"content":{"parts":[{"functionCall":{"name":"dataset_profile","args":{}}}]},"finishReason":"STOP"}]}""");
+        _web.Then(path, HttpStatusCode.OK, call);
+        _web.Then(path, HttpStatusCode.BadRequest, """{"error":{"message":"Not supported for this model."}}""");
+        _web.On(path, Data("""{"candidates":[{"content":{"parts":[{"text":"ok"}]},"finishReason":"STOP"}]}"""));
+        var last = await ShowPictureAsync(GeminiStart(), failed);
+        JsonElement Answer(JsonElement request) => request.GetProperty("contents")[2].GetProperty("parts")[0].GetProperty("functionResponse");
+
+        var shown = Answer(_web.Requests[1].Body);
+        Assert.Equal("Saved", shown.GetProperty("response").GetProperty(result).GetString());
+        var picture = shown.GetProperty("parts")[0].GetProperty("inlineData");
+        Assert.Equal(("image/png", Picture64), (picture.GetProperty("mimeType").GetString(), picture.GetProperty("data").GetString()));
+
+        Assert.False(Answer(last).TryGetProperty("parts", out _));
+        var told = Assert.Single(Answer(last).GetProperty("response").EnumerateObject());
+        Assert.Equal(result, told.Name);
+        Assert.Contains(Blind, told.Value.GetString());
+    }
+
+    [Theory]
     [InlineData("""{"promptFeedback":{"blockReason":"SAFETY"}}""", "declined")]
     [InlineData("""{"candidates":[{"finishReason":"MAX_TOKENS"}]}""", "too long")]
     [InlineData("""{"candidates":[{"finishReason":"SAFETY"}]}""", "declined")]
@@ -356,6 +445,34 @@ public sealed class ChatProviderTests
         Assert.Equal(new ChatModel("claude-x", "Claude X", null, 1_000_000, 128_000), Assert.Single(await Claude.ModelsAsync("sk-ant-1", default)));
         Assert.Equal("Bearer sk-ant-1", _web.Requests[0].Headers["Authorization"]);
         Assert.StartsWith("https://api.anthropic.com/", _web.Requests[0].Address);
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    public async Task Claude_says_which_models_see(string supported, bool sees)
+    {
+        _web.On("/v1/models", """
+            {"data":[{"type":"model","id":"claude-x","display_name":"Claude X","created_at":"2026-01-01T00:00:00Z","max_input_tokens":1,"max_tokens":1,"capabilities":{"image_input":{"supported":SUPPORTED}}}],"has_more":false}
+            """.Replace("SUPPORTED", supported));
+        Assert.Equal(sees, Assert.Single(await Claude.ModelsAsync("sk-ant-1", default)).SeesPictures);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    public async Task Claude_gets_the_picture_unless_the_model_cannot_see(bool? sees)
+    {
+        _web.On("/v1/messages",
+            ClaudeReply("tool_use", Block(0, """{"type":"tool_use","id":"toolu_1","name":"dataset_profile","input":{}}""")),
+            ClaudeReply("end_turn", Block(0, """{"type":"text","text":""}""", """{"type":"text_delta","text":"ok"}""")));
+        var content = (await ShowPictureAsync(Claude.Start(new("claude-x", "Claude X", SeesPictures: sees), "sk-ant-1", "Be brief.", [Profile])))
+            .GetProperty("messages")[2].GetProperty("content")[0].GetProperty("content");
+        if (sees == false) { Assert.Contains(Blind, content.ToString()); return; }
+        Assert.Equal(("text", "Saved"), (content[0].GetProperty("type").GetString(), content[0].GetProperty("text").GetString()));
+        var source = content[1].GetProperty("source");
+        Assert.Equal(("image", "base64", "image/png", Picture64), (content[1].GetProperty("type").GetString(), source.GetProperty("type").GetString(),
+            source.GetProperty("media_type").GetString(), source.GetProperty("data").GetString()));
     }
 
     [Fact]

@@ -28,7 +28,7 @@ public sealed class ClaudeChat(HttpClient http) : IChatProvider
             var models = new List<ChatModel>();
             var page = await Client(key).Models.List(cancellationToken: patience.Token);
             await foreach (var model in page.Paginate(patience.Token))
-                models.Add(new(model.ID, model.DisplayName, null, (int?)model.MaxInputTokens, (int?)model.MaxTokens));
+                models.Add(new(model.ID, model.DisplayName, null, (int?)model.MaxInputTokens, (int?)model.MaxTokens, model.Capabilities?.ImageInput.Supported));
             return models;
         }
         catch (Exception error) when (Problem(error, ct) is { } problem) { throw problem; }
@@ -63,8 +63,16 @@ public sealed class ClaudeChat(HttpClient http) : IChatProvider
 
         public void Answer(IReadOnlyList<ChatToolAnswer> answers)
         {
-            List<ContentBlockParam> results = [.. answers.Select(a => new ToolResultBlockParam { ToolUseID = a.Call.Id, Content = a.Text, IsError = a.IsError })];
+            List<ContentBlockParam> results = [.. answers.Select(a => new ToolResultBlockParam { ToolUseID = a.Call.Id, Content = Content(a), IsError = a.IsError })];
             _messages.Add(new UserMessageParam { Content = results });
+        }
+
+        private ToolResultBlockParamContent Content(ChatToolAnswer answer)
+        {
+            if (answer.Image is not { } image) return answer.Text;
+            if (model.SeesPictures == false) return answer.Text + ChatHttp.Unseen;
+            var picture = new Base64ImageSource { Data = Convert.ToBase64String(image), MediaType = MediaType.ImagePng };
+            return new List<Block> { new TextBlockParam { Text = answer.Text }, new ImageBlockParam { Source = picture } };
         }
 
         public async Task<ChatReply> ReplyAsync(Action<string> onText, CancellationToken ct)

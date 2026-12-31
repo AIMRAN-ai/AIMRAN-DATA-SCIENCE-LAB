@@ -14,6 +14,7 @@ internal static partial class ChatHttp
     public const string CutOff = "The reply got too long and was cut off. Ask for less at once.";
     public const string Declined = "The model declined to answer this.";
     public const string TooMuch = "This chat is too long for the model. Start a new chat.";
+    public const string Unseen = "\n[You can't see the picture. The person can.]";
 
     public static string Lost(string provider) => $"The connection to {provider} ended before the reply was complete.";
 

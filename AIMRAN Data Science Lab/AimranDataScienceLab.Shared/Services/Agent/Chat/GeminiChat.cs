@@ -42,6 +42,7 @@ public sealed partial class GeminiChat(HttpClient http) : IChatProvider
     private sealed class Conversation(GeminiChat gemini, HttpClient http, ChatModel model, string? key, string instructions, IReadOnlyList<LabTool> tools) : IChatConversation
     {
         private readonly List<JsonNode> _contents = [];
+        private readonly ChatPictures _pictures = new();
         private readonly HashSet<ChatToolCall> _named = new(ReferenceEqualityComparer.Instance);
 
         private void Add(string role, JsonArray parts) => _contents.Add(new JsonObject { ["role"] = role, ["parts"] = parts });
@@ -50,12 +51,23 @@ public sealed partial class GeminiChat(HttpClient http) : IChatProvider
 
         public void Answer(IReadOnlyList<ChatToolAnswer> answers) => Add("user", new JsonArray([.. answers.Select(a =>
         {
-            var response = new JsonObject { ["name"] = a.Call.Name, ["response"] = new JsonObject { [a.IsError ? "error" : "output"] = a.Text } };
+            var said = a.IsError ? "error" : "output";
+            var response = new JsonObject { ["name"] = a.Call.Name, ["response"] = new JsonObject { [said] = a.Text } };
             if (_named.Remove(a.Call)) response["id"] = a.Call.Id;
+            if (a.Image is not null) _pictures.Add(
+                show: () => response["parts"] = new JsonArray(new JsonObject
+                {
+                    ["inlineData"] = new JsonObject { ["mimeType"] = "image/png", ["data"] = Convert.ToBase64String(a.Image) }
+                }),
+                hide: () =>
+                {
+                    response.Remove("parts");
+                    response["response"]![said] = a.Text + ChatHttp.Unseen;
+                });
             return new JsonObject { ["functionResponse"] = response };
         })]));
 
-        public async Task<ChatReply> ReplyAsync(Action<string> onText, CancellationToken ct)
+        private async Task<HttpResponseMessage> AskAsync(CancellationToken ct)
         {
             var request = ChatHttp.Post($"{Address}{model.Id}:streamGenerateContent?alt=sse", new JsonObject
             {
@@ -69,7 +81,13 @@ public sealed partial class GeminiChat(HttpClient http) : IChatProvider
                     })])
                 })
             });
-            using var answer = await http.SendAsync(gemini.Name, With(key, request), ct);
+            try { return await http.SendAsync(gemini.Name, With(key, request), ct); }
+            catch (ChatProblem error) when (_pictures.TakeOut(error)) { return await AskAsync(ct); }
+        }
+
+        public async Task<ChatReply> ReplyAsync(Action<string> onText, CancellationToken ct)
+        {
+            using var answer = await AskAsync(ct);
             var parts = new JsonArray();
             var calls = new List<ChatToolCall>();
             string? ended = null;

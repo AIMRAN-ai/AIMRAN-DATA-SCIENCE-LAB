@@ -46,12 +46,13 @@ public sealed class OllamaChat : IChatProvider
         {
             var name = model.TextAt("name")!;
             var about = await _http.JsonAsync(Name, Post("api/show", new JsonObject { ["model"] = name }), ct, Offline);
-            if (!about.ListAt("capabilities").Any(c => c.GetString() == "tools")) return null;
+            var can = about.ListAt("capabilities").Select(c => c.GetString()).ToList();
+            if (!can.Contains("tools")) return null;
             var context = about.At("model_info") is { ValueKind: JsonValueKind.Object } info
                 ? info.EnumerateObject().Where(p => p.Name.EndsWith(".context_length") && p.Value.ValueKind == JsonValueKind.Number).Select(p => (int?)p.Value.GetInt32()).FirstOrDefault() : null;
             // Ollama can also pass messages on to its own cloud. The person must know.
             var remote = about.TextAt("remote_host") ?? model.TextAt("remote_host") ?? (name.EndsWith("-cloud") || name.EndsWith(":cloud") ? "ollama.com" : null);
-            return new ChatModel(name, name, remote is null ? null : $"Ollama's cloud ({(Uri.TryCreate(remote, UriKind.Absolute, out var uri) ? uri.Host : remote)})", context);
+            return new ChatModel(name, name, remote is null ? null : $"Ollama's cloud ({(Uri.TryCreate(remote, UriKind.Absolute, out var uri) ? uri.Host : remote)})", context, SeesPictures: can.Contains("vision"));
         }));
         ChatModel[] usable = [.. found.OfType<ChatModel>()];
         return usable.Length > 0 ? usable
@@ -86,7 +87,7 @@ public sealed class OllamaChat : IChatProvider
 
         public void Answer(IReadOnlyList<ChatToolAnswer> answers)
         {
-            foreach (var (call, text, _) in answers)
+            foreach (var (call, text, _, image) in answers)
             {
                 var message = new JsonObject
                 {
@@ -94,6 +95,8 @@ public sealed class OllamaChat : IChatProvider
                     ["tool_name"] = call.Name,
                     ["content"] = text.Length <= LongestResult ? text : text[..LongestResult] + $"\n[Shortened. The full result has {text.Length:N0} characters. Ask for less at once.]"
                 };
+                if (image is not null && model.SeesPictures == true) message["images"] = new JsonArray(Convert.ToBase64String(image));
+                else if (image is not null) message["content"] += ChatHttp.Unseen;
                 if (_named.Remove(call)) message["tool_call_id"] = call.Id;
                 _messages.Add(message);
             }

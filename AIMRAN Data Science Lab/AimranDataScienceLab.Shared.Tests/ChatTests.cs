@@ -24,6 +24,7 @@ public sealed class ChatTests : IDisposable
             services.AddSingleton<IChatProvider>(_model);
             services.AddSingleton(Tool("look", ToolRisk.Free));
             services.AddSingleton(Tool("train", ToolRisk.Ask));
+            services.AddSingleton(Tool("draw", ToolRisk.Free, picture: [1, 2, 3]));
         });
         _window = _lab.OpenWindow(_ana);
     }
@@ -32,11 +33,11 @@ public sealed class ChatTests : IDisposable
     private LabCalls Calls => _lab.Get<LabCalls>();
     private FakeAuth Auth => (FakeAuth)_window.ServiceProvider.GetRequiredService<IAuthService>();
 
-    private LabTool Tool(string name, ToolRisk risk) => new(name, name, "For tests.", [new("n", ToolType.Integer, "How many.")],
+    private LabTool Tool(string name, ToolRisk risk, byte[]? picture = null) => new(name, name, "For tests.", [new("n", ToolType.Integer, "How many.")],
         AimranPermission.ViewDatasets, risk, (_, _) => Task.FromResult(new LabAction(name, (_, _) =>
         {
             lock (_ran) _ran.Add(name);
-            return Task.FromResult(new LabToolResult($"{name} done"));
+            return Task.FromResult(new LabToolResult($"{name} done", Image: picture));
         })));
 
     private static ChatToolCall Asks(string tool, string id = "1", string arguments = "{}") => new(id, tool, arguments);
@@ -79,6 +80,15 @@ public sealed class ChatTests : IDisposable
         var action = Assert.Single(chat.Items.OfType<ChatAction>());
         Assert.Equal(("look", "look done", false), (action.Title, action.Result!.Text, action.Result.IsError));
         Assert.Contains("look", Assert.Single(_lab.Get<ActivityLog>().Recent(_ana.UserId, 5)).Tool);
+    }
+
+    [Fact]
+    public async Task Picture_goes_back_with_the_result()
+    {
+        var chat = await ReadyAsync();
+        _model.Then(calls: [Asks("draw")]).Then(text: ["Drawn."]);
+        await chat.SendAsync("Draw");
+        Assert.Equal(["say Draw", "answer 1 draw done, picture of 3 bytes"], _model.Told);
     }
 
     [Fact]
@@ -289,7 +299,7 @@ public sealed class ChatTests : IDisposable
 
         public ScriptedProvider Fails(Exception error) { _replies.Enqueue(_ => throw error); return this; }
         public void Say(string text) => Told.Add("say " + text);
-        public void Answer(IReadOnlyList<ChatToolAnswer> answers) => Told.AddRange(answers.Select(a => $"answer {a.Call.Id} {a.Text}"));
+        public void Answer(IReadOnlyList<ChatToolAnswer> answers) => Told.AddRange(answers.Select(a => $"answer {a.Call.Id} {a.Text}{(a.Image is { } image ? $", picture of {image.Length} bytes" : "")}"));
         public Task<ChatReply> ReplyAsync(Action<string> onText, CancellationToken ct) => Task.FromResult(_replies.Dequeue()(onText));
     }
 }

@@ -13,7 +13,10 @@ Select **AI chat** at the top of the workbench and choose an AI:
 
 The line under the text box says where your messages, and the data the AI reads, are sent. Each step appears in the chat with its
 exact arguments and result, with **Undo** where that is possible. Changing the model starts a new chat, so a chat is never sent to a
-second company. Chats aren't saved: signing out or reloading the page clears them. The AI gets the text of a result, not the chart picture.
+second company. Chats aren't saved: signing out or reloading the page clears them.
+
+The AI gets the picture of a chart as well as the text, if its model can see pictures. For Ollama that takes a model with vision, such as
+`ollama pull qwen3-vl`. A model that can't see is told so, so that it doesn't describe a chart it never saw.
 
 ## Connect a tool
 
