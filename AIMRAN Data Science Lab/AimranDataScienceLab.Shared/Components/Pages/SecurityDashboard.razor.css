@@ -41,7 +41,7 @@
 }
 
 .role-badge {
-    color: #7c3aed;
+    color: var(--violet, #a78bfa);
 }
 
 .table-wrapper {

@@ -71,6 +71,27 @@ const listens = port => new Promise(done => {
   const socket = net.connect(port, '127.0.0.1', () => { socket.destroy(); done(true); }).on('error', () => done(false));
 });
 
+// Words that nobody can read, because they have nearly the colour of what is behind them.
+const unreadable = () => page.evaluate(() => {
+  const parts = color => (color.match(/[\d.]+/g) ?? []).map(Number), light = rgb => rgb.slice(0, 3).map(v => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const behind = element => {
+    for (; element; element = element.parentElement) {
+      const { backgroundImage, backgroundColor } = getComputedStyle(element), color = parts(backgroundColor);
+      if (backgroundImage !== 'none' || color.length === 4 && color[3] > 0 && color[3] < 1 || /color/.test(backgroundColor)) return null;
+      if (color[3] !== 0) return color;
+    }
+    return [255, 255, 255];
+  };
+  return [...document.querySelectorAll('body *')].filter(element => {
+    const words = [...element.childNodes].some(node => node.nodeType === 3 && /[\p{L}\p{N}]/u.test(node.textContent));
+    if (!words || element.matches('option, script, style, :disabled *, :disabled') || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || !element.getClientRects().length) return false;
+    const { color } = getComputedStyle(element), back = behind(element);
+    if (!back || /color/.test(color) || parts(color)[3] < 1) return false;
+    const [a, b] = [light(parts(color)), light(back)];
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) < 1.5;
+  }).map(element => element.textContent.trim().slice(0, 30));
+});
+
 // Where a person clicks
 async function visit(tool) {
   await page.keyboard.press('Control+Shift+P');
@@ -91,6 +112,9 @@ async function step(name, act, { needed } = {}) {
   try {
     result = await act();
     if (page && await page.locator('#blazor-error-ui').isVisible()) throw new Error('The lab says that an unhandled error has occurred.');
+    let hidden = page ? await unreadable() : [];
+    if (hidden.length) { await pause(500); hidden = await unreadable(); } // Colours may be on their way.
+    if (hidden.length) throw new Error(`Nobody can read: ${[...new Set(hidden)].join(', ')}`);
   } catch (error) { failed.push(name); result = `FAILED. ${error.message.split('\n').slice(0, 4).join(' ')}`; }
   console.log(`${name} (${((Date.now() - began) / 1000).toFixed(1)} s): ${result ?? 'fine'}`);
   const picture = path.join(pictures, `${`${++number}`.padStart(2, '0')} ${name}.png`);
@@ -270,6 +294,37 @@ async function signIn(first) {
     const asked = (await card.innerText()).replace(/\s+/g, ' ');
     await card.getByRole('button', { name: 'Deny' }).click();
     return `${asked} -> ${await answer}`;
+  });
+  await step('Watch a tool work', async () => {
+    await visit('Datasets');
+    const card = page.locator('.dataset-card', { hasText: 'Bills' });
+    must(await card.count() === 0, 'The dataset is there already.');
+    await use(codex, 'file_write', { path: 'bills.csv', content: 'bill,day\n1,03/04/2025\n2,05/06/2025\n' });
+    await use(codex, 'dataset_import', { path: 'bills.csv', name: 'Bills' });
+    await card.waitFor(); // The page is open all the time.
+  });
+  await step('Say how dates are written', async () => {
+    await visit('Data cleaning');
+    await page.locator('.dataset-selector select').selectOption({ label: await page.locator('.dataset-selector option', { hasText: 'Bills v1' }).innerText() });
+    await page.locator('.tabs').getByRole('button', { name: 'Cleaning Operations' }).click();
+    await page.locator('.date-order select').selectOption({ label: '3 April (day first)' });
+    await page.getByRole('button', { name: 'Normalize Dates' }).click();
+    const told = await says('.clean-message', /Saved as/), { rows } = JSON.parse(await use(codex, 'dataset_preview', { dataset: 'Bills' }));
+    must(/2025-04-03/.test(JSON.stringify(rows)), `${told} But the dates are ${JSON.stringify(rows)}`);
+    return told;
+  });
+  await step('Delete, but only after asking', async () => {
+    await visit('Datasets');
+    const cards = page.locator('.dataset-card', { hasText: 'Sales v2' }), question = page.getByRole('alertdialog');
+    await cards.first().getByTitle('Delete').click();
+    const asked = (await question.innerText()).replace(/\s+/g, ' ');
+    must(/also deletes 1 experiment .*Sales model v1/.test(asked), asked);
+    await page.keyboard.press('Escape');
+    must(await cards.count() === 1, 'Escape deleted it.');
+    await page.locator('.dataset-card', { hasText: 'Bills v1' }).getByTitle('Delete').click();
+    await question.getByRole('button', { name: 'Delete' }).click();
+    await page.locator('.dataset-card', { hasText: 'Bills v1' }).waitFor({ state: 'detached' });
+    return asked;
   });
 
   await step('Close', close);

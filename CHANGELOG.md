@@ -9,10 +9,14 @@ All notable changes to this project will be documented in this file.
 - AI chat beside the workbench, with Ollama or your own Claude, OpenAI or Gemini key. It shows each action it takes in the lab.
 - Marketplace: add AI tool servers, Python packages and Hugging Face models after seeing their source, version and permissions. VS Code extensions are listed as not compatible.
 - Approval cards for training, installs, code, deletions and other risky steps; undo and an activity log for the rest.
+- Pages ask before they delete something, and name what goes with it, such as a dataset's experiments and models.
+- The cleaning page lets you say whether 03/04/2025 is 3 April or 4 March.
 
 ### Changed
 - The Marketplace page no longer needs the platform service on port 8000, and no longer searches Conda, crates.io and NuGet, which the lab can't install from.
 - Imports, cleaning, profiles, training, model tests and charts work on the real data. Cleaning saves a new version.
+- Open pages show what an AI changes in the lab at once, and keep what you were typing.
+- A date that could be read two ways follows the other dates in its column. Only when they don't tell does your choice count.
 - The Python MCP server on port 8900 now needs a secret (`AIMRAN_MCP_TOKEN`, or `data/mcp.token`), stays inside the project,
   and refuses actions set to "confirm", such as promoting a model or running most commands.
 
@@ -21,6 +25,8 @@ All notable changes to this project will be documented in this file.
 - The Plugins page opens on a computer without Python or Rust.
 - Random forests and decision trees predict whole-number columns, such as sales, as amounts. They were treated as categories and usually refused.
 - The command search works on tool pages, and closes when a page opens.
+- Button labels on the cleaning, Extensions, Azure and Admin pages can be read. They were dark on dark.
+- The Settings page says that it is only a preview and saves nothing.
 - Rolling back an agent session without naming one no longer restores every snapshot ever taken.
 
 ## [0.3.0] - 2024-01-XX

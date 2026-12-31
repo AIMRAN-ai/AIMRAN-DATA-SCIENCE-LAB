@@ -271,6 +271,7 @@
 
 .data-table {
     width: 100%;
+    background: none;
     border-collapse: collapse;
 }
 
@@ -396,6 +397,9 @@
     flex-wrap: wrap;
     gap: 0.75rem;
 }
+
+.date-order { display: block; margin-top: 0.75rem; font-size: 0.85rem; color: var(--text-secondary, #666); }
+.date-order select { margin-left: 0.4rem; padding: 0.3rem 0.5rem; background: var(--card-bg, white); color: var(--text, inherit); border: 1px solid var(--border, #ddd); border-radius: 6px; }
 
 .btn-operation {
     padding: 0.75rem 1.25rem;
@@ -726,7 +730,7 @@
 
 .btn-primary {
     background: var(--primary-color, #0066cc);
-    color: white;
+    color: var(--bg, white);
 }
 
 .btn-primary:hover {

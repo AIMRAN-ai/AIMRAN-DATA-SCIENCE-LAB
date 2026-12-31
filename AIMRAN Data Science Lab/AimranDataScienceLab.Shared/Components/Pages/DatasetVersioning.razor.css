@@ -526,7 +526,7 @@
 
 .btn-primary {
     background: var(--primary-color, #1976d2);
-    color: white;
+    color: var(--bg, white);
 }
 
 .btn-primary:hover:not(:disabled) {

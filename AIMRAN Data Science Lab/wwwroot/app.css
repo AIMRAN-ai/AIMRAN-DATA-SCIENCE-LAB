@@ -6,6 +6,11 @@ a, .btn-link {
     color: #006bb7;
 }
 
+/* Bootstrap writes a button without a colour of its own in near-black, which can't be read on dark pages. Use the text around it. */
+.btn {
+    --bs-body-color: currentcolor;
+}
+
 .btn-primary {
     color: #fff;
     background-color: #1b6ec2;
