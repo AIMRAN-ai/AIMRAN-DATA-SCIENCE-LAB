@@ -134,6 +134,8 @@
 .tool-route article{overflow:auto;flex:1;background:var(--bg);color:var(--text)}
 .tool-route article :is(h1,h2,h3,h4,h5,h6){color:var(--text)}
 .tool-route article :is(.card,.panel,.card-body,.modal-content,.form-control,.form-select,.table,.table th,.table td,.mud-paper,.mud-input,.mud-table-cell){background:var(--panel);color:var(--text);border-color:var(--line)}
+/* A dialog that is taller than the window scrolls. Its title and buttons were out of reach. */
+.tool-route :is(.modal-overlay,.admin-modal-overlay)>*{max-height:calc(100vh - 24px);overflow-y:auto}
 .tool-route article :is([style*="background: white"],[style*="background-color: white"],[style*="background: #fff"]){background-color:var(--panel)!important;color:var(--text)!important}
 .child-window :is(.activity,.ide-menu [data-cmd=assistant],.ide-menu .menu-items,.ide-search,.ide-brand,.ide-toolbar button:not([data-cmd=back],[data-cmd=save],[data-cmd=run],[data-cmd=stop],[data-cmd=console],[data-cmd=inspector]),.ide-tabs>button[data-cmd=new]){display:none}
 @media(min-width:2450px){.aim-ide{--font:16px;--code:17px;--bar:44px}.ide-host .edit-plane :is(.paint,.numbers,textarea){line-height:27px}}

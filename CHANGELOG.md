@@ -30,6 +30,7 @@ All notable changes to this project will be documented in this file.
 - The command search works on tool pages, and closes when a page opens.
 - The Windows app's engines end with it, even when it crashes. One could keep running, use memory and lock the app's folder.
 - Button labels on the cleaning, Extensions, Azure and Admin pages can be read. They were dark on dark.
+- Dialogs scroll when they are taller than the window. Their buttons could be out of reach.
 - The Settings page says that it is only a preview and saves nothing.
 - Rolling back an agent session without naming one no longer restores every snapshot ever taken.
 - The Python MCP server's `git_diff` leaves out protected files, such as `.env` and databases, and everything outside the project.
