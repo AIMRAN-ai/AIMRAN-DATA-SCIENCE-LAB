@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 - AI chat beside the workbench, with Ollama or your own Claude, OpenAI or Gemini key. It shows each action it takes in the lab, and gets
   the numbers behind the charts it draws, with their pictures if its model can see.
 - Marketplace: add AI tool servers, Python packages and Hugging Face models after seeing their source, version and permissions. VS Code extensions are listed as not compatible.
+- The offline Windows app runs Python and R code, and adds Python packages, after you approve or press Run. Its engines still refuse both.
 - Approval cards for training, installs, code, deletions and other risky steps; undo and an activity log for the rest.
 - Pages ask before they delete something, and name what goes with it, such as a dataset's experiments and models.
 - The cleaning page lets you say whether 03/04/2025 is 3 April or 4 March.
@@ -24,7 +25,7 @@ All notable changes to this project will be documented in this file.
   and refuses actions set to "confirm", such as promoting a model or running most commands.
 
 ### Fixed
-- The offline Windows edition says that it doesn't run scripts or change packages, instead of failing with an unclear message.
+- Installations whose engines run no code say so, instead of failing with an unclear message.
 - The Plugins page opens on a computer without Python or Rust.
 - Random forests and decision trees predict whole-number columns, such as sales, as amounts. They were treated as categories and usually refused.
 - The command search works on tool pages, and closes when a page opens.

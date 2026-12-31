@@ -1,7 +1,8 @@
 // Uses the lab as a person does, from the first sign-in to a restart, and takes a picture of each step.
 //   node use-app.js <AIMRAN.exe or the web edition's address> <folder for pictures>
 // Ollama is a stand-in with a fixed script, so every run asks the lab for the same things.
-// For the web edition, LAB_DATA names the lab's folder and LAB_SETUP the file with the setup code. Its engine needs AIMRAN_MANAGED=1.
+// For the web edition, LAB_DATA names the lab's folder and LAB_SETUP the file with the setup code. Its engine needs AIMRAN_MANAGED=1,
+// and the engines folder that it finds needs the ZIP's markers, .managed and .portable, and an engines.json that names a Python with pip and an R.
 // LAB_WINDOW, such as 752x498, gives the web edition the Windows app's styles and a window of that size.
 // Don't run it as an administrator on Windows, because WebView2 ignores WEBVIEW2_ variables then. Use.ps1 takes care of that.
 const { spawn, execFileSync } = require('child_process');
@@ -12,7 +13,7 @@ const [target, pictures] = process.argv.slice(2);
 const desktop = !target.startsWith('http');
 const data = process.env.LAB_DATA ?? path.join(path.dirname(target), 'Data');
 const setup = process.env.LAB_SETUP ?? path.join(process.env.APPDATA, 'AIMRAN Lab', 'Database', 'aimran-lab.db.setup');
-const password = 'only for this test run', noScripts = /doesn't run scripts/;
+const password = 'only for this test run';
 const pause = time => new Promise(done => setTimeout(done, time));
 const must = (right, problem) => { if (!right) throw new Error(problem); };
 let app, browser, page, number = 0;
@@ -150,7 +151,7 @@ const plan = [
   ['lab_status', {}], ['file_write', { path: 'shop/sales.csv', content: sales }], ['dataset_import', { path: 'shop/sales.csv', name: 'Sales' }],
   ['dataset_profile', { dataset: 'Sales' }], ['dataset_clean', { dataset: 'Sales' }],
   ['chart_create', { dataset: 'Sales', type: 'scatter', x: 'visits', y: 'sales', title: 'Sales by visits' }],
-  ['code_run', { language: 'python', code: 'print(6 * 7)' }],
+  ['code_run', { language: 'python', code: "import pandas as pd, matplotlib.pyplot as plt\nsales = pd.read_csv('shop/sales.csv')\nsales.plot.scatter('visits', 'sales')\nprint(len(sales), 6 * 7)" }],
   ['model_train', { dataset: 'Sales', target: 'sales', algorithm: 'random_forest', name: 'Sales model' }],
   ['model_evaluate', { model: 'Sales model', dataset: 'Sales' }]
 ];
@@ -213,18 +214,25 @@ async function signIn(first) {
     await page.keyboard.press('Enter');
     await chat.locator('.approval').waitFor({ timeout: 180000 });
     must(await chat.locator('.approval').count() === 1, 'It asks for more than the training.');
-    must(noScripts.test(answers.code_run), `The AI was told: ${answers.code_run}`);
-    return (await chat.locator('.approval').innerText()).replace(/\s+/g, ' ');
+    const asked = (await chat.locator('.approval').innerText()).replace(/\s+/g, ' ');
+    must(/read_csv/.test(asked), `The card doesn't show the code: ${asked}`);
+    return asked;
   });
-  await step('Approve', async () => {
+  await step('Approve the code', async () => {
+    await chat.locator('.approval .approve').click();
+    await chat.locator('.approval', { hasText: 'Train' }).waitFor({ timeout: 120000 });
+    must(/90 42/.test(answers.code_run), `The AI was told: ${answers.code_run}`);
+    return answers.code_run;
+  });
+  await step('Approve the training', async () => {
     await chat.locator('.approval .approve').click();
     await says('.chat .log', /has a model\./, 180000);
     const steps = await chat.locator('.step').evaluateAll(all => all.map(s => ({ name: s.querySelector('.name').innerText, bad: !!s.querySelector('.why'), text: s.innerText })));
-    const bad = steps.filter(s => s.bad && !noScripts.test(s.text));
+    const bad = steps.filter(s => s.bad);
     must(steps.length === plan.length && !bad.length, `Steps that went wrong: ${bad.map(s => s.text).join(' / ')}`);
-    must(await chat.locator('.step img').evaluate(image => image.naturalWidth > 100), 'The chart shows no picture.');
-    must(Object.keys(pictured).filter(name => pictured[name]).join() === 'chart_create' && Buffer.from(pictured.chart_create[0], 'base64').toString('latin1', 1, 4) === 'PNG',
-      'The AI did not get the chart, and only the chart, as a picture.');
+    must(await chat.locator('.step img').first().evaluate(image => image.naturalWidth > 100), 'The chart shows no picture.');
+    must(Object.keys(pictured).filter(name => pictured[name]).join() === 'chart_create,code_run' && Buffer.from(pictured.chart_create[0], 'base64').toString('latin1', 1, 4) === 'PNG',
+      'The AI did not get the two charts, and only those, as pictures.');
     must(/visits and sales: correlation 0\.\d\d over/.test(answers.chart_create), `The AI got no numbers with the chart: ${answers.chart_create}`);
     return steps.map(s => s.name).join(' / ');
   });
@@ -287,15 +295,39 @@ async function signIn(first) {
   await step('Marketplace', async () => {
     await visit('Marketplace');
     await page.locator('.marketplace').getByRole('button', { name: 'Python packages' }).click();
-    return says('.marketplace .why', /fixed set of Python packages/);
+    await page.locator('.marketplace input').first().fill('humanize');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: 'Review humanize' }).click({ timeout: 60000 });
+    await page.locator('.marketplace').getByRole('button', { name: /^Install / }).click();
+    return says('.marketplace .message', /^(?!Installing)\s*\w/, 180000).then(text => { must(/humanize .* is installed/.test(text), text); return text; });
   });
-  await step('Packages', async () => { await visit('Packages'); return says('.install-section', /fixed set of Python packages/); });
-  await step('Plugins', async () => { await visit('Plugins'); return says('.limit', /fixed set of Python packages/); });
-  await step('Run a script', async () => {
+  const card = name => page.locator('.package-card').filter({ has: page.locator('.pkg-name', { hasText: new RegExp(`^${name}$`) }) });
+  await step('Packages', async () => {
+    await visit('Packages');
+    await card('humanize').getByTitle('Uninstall').waitFor();
+    must(await card('pandas').getByTitle('Uninstall').count() === 0, 'The bundled pandas can be removed.');
+    return (await card('pandas').innerText()).replace(/\s+/g, ' ');
+  });
+  await step('Run scripts by hand', async () => {
     await page.locator('.tool-bar a').click();
-    await page.locator('.ide-toolbar [data-cmd=run]').first().click();
-    return says('.ide-stage', noScripts).then(text => text.match(/This edition[^.]+\.[^.]+\./)[0]);
+    const run = async (language, code, printed) => {
+      await page.locator('.ide-stage select:visible').first().selectOption(language);
+      await page.locator('.ide-stage textarea:visible').first().fill(code);
+      await page.locator('.ide-toolbar [data-cmd=run]').first().click();
+      return says('.ide-bottom .output-body', printed, 60000).catch(async () => { throw new Error(await page.locator('.ide-bottom .output-body').innerText()); });
+    };
+    const python = await run('Python', 'import humanize\nprint(humanize.intcomma(1234567))', /1,234,567/);
+    const r = await run('R', 'orders <- read.csv("orders.csv")\nplot(orders$day, orders$orders)\nmean(orders$orders)', /249\.6/);
+    must(await page.locator('.ide-bottom img').evaluate(image => image.naturalWidth > 100), "R's plot shows no picture.");
+    return `${python} / ${r}`;
   });
+  await step('Remove a package', async () => {
+    await visit('Packages');
+    await card('humanize').getByTitle('Uninstall').click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Uninstall' }).click();
+    await card('humanize').waitFor({ state: 'detached', timeout: 60000 });
+  });
+  await step('Plugins', async () => { await visit('Plugins'); return says('.limit', /Packages page/); });
 
   await step('Connect an outside tool', async () => {
     await visit('AI control');

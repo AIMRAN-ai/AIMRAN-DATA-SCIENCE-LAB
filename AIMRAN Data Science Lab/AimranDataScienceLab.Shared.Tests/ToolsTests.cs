@@ -344,7 +344,7 @@ public sealed class ToolsTests : IDisposable
     {
         _lab.Engine.On("/api/code/execute", _ => new { stdout = "42\n", stderr = "", exit_code = 0, execution_time_seconds = 0.1, has_figure = false });
         Assert.Contains("42", await Ok("code_run", new { code = "print(42)" }, approve: true));
-        Assert.Contains("os.system", await Refused("code_run", new { code = "os.system('x')" }, approve: true));
+        Assert.Contains("os.system", await Refused("code_run", new { code = "os.system('x')" })); // Without asking for what it won't run.
         Assert.Single(_lab.Engine.Requests, r => r.Path == "/api/code/execute");
     }
 
@@ -357,6 +357,37 @@ public sealed class ToolsTests : IDisposable
         Assert.Contains("fixed set of Python packages", await Refused("package_uninstall", new { package = "seaborn" }));
         Assert.Contains("doesn't run scripts", await Ok("lab_status", new { }));
         Assert.DoesNotContain(_lab.Engine.Requests, r => r.Path.StartsWith("/api/code/"));
+    }
+
+    [Fact]
+    public async Task The_offline_windows_app_runs_code_itself_and_its_engines_never_do()
+    {
+        using var lab = new TestLab(services => services.AddScoped<IAuthService, FakeAuth>().AddSingleton(at => ScriptRunnerTests.Portable(at.GetRequiredService<LabWorkspace>().Root)));
+        lab.Engine.Managed = true;
+        using var window = lab.OpenWindow(_ana);
+        Task<LabToolResult> Use(string tool, object arguments) =>
+            lab.Get<LabToolRunner>().CallAsync(_caller, tool, JsonSerializer.SerializeToElement(arguments), TimeSpan.FromSeconds(30), default);
+        async Task<LabToolResult> Decide(Task<LabToolResult> call, bool approve)
+        {
+            while (lab.Get<LabCalls>().WaitingFor(_ana.UserId).Count == 0) { if (call.IsCompleted) Assert.Fail((await call).Text); await Task.Delay(5); }
+            lab.Get<LabCalls>().Decide(_ana.UserId, lab.Get<LabCalls>().WaitingFor(_ana.UserId)[0].Id, approve);
+            return await call;
+        }
+        var write = new { code = "open('made.txt', 'w').write('x'); print(6 * 7)" };
+        Assert.True((await Decide(Use("code_run", write), approve: false)).IsError);
+        Assert.False(File.Exists(lab.Folder["work/made.txt"]));
+        Assert.Contains("42", (await Decide(Use("code_run", write), approve: true)).Text);
+        Assert.True(File.Exists(lab.Folder["work/made.txt"]));
+        Assert.Contains("this lab has no r", (await Use("code_run", new { code = "1", language = "r" })).Text, StringComparison.OrdinalIgnoreCase);
+        var status = (await Use("lab_status", new { })).Text;
+        Assert.DoesNotContain("This edition", status);
+
+        var packages = window.ServiceProvider.GetRequiredService<IPackageManagerService>();
+        Assert.Null(await packages.WhyNotAsync());
+        Assert.Contains(await packages.ListPackagesAsync(), p => p.BuiltIn);
+        // Extensions reach these services without any question, so nothing runs there.
+        await Assert.ThrowsAnyAsync<Exception>(() => lab.Get<IPythonExecutionService>().ExecuteAsync("print(1)"));
+        Assert.DoesNotContain(lab.Engine.Requests, r => r.Path is "/api/code/packages" or "/api/code/packages/install");
     }
 
     [Fact]

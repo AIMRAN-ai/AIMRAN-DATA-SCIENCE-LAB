@@ -132,6 +132,7 @@ public class EngineManager : IEngineManager, IDisposable
     private readonly EngineManifest _manifest;
     private readonly string _engineRoot;
     private readonly string? _dataDirectory;
+    internal string EngineRoot => _engineRoot;
     private readonly object _statusLock = new();
     private bool _closed;
     private WindowsJob? _job;

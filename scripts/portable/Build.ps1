@@ -26,8 +26,9 @@ Copy-Item "$base/DLLs" "$py/DLLs" -Recurse
 python -I -c "import shutil,sys; shutil.copytree(sys.argv[1],sys.argv[2],ignore=shutil.ignore_patterns('site-packages','__pycache__','*.pyc','ensurepip','idlelib','turtledemo','test','tkinter'))" "$base/Lib" "$py/Lib"
 & "$py/python.exe" -I -B -c "import encodings, ssl, json, sqlite3; print(ssl.OPENSSL_VERSION)"
 $site = "$py/Lib/site-packages"
-python -I -m pip install --disable-pip-version-check --only-binary=:all: --no-compile --target "$site" -r "$src/ai-engine/requirements-models.txt"
+python -I -m pip install --disable-pip-version-check --only-binary=:all: --no-compile --target "$site" -r "$src/ai-engine/requirements-models.txt" pip==26.3.1
 python -I -m pip freeze --path "$site" | Set-Content "$root/Versions/python.txt"
+# pip is for packages that a person adds. They go into that person's own folder, never in here.
 # Console entry points reference the build machine. The engine uses the interpreter directly.
 if (Test-Path "$site/bin") { Remove-Item -LiteralPath "$site/bin" -Recurse -Force }
 if (Test-Path "$site/Scripts") { Remove-Item -LiteralPath "$site/Scripts" -Recurse -Force }

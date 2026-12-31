@@ -38,6 +38,8 @@ public record PackageInfo
     public required string Version { get; init; }
     public string? Summary { get; init; }
     public string? LatestVersion { get; init; }
+    /// <summary>It comes with the lab and can't be removed.</summary>
+    public bool BuiltIn { get; init; }
 }
 
 /// <summary>

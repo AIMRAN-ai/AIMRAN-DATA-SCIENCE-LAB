@@ -1,4 +1,5 @@
 using AIMRAN_Data_Science_Lab.Models.Auth;
+using AIMRAN_Data_Science_Lab.Services.Local;
 using AimranDataScienceLab.Gateway;
 using Microsoft.Extensions.Logging;
 
@@ -7,6 +8,7 @@ namespace AIMRAN_Data_Science_Lab.Services.Auth;
 /// <summary>
 /// Validates code against blocked patterns, enforces timeouts, and delegates
 /// execution to the appropriate engine. Serves as the sandbox gate-keeper.
+/// The offline Windows app's engines refuse code. There, the lab runs it itself, in a process of its own.
 /// </summary>
 internal sealed class SecureExecutionService : IExecutionSandbox
 {
@@ -15,6 +17,7 @@ internal sealed class SecureExecutionService : IExecutionSandbox
     private readonly IAuditService _audit;
     private readonly IAuthorizationService _authz;
     private readonly IGatewayManager _gateway;
+    private readonly ScriptRunner _scripts;
     private readonly ILogger<SecureExecutionService> _logger;
 
     public SecureExecutionService(
@@ -23,6 +26,7 @@ internal sealed class SecureExecutionService : IExecutionSandbox
         IAuditService audit,
         IAuthorizationService authz,
         IGatewayManager gateway,
+        ScriptRunner scripts,
         ILogger<SecureExecutionService> logger)
     {
         _python = python;
@@ -30,6 +34,7 @@ internal sealed class SecureExecutionService : IExecutionSandbox
         _audit = audit;
         _authz = authz;
         _gateway = gateway;
+        _scripts = scripts;
         _logger = logger;
     }
 
@@ -56,7 +61,9 @@ internal sealed class SecureExecutionService : IExecutionSandbox
     }
 
     public async Task<string?> WhyNotAsync(string engine, CancellationToken ct = default) =>
-        await LabEdition.IsManagedAsync(engine.Equals("r", StringComparison.OrdinalIgnoreCase) ? _gateway.REngine.CheckHealthAsync : _gateway.PythonEngine.CheckHealthAsync, ct)
+        _scripts.Has(engine.ToLowerInvariant()) ? null
+        : _scripts.Has("python") ? "This lab has no R of its own to run code with."
+        : await LabEdition.IsManagedAsync(engine.Equals("r", StringComparison.OrdinalIgnoreCase) ? _gateway.REngine.CheckHealthAsync : _gateway.PythonEngine.CheckHealthAsync, ct)
             ? "This edition of the lab doesn't run scripts. Its engines only do the lab's own work, such as cleaning, charts and training." : null;
 
     public async Task<CodeExecutionResult> ExecuteSecureAsync(
@@ -118,7 +125,8 @@ internal sealed class SecureExecutionService : IExecutionSandbox
 
         try
         {
-            var result = engine.Equals("python", StringComparison.OrdinalIgnoreCase)
+            var result = _scripts.Has(engine.ToLowerInvariant()) ? await _scripts.RunAsync(engine.ToLowerInvariant(), code, timeoutCts.Token)
+                : engine.Equals("python", StringComparison.OrdinalIgnoreCase)
                 ? await _python.ExecuteAsync(code, timeoutSeconds, cancellationToken: timeoutCts.Token)
                 : await _r.ExecuteAsync(code, timeoutSeconds, cancellationToken: timeoutCts.Token);
 

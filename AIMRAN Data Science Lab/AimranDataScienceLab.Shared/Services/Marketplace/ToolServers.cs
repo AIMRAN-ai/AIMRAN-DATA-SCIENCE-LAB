@@ -156,13 +156,20 @@ public sealed partial class ToolServers(SqliteConnectionFactory db, ISecretStore
         }
     }
 
+    /// <summary>What any program needs to start and reach the internet. The lab's own keys and settings are not in it.</summary>
+    internal static Dictionary<string, string?> PlainEnvironment()
+    {
+        var environment = StdioClientTransportOptions.GetDefaultEnvironmentVariables();
+        foreach (var name in PassedOn)
+            if (Environment.GetEnvironmentVariable(name) is { } value) environment[name] = value;
+        return environment;
+    }
+
     private static StdioClientTransportOptions Program(ToolServer server, ToolServerStart start, Action<string> heard)
     {
         if (!OnPath(start.Program!))
             throw new ChatProblem($"{server.Listing.Title} needs {(start.Program == "npx" ? "Node.js. Install it from nodejs.org" : "uv. Install it from docs.astral.sh/uv")}, then restart the lab.");
-        var environment = StdioClientTransportOptions.GetDefaultEnvironmentVariables();
-        foreach (var name in PassedOn)
-            if (Environment.GetEnvironmentVariable(name) is { } value) environment[name] = value;
+        var environment = PlainEnvironment();
         foreach (var (name, value) in start.Environment) environment[name] = value;
         return new()
         {

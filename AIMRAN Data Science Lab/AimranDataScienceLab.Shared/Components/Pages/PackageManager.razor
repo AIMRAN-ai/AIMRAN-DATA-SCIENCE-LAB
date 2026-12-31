@@ -1,5 +1,8 @@
 @page "/packages"
+@using AIMRAN_Data_Science_Lab.Models.Auth
 @inject IPackageManagerService PackageMgr
+@inject IAuthorizationService Rights
+@inject IAuditService Audit
 
 <PageTitle>Packages - AIMRAN Data Science Lab</PageTitle>
 <ConfirmDelete @ref="_confirm" Deleted="StateHasChanged" />
@@ -100,7 +103,11 @@
                         {
                             <span class="ds-badge">🔬 DS</span>
                         }
-                        @if (_whyNot is null)
+                        @if (pkg.BuiltIn)
+                        {
+                            <span class="built-in">Comes with the lab</span>
+                        }
+                        else if (_whyNot is null)
                         {
                             <div class="pkg-actions">
                                 <button class="btn-icon-sm danger" title="Uninstall"
@@ -190,8 +197,10 @@
 
         try
         {
-            var version = string.IsNullOrWhiteSpace(_installVersion) ? null : _installVersion;
-            var result = await PackageMgr.InstallAsync(_installPackageName, version);
+            await Rights.RequirePermissionAsync(AimranPermission.InstallExtension);
+            var (name, version) = (_installPackageName.Trim(), string.IsNullOrWhiteSpace(_installVersion) ? null : _installVersion.Trim());
+            await Audit.LogAsync("PackageInstall", $"{name} {version}");
+            var result = await PackageMgr.InstallAsync(name, version);
             _actionSuccess = result.Success;
             _actionMessage = result.Success
                 ? $"Successfully installed {result.PackageName}"
@@ -229,6 +238,8 @@
 
         try
         {
+            await Rights.RequirePermissionAsync(AimranPermission.InstallExtension);
+            await Audit.LogAsync("PackageUninstall", packageName);
             var result = await PackageMgr.UninstallAsync(packageName);
             _actionSuccess = result.Success;
             _actionMessage = result.Success

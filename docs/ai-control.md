@@ -49,8 +49,12 @@ The lab must be open, with you signed in. Viewers can't use AI control. Nothing 
 A request waits ten minutes. Signing out or closing the lab cancels it. The card shows the exact arguments; read code before you
 approve it, because it runs with your account's rights and the file limits below don't apply to it.
 
-**The offline Windows ZIP** doesn't run code and comes with a fixed set of Python packages, by design. AI is told so and doesn't ask you to
-approve either. Everything else in the table works there.
+Code starts in the lab's folder, each time in a new process, and is stopped after five minutes. The lab refuses a few commands, such as
+`os.system(` and `eval(`, before it asks you. That catches accidents. It is no protection against harmful code, so your reading is what counts.
+
+**In the offline Windows ZIP**, the app starts the bundled Python or R itself, and only after you approve or press **Run**. Its engines, which other
+programs on the computer can reach, still refuse code and package changes. Managed and isolated installations
+([local runtimes](local-runtimes.md)) run no code at all.
 
 File tools stay in the lab's folder (**Lab status** and the environment variable `AIMRAN_WORKSPACE` name it) and never open keys, `.env` files, databases or
 `.git`. What a tool reads may be sent to the AI service behind it.
@@ -64,7 +68,9 @@ tool server, the exact command, before anything is added.
   (needs uv), at an exact version, or connects to a server over https. Docker images aren't supported, nor are servers that need a
   sign-in on a web page. A server runs with your account's rights. It isn't given the lab's own keys and settings, and keys you type in are stored
   encrypted. Its tools join your next chat in the lab, and each use waits for your approval. Codex and other connected tools don't see them.
-- **Python packages** come from PyPI, by exact name, and go into the lab's Python engine. The offline Windows ZIP can't add any.
+- **Python packages** come from PyPI, by exact name, for the code that the lab runs. In the offline Windows ZIP they go into
+  `%LOCALAPPDATA%\AIMRAN Lab\Packages`, only ready-made ones (wheels) can be added, and the bundled packages stay as they are. Cleaning, charts
+  and training use the bundled ones.
 - **Models** come from Hugging Face: a GGUF file goes into Ollama, other files into `models/` in the lab's folder, checked against
   their hash. Files that can run code when opened, such as `.bin` and `.pkl`, are left out. Models that ask you to sign in aren't supported.
 - **VS Code extensions** are only listed. The lab's editor can't run them.

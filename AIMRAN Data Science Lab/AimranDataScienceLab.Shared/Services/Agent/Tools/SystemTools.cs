@@ -1,12 +1,12 @@
-using System.Text.RegularExpressions;
 using AIMRAN_Data_Science_Lab.Models.Auth;
+using AIMRAN_Data_Science_Lab.Services.Local;
 using AIMRAN_Data_Science_Lab.Services.Marketplace;
 using AimranDataScienceLab.Engine;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AIMRAN_Data_Science_Lab.Services.Agent;
 
-internal static partial class SystemTools
+internal static class SystemTools
 {
     private static readonly ToolParameter CallId = new("call_id", ToolType.Text, "The call_id from the earlier result.", Required: true);
     private static readonly ToolParameter Package = new("package", ToolType.Text, "The package's name on PyPI.", Required: true);
@@ -44,24 +44,24 @@ internal static partial class SystemTools
                 }));
             }),
 
-        new("package_list", "List Python packages", "Lists the packages installed in the lab's Python engine.", [], AimranPermission.ViewDatasets, ToolRisk.Free,
+        new("package_list", "List Python packages", "Lists the Python packages that the lab's code can use.", [], AimranPermission.ViewDatasets, ToolRisk.Free,
             LabTools.Read("List the Python packages", async (context, ct) =>
                 LabTools.Json((await context.Get<IPackageManagerService>().ListPackagesAsync(ct)).Select(p => $"{p.Name} {p.Version}")))),
 
-        new("package_install", "Install a Python package", "Installs a package from PyPI into the lab's Python engine.",
+        new("package_install", "Install a Python package", "Installs a package from PyPI, for the code that the lab runs.",
             [Package, new("version", ToolType.Text, "The exact version. The newest if left out.")], AimranPermission.InstallExtension, ToolRisk.Ask,
             async (context, ct) =>
             {
                 var (name, version) = (PackageName(context), context.Arguments.Text("version"));
                 if (await context.Get<IPackageManagerService>().WhyNotAsync(ct) is { } why) throw new InvalidOperationException(why);
-                if (version is not null && !Version().IsMatch(version)) throw new InvalidOperationException("Give a version number, such as 1.4.2.");
+                if (version is not null && !ScriptRunner.Version().IsMatch(version)) throw new InvalidOperationException("Give a version number, such as 1.4.2.");
                 // The version is settled now, so what is installed is what the person approved.
                 version ??= (await context.Get<PythonPackageIndex>().FindAsync(name, ct))?.Version ?? throw new InvalidOperationException($"PyPI has no package called {name}.");
-                return new LabAction($"Install the Python package {name} {version} from PyPI. Its code will run on this computer.",
+                return new LabAction($"Install the Python package {name} {version}, and what it needs, from PyPI. Its code will run on this computer.",
                     async (running, stop) => Told(await running.Get<IPackageManagerService>().InstallAsync(name, version, stop)));
             }),
 
-        new("package_uninstall", "Remove a Python package", "Removes a package from the lab's Python engine.", [Package], AimranPermission.InstallExtension, ToolRisk.Ask,
+        new("package_uninstall", "Remove a Python package", "Removes a package that was added to the lab.", [Package], AimranPermission.InstallExtension, ToolRisk.Ask,
             async (context, ct) =>
             {
                 var name = PackageName(context);
@@ -70,13 +70,15 @@ internal static partial class SystemTools
                     async (running, stop) => Told(await running.Get<IPackageManagerService>().UninstallAsync(name, stop)));
             }),
 
-        new("code_run", "Run code", "Runs Python or R code in the lab's engine and returns what it prints. The person sees the code first. Prefer the other tools when one fits.",
+        new("code_run", "Run code", "Runs Python or R code in the lab's folder and returns what it prints, and the last chart it drew. Each run starts afresh and may take 5 minutes. The person sees the code first. Prefer the other tools when one fits.",
             [new("code", ToolType.Text, "The code.", Required: true), new("language", ToolType.Text, "python if left out.", Choices: ["python", "r"])], AimranPermission.ExecutePython, ToolRisk.Ask,
             async (context, ct) =>
             {
                 var language = context.Arguments.Text("language") ?? "python";
                 if (await context.Get<IExecutionSandbox>().WhyNotAsync(language, ct) is { } why) throw new InvalidOperationException(why + " Use the lab's other tools.");
-                return new LabAction($"Run this {(language == "r" ? "R" : "Python")} code. It can read and change files on this computer.", async (running, stop) =>
+                var checkedCode = context.Get<IExecutionSandbox>().Validate(context.Arguments.Text("code")!, ExecutionPolicy.Notebook);
+                if (!checkedCode.IsAllowed) throw new InvalidOperationException($"The lab doesn't run this code. {string.Join(" ", checkedCode.Violations)}");
+                return new LabAction($"Run this {(language == "r" ? "R" : "Python")} code. It can do what you can do on this computer, such as read, change and delete files.", async (running, stop) =>
                 {
                     var result = await running.Get<IExecutionSandbox>().ExecuteSecureAsync(running.Arguments.Text("code")!, language, ct: stop);
                     var text = result.Stdout + (result.Stderr.Length > 0 ? $"\n[Errors and warnings]\n{result.Stderr}" : "");
@@ -116,7 +118,4 @@ internal static partial class SystemTools
             : throw new InvalidOperationException("Give only the package's name on PyPI, such as seaborn. Addresses and options aren't allowed.");
 
     private static LabToolResult Told(PackageActionResult result) => new(result.Message, !result.Success);
-
-    [GeneratedRegex(@"\A[0-9][0-9A-Za-z.!+]{0,40}\z")]
-    private static partial Regex Version();
 }

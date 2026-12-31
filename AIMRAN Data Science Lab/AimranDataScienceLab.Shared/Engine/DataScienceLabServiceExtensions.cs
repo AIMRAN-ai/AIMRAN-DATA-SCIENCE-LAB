@@ -108,6 +108,7 @@ public static class DataScienceLabServiceExtensions
         services.AddAimranGateway(configureGateway);
 
         // ── Gateway-Backed Services (code execution, packages, visualization) ─
+        services.AddSingleton(lab => new ScriptRunner((lab.GetService<IEngineManager>() as EngineManager)?.EngineRoot, lab.GetRequiredService<LabWorkspace>().Root));
         services.AddSingleton<IPythonExecutionService, GatewayPythonExecutionService>();
         services.AddSingleton<IRExecutionService, GatewayRExecutionService>();
         services.AddSingleton<IPackageManagerService, GatewayPackageManagerService>();
