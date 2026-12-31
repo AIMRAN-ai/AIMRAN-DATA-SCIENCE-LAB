@@ -1,5 +1,6 @@
 using AIMRAN_Data_Science_Lab.Services;
 using AIMRAN_Data_Science_Lab.Services.Agent;
+using AIMRAN_Data_Science_Lab.Services.Agent.Mcp;
 using AIMRAN_Data_Science_Lab.Services.Auth;
 using AIMRAN_Data_Science_Lab.Services.Azure;
 using AIMRAN_Data_Science_Lab.Services.Local;
@@ -124,6 +125,8 @@ public static class DataScienceLabServiceExtensions
         foreach (var tool in LabTools.All) services.AddSingleton(tool);
         services.AddSingleton<LabToolCatalog>();
         services.AddSingleton<LabToolRunner>();
+        services.AddSingleton<LabConnections>();
+        services.AddSingleton<LabMcpServer>();
         services.AddScoped<LabWindow>();
 
         // ── Administration ───────────────────────────────────────────────
