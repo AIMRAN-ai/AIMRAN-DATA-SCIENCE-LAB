@@ -44,7 +44,17 @@ public sealed record LabTool(
 public sealed record LabAction(string Summary, Func<LabToolContext, CancellationToken, Task<LabToolResult>> Run, bool Ask = false);
 
 /// <param name="Services">The services of the person's open window.</param>
-public sealed record LabToolContext(LabCaller Caller, AimranUser User, IServiceProvider Services, LabArguments Arguments, string? CallId);
+public sealed record LabToolContext(LabCaller Caller, AimranUser User, IServiceProvider Services, LabArguments Arguments)
+{
+    private readonly UndoScope? _undo;
+
+    /// <summary>Where the tool reports what it changes.</summary>
+    public UndoScope Undo
+    {
+        get => _undo ?? throw new InvalidOperationException("A tool that only reads can't change anything.");
+        init => _undo = value;
+    }
+}
 
 public sealed record ToolParameter(
     string Name, ToolType Type, string Description, bool Required = false, double? Min = null, double? Max = null,

@@ -15,6 +15,8 @@ public sealed class LabCall
     public string Summary => Action.Summary;
     public DateTimeOffset CreatedAt { get; }
     public LabCallState State { get; internal set; } = LabCallState.Waiting;
+    /// <summary>True when the person had to approve it.</summary>
+    public bool Asked { get; internal set; }
     public LabToolResult? Result { get; internal set; }
 
     internal LabAction Action { get; }
@@ -24,7 +26,7 @@ public sealed class LabCall
 }
 
 /// <summary>Calls that wait for the person, run, or ended a short while ago.</summary>
-public sealed class LabCalls(TimeProvider clock)
+public sealed class LabCalls(TimeProvider clock, ActivityLog log)
 {
     public const int MostWaiting = 5;
     private static readonly TimeSpan AnswerWithin = TimeSpan.FromMinutes(10);
@@ -51,7 +53,11 @@ public sealed class LabCalls(TimeProvider clock)
         {
             Tidy();
             if (!_calls.TryGetValue(callId, out call) || call.Caller.UserId != userId || call.State != LabCallState.Waiting) return false;
-            if (approve) call.State = LabCallState.Running;
+            if (approve)
+            {
+                log.Approved(call.Id); // If this fails, the call goes on waiting.
+                call.State = LabCallState.Running;
+            }
             else End(call, LabCallState.Denied, LabToolResult.Error("The person denied this. Don't try it again unless they ask for it."));
         }
         if (approve) _ = RunAsync(call);
@@ -82,8 +88,10 @@ public sealed class LabCalls(TimeProvider clock)
             var open = _calls.Values.Where(c => c.Caller.UserId == call.Caller.UserId && c.Caller.Channel == call.Caller.Channel && !c.Finished.Task.IsCompleted).ToList();
             if (open.FirstOrDefault(c => c.Tool.Name == call.Tool.Name && c.Arguments.Json == call.Arguments.Json) is { } same) return same;
             if (ask && open.Count(c => c.State == LabCallState.Waiting) >= MostWaiting) return null;
-            _calls[call.Id] = call;
+            call.Asked = ask;
             if (!ask) call.State = LabCallState.Running;
+            log.Opened(call); // If this fails, so does the call: nothing runs without a record.
+            _calls[call.Id] = call;
         }
         if (!ask) _ = RunAsync(call);
         Changed?.Invoke(call.Caller.UserId);
@@ -127,6 +135,8 @@ public sealed class LabCalls(TimeProvider clock)
     {
         (call.State, call.Result, call.FinishedAt) = (state, result, clock.GetUtcNow());
         call.Finished.TrySetResult();
+        try { log.Ended(call); }
+        catch (Exception) { /* The call has ended whatever the log says. The next start closes the entry. */ }
     }
 
     private void Tidy()

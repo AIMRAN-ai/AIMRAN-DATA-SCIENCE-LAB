@@ -31,7 +31,7 @@ public sealed class ToolRunnerTests : IDisposable
             services.AddSingleton(new LabTool("break", "Break", "Always fails.", [], AimranPermission.ViewDatasets, ToolRisk.Free,
                 (_, _) => Task.FromResult(new LabAction("Break", (_, _) => throw new InvalidOperationException("The file has no rows.")))));
         });
-        _window = OpenWindow(_ana);
+        _window = _lab.OpenWindow(_ana);
         _caller = new LabCaller(_ana.UserId, "Codex", "codex-1");
     }
 
@@ -51,14 +51,6 @@ public sealed class ToolRunnerTests : IDisposable
                 return Task.FromResult(new LabToolResult("done"));
             }));
         });
-
-    private IServiceScope OpenWindow(AimranUser user)
-    {
-        var scope = _lab.Services.CreateScope();
-        ((FakeAuth)scope.ServiceProvider.GetRequiredService<IAuthService>()).SignIn(user);
-        scope.ServiceProvider.GetRequiredService<LabWindow>();
-        return scope;
-    }
 
     private Task<LabToolResult> Call(string tool, string arguments = "{\"n\":1}", TimeSpan? patience = null, LabCaller? caller = null) =>
         Runner.CallAsync(caller ?? _caller, tool, JsonDocument.Parse(arguments).RootElement, patience ?? Soon, default);
@@ -179,7 +171,7 @@ public sealed class ToolRunnerTests : IDisposable
     [Fact]
     public async Task Closing_the_last_window_cancels_what_was_waiting()
     {
-        using var second = OpenWindow(_ana);
+        using var second = _lab.OpenWindow(_ana);
         await Call("train");
         _window.Dispose();
         Assert.Single(Calls.WaitingFor(_ana.UserId));

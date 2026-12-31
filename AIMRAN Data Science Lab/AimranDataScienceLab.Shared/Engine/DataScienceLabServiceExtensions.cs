@@ -117,6 +117,8 @@ public static class DataScienceLabServiceExtensions
 
         // ── AI control ───────────────────────────────────────────────────
         services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<ActivityLog>();
+        services.AddSingleton<UndoStore>();
         services.AddSingleton<LabCalls>();
         services.AddSingleton<LabPresence>();
         services.AddSingleton<LabToolCatalog>();
