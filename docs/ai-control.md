@@ -31,6 +31,9 @@ The setups for Codex, OpenCode and Claude Code were tested with the real program
 Codex asks in its own window too, before a step that waits for you in the lab. `codex exec` has nobody to ask and refuses such steps
 itself. If you want only the lab to ask, add `default_tools_approval_mode = "approve"` under `[mcp_servers.aimran-lab]`.
 
+OpenCode stops waiting for its AI after five minutes. A local AI without a graphics card can need longer for its first answer. Then add
+`"headerTimeout": false` to the `options` of that provider in `opencode.json`.
+
 The lab must be open, with you signed in. Viewers can't use AI control. Nothing listens until a tool is connected, and then only on
 `127.0.0.1`, port 8901. Set `AIMRAN_MCP_PORT` to use another port. **Disconnect** makes a secret useless at once.
 
