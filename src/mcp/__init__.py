@@ -17,6 +17,11 @@ Start the server::
 
     uvicorn src.mcp.server:app --host 127.0.0.1 --port 8900
 
+Every request needs ``Authorization: Bearer <secret>``. The secret is ``AIMRAN_MCP_TOKEN``, or
+``mcp.token`` next to the database, which the server makes on first use. Tools stay inside the
+folder the server was started in. Actions set to "confirm" in ``[ai_agent.permissions]`` are
+refused, because this server can't ask anyone. The workbench's own MCP server can.
+
 Or via CLI::
 
     python cli.py lab   # starts MCP server automatically alongside FastAPI

@@ -11,8 +11,11 @@ import re
 import shlex
 import subprocess
 from pathlib import Path
+from typing import Any
 
-from src.aimran_config import get_config
+from src.agent.permissions import PermissionBoundary, PermissionZone
+from src.aimran_config import AgentPermissionsConfig, get_config
+from src.mcp.project import is_protected
 from src.mcp.registry import ToolDefinition, ToolRegistry, ToolResult
 
 logger = logging.getLogger(__name__)
@@ -52,19 +55,17 @@ def file_write(
     content: str,
     session_id: str = "",
 ) -> ToolResult:
-    """Write content to a file after creating a snapshot if the file exists."""
+    """Write content to a file after saving a snapshot, which undoes the change."""
     try:
         file_path = Path(path)
-        snapshot_id = 0
-        if file_path.exists() and file_path.is_file():
-            try:
-                from src.agent.snapshot_engine import SnapshotEngine
+        from src.agent.snapshot_engine import SnapshotEngine
 
-                cfg = get_config()
-                engine = SnapshotEngine(db_path=cfg.sqlite_path, session_id=session_id)
-                snapshot_id = engine.snapshot(str(file_path), operation="edit")
-            except Exception as snap_exc:
-                logger.warning("file_write: snapshot failed for %s: %s", path, snap_exc)
+        engine = SnapshotEngine(db_path=get_config().sqlite_path, session_id=session_id)
+        snapshot_id = engine.snapshot(str(file_path), operation="edit")
+        if snapshot_id <= 0:
+            return ToolResult.error(
+                "The file wasn't changed, because its undo copy couldn't be saved."
+            )
 
         if file_path.parent:
             file_path.parent.mkdir(parents=True, exist_ok=True)
@@ -90,11 +91,13 @@ def file_search(
 
         matches: list[str] = []
         for dirpath, dirnames, filenames in os.walk(root_path):
-            dirnames[:] = [d for d in dirnames if d not in _SKIP_DIRS]
+            dirnames[:] = [d for d in dirnames if d not in _SKIP_DIRS and not is_protected(d)]
             for fname in sorted(filenames):
                 if not fnmatch.fnmatch(fname, include):
                     continue
                 fpath = Path(dirpath) / fname
+                if is_protected(fname) or fpath.is_symlink():
+                    continue
                 try:
                     lines = fpath.read_text(encoding="utf-8", errors="replace").splitlines()
                 except Exception:
@@ -143,7 +146,7 @@ def file_tree(
 
             filtered: list[Path] = []
             for entry in entries:
-                if entry.name in _SKIP_DIRS:
+                if entry.name in _SKIP_DIRS or is_protected(entry.name) or entry.is_symlink():
                     continue
                 if not include_hidden and entry.name.startswith("."):
                     continue
@@ -170,21 +173,8 @@ def shell_exec(
     cwd: str = ".",
     timeout: int = 30,
 ) -> ToolResult:
-    """Execute a shell command subject to the 4-zone permission boundary."""
+    """Execute a shell command that the tool registry has allowed."""
     try:
-        from src.agent.permissions import PermissionBoundary, PermissionZone
-
-        cfg = get_config()
-        boundary = PermissionBoundary(cfg.ai_agent.permissions)
-        zone = boundary.classify_shell_command(command)
-
-        if zone == PermissionZone.RED:
-            return ToolResult.error("Operation denied: command is in RED zone")
-
-        warning_prefix = ""
-        if zone == PermissionZone.ORANGE:
-            warning_prefix = "[WARNING: command is in ORANGE zone (write/confirm)] \n"
-
         # Windows CreateProcess handles native command lines. On POSIX, split
         # quoted arguments without evaluating shell expressions.
         args = command if os.name == "nt" else shlex.split(command)
@@ -199,10 +189,9 @@ def shell_exec(
             cwd=cwd,
         )
         combined = (proc.stdout or "") + (proc.stderr or "")
-        truncated = combined[:10_000]
-        output = f"{warning_prefix}{truncated}".strip()
+        output = combined[:10_000].strip()
         if proc.returncode != 0 and not output:
-            output = f"{warning_prefix}Command exited with code {proc.returncode}"
+            output = f"Command exited with code {proc.returncode}"
         return ToolResult.ok(output)
     except subprocess.TimeoutExpired:
         return ToolResult.error(f"Command timed out after {timeout}s")
@@ -250,6 +239,22 @@ def git_diff(staged: bool = False) -> ToolResult:
         return ToolResult.error(str(exc))
 
 
+def _write_operation(arguments: dict[str, Any]) -> str:
+    path = Path(str(arguments.get("path")))
+    if path.name.lower() == "aimran.toml":
+        return "config_modify"
+    return "file_write" if path.exists() else "file_create"
+
+
+def _shell_operation(arguments: dict[str, Any]) -> str:
+    boundary = PermissionBoundary(AgentPermissionsConfig())
+    zone = boundary.classify_shell_command(str(arguments.get("command", "")))
+    return {
+        PermissionZone.GREEN: "shell_read_only",
+        PermissionZone.RED: "shell_dangerous",
+    }.get(zone, "shell_write")
+
+
 def register_codebase_tools(registry: ToolRegistry) -> None:
     """Register all codebase tools in *registry*."""
     registry.register(
@@ -267,6 +272,8 @@ def register_codebase_tools(registry: ToolRegistry) -> None:
             },
             handler=file_read,
             category="codebase",
+            operation="file_read",
+            paths=("path",),
         )
     )
     registry.register(
@@ -284,6 +291,8 @@ def register_codebase_tools(registry: ToolRegistry) -> None:
             },
             handler=file_write,
             category="codebase",
+            operation=_write_operation,
+            paths=("path",),
         )
     )
     registry.register(
@@ -302,6 +311,8 @@ def register_codebase_tools(registry: ToolRegistry) -> None:
             },
             handler=file_search,
             category="codebase",
+            operation="file_read",
+            paths=("path",),
         )
     )
     registry.register(
@@ -319,6 +330,8 @@ def register_codebase_tools(registry: ToolRegistry) -> None:
             },
             handler=file_tree,
             category="codebase",
+            operation="file_read",
+            paths=("path",),
         )
     )
     registry.register(
@@ -336,6 +349,8 @@ def register_codebase_tools(registry: ToolRegistry) -> None:
             },
             handler=shell_exec,
             category="codebase",
+            operation=_shell_operation,
+            paths=("cwd",),
         )
     )
     registry.register(
@@ -349,6 +364,7 @@ def register_codebase_tools(registry: ToolRegistry) -> None:
             },
             handler=git_status,
             category="codebase",
+            operation="shell_read_only",
         )
     )
     registry.register(
@@ -364,5 +380,6 @@ def register_codebase_tools(registry: ToolRegistry) -> None:
             },
             handler=git_diff,
             category="codebase",
+            operation="shell_read_only",
         )
     )

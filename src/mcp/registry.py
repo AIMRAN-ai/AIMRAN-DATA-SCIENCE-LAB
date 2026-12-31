@@ -9,6 +9,10 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Callable
 
+from src.agent.permissions import PermissionBoundary, PermissionZone
+from src.aimran_config import get_config
+from src.mcp.project import resolve
+
 logger = logging.getLogger(__name__)
 
 
@@ -51,6 +55,10 @@ class ToolDefinition:
     input_schema: dict[str, Any]  # JSON Schema object for the 'arguments' parameter
     handler: Callable[..., ToolResult]
     category: str = "general"
+    # What the call does, as named in [ai_agent.permissions], or a function that tells from the
+    # arguments. "read_status" is for reading that has no setting. Without one, calls are refused.
+    operation: str | Callable[[dict[str, Any]], str] = ""
+    paths: tuple[str, ...] = ()  # arguments that name a file or folder in the project
 
 
 class ToolRegistry:
@@ -85,14 +93,33 @@ class ToolRegistry:
 
     def call(self, name: str, arguments: dict[str, Any]) -> ToolResult:
         """
-        Call a registered tool by name.
+        Call a registered tool by name, if permissions allow it.
 
-        Returns a ToolResult.error if the tool is not found or the handler raises.
+        Permissions and paths are checked here, so that no tool can forget to. Returns a
+        ToolResult.error if the call is refused, the tool is not found or the handler raises.
         """
         tool = self._tools.get(name)
         if tool is None:
             return ToolResult.error(f"Unknown tool: '{name}'. Available: {list(self._tools)}")
         try:
+            arguments = dict(arguments)
+            for path in tool.paths:
+                if arguments.get(path) is None:
+                    arguments[path] = tool.input_schema["properties"][path].get("default")
+                if arguments[path] is not None:
+                    arguments[path] = str(resolve(arguments[path]))
+            operation = (
+                tool.operation if isinstance(tool.operation, str) else tool.operation(arguments)
+            )
+            if operation != "read_status":
+                zone = PermissionBoundary(get_config().ai_agent.permissions).zone_for(operation)
+                if zone == PermissionZone.RED:
+                    return ToolResult.error(f"'{name}' is not allowed for AI here.")
+                if zone == PermissionZone.ORANGE:
+                    return ToolResult.error(
+                        f"'{name}' needs a person's approval, which this server can't ask for. "
+                        "The person can do it, or use the AIMRAN workbench, which asks."
+                    )
             return tool.handler(**arguments)
         except TypeError as exc:
             return ToolResult.error(f"Invalid arguments for '{name}': {exc}")
