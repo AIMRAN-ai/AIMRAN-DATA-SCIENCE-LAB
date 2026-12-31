@@ -8,7 +8,8 @@ manage experiments, files and packages.
 Select **AI chat** at the top of the workbench and choose an AI:
 
 - **Ollama** needs no key. Install it, then get a model that can use tools, for example `ollama pull qwen3`. `OLLAMA_HOST` is respected.
-  Models that Ollama runs in its own cloud, or on another computer, are labelled.
+  Models that Ollama runs in its own cloud, or on another computer, are labelled. Without a graphics card, be patient: on a test computer
+  with four processor cores, the first answer of a 3 GB model took over two minutes, and each later step between ten seconds and two minutes.
 - **Claude, OpenAI or Gemini** use your own key, and that company bills you. The key is stored encrypted, for your account in the lab only.
 
 The line under the text box says where your messages, and the data the AI reads, are sent. Each step appears in the chat with its
