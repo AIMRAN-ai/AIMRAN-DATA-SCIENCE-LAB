@@ -30,4 +30,6 @@ public record ModelTestResult
     public IReadOnlyDictionary<string, double> Metrics { get; init; } = new Dictionary<string, double>();
     /// <summary>How many rows the scores come from.</summary>
     public int Rows { get; init; }
+    /// <summary>Why the scores can't be trusted, if the model has seen the data before.</summary>
+    public string? Warning { get; init; }
 }

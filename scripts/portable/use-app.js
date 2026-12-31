@@ -266,7 +266,8 @@ async function signIn(first) {
     await page.getByTitle('Test Model').first().click();
     await page.locator('.modal-content select').selectOption({ index: 1 });
     await page.locator('.modal-actions .btn-primary').click();
-    return says('.modal-content .results', /\d/);
+    await says('.modal-content .results', /\d/);
+    return says('.modal-content .page-message', /learned from/);
   });
   await step('Runtimes', async () => {
     await page.locator('.modal-actions').getByRole('button', { name: 'Close' }).click();

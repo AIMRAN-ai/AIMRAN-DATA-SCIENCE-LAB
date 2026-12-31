@@ -107,7 +107,11 @@ internal static class ModelTools
                 return new LabAction($"Test {Label(model)} on {DatasetTools.Label(dataset)}", async (running, ct) =>
                 {
                     var result = await running.Get<IModelService>().TestAsync(model.Id, dataset.Id, ct);
-                    return LabTools.Json(new { Model = Label(model), Dataset = DatasetTools.Label(dataset), result.Rows, Scores = result.Metrics, ScoresAfterTraining = model.PerformanceMetrics });
+                    return LabTools.Json(new
+                    {
+                        Model = Label(model), Dataset = DatasetTools.Label(dataset), result.Rows, result.Warning,
+                        ScoresOnUnseenRows = model.PerformanceMetrics, ScoresOnThisData = result.Metrics
+                    });
                 });
             }),
 

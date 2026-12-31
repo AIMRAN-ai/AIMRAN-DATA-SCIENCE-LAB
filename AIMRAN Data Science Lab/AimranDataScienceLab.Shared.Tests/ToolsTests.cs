@@ -236,7 +236,9 @@ public sealed class ToolsTests : IDisposable
         Assert.True(compared.IndexOf("Strong", StringComparison.Ordinal) < compared.IndexOf("Weak", StringComparison.Ordinal));
         _lab.Engine.On("/api/models/evaluate", _ => new { metrics = new { accuracy = 0.5 }, test_sample_count = 2 })
             .On("/api/models/predict", _ => new { predictions = new[] { "yes" }, probabilities = new[] { 0.8 } });
-        Assert.Contains("0.5", await Ok("model_evaluate", new { model = "Weak", dataset = "visits" }));
+        var evaluated = await Ok("model_evaluate", new { model = "Weak", dataset = "visits" });
+        // A small model quoted whatever was called "scores", so the names say which ones count.
+        Assert.Matches("""too good.*"scores_on_unseen_rows":\{"accuracy":0\.6\}.*"scores_on_this_data":\{"accuracy":0\.5\}""", evaluated);
         Assert.Contains("yes", await Ok("model_predict", new { model = "Strong", rows = new[] { new { age = 50 } } }));
         Assert.Equal(50, _lab.Engine.Requests[^1].Body.GetProperty("input_data")[0].GetProperty("age").GetInt32());
     }

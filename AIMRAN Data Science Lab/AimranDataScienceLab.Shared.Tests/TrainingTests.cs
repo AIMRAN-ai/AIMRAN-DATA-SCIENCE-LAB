@@ -149,6 +149,22 @@ public sealed class TrainingTests : IDisposable
     }
 
     [Fact]
+    public async Task Scores_on_rows_the_model_learned_from_come_with_a_warning()
+    {
+        EngineTrains();
+        _lab.Engine.On(Evaluate, _ => new { metrics = new { accuracy = 0.99 }, test_sample_count = 100 });
+        var request = await VisitsAsync();
+        var model = (await Training.TrainAsync(request)).Model;
+        async Task<string?> WarningAsync(Guid dataset) => (await Models.TestAsync(model.Id, dataset)).Warning;
+
+        const string Honest = "Go by the scores on unseen rows, which were kept back in training.";
+        Assert.Equal($"The model learned from rows in this data, so its scores on it are too good. {Honest}", await WarningAsync(request.DatasetId!.Value));
+        var cleaned = await _lab.Get<IDatasetService>().CreateVersionAsync(request.DatasetId.Value, _lab.Workspace.Resolve("datasets/visits.csv"));
+        Assert.Equal($"This is another version of the data that the model learned from, so its scores on it may be too good. {Honest}", await WarningAsync(cleaned.Id));
+        Assert.Null(await WarningAsync((await _lab.ImportAsync("june", "age,city,bought\n50,Pune,no\n")).Id));
+    }
+
+    [Fact]
     public async Task A_model_file_from_elsewhere_cannot_be_tested()
     {
         EngineTrains();

@@ -157,8 +157,12 @@
                 }
                 @if (_testResult is not null)
                 {
+                    @if (_testResult.Warning is { } warning)
+                    {
+                        <p class="page-message" role="note">@warning</p>
+                    }
                     <table class="results">
-                        <thead><tr><th>Score</th><th>After training</th><th>This test (@_testResult.Rows.ToString("N0") rows)</th></tr></thead>
+                        <thead><tr><th>Score</th><th>On unseen rows</th><th>This test (@_testResult.Rows.ToString("N0") rows)</th></tr></thead>
                         <tbody>
                             @foreach (var metric in _testResult.Metrics)
                             {

@@ -156,7 +156,22 @@ public sealed class SqliteModelService : IModelService
         var dataset = await _datasets.GetByIdAsync(testDatasetId, cancellationToken)
             ?? throw new InvalidOperationException("That dataset is no longer in the lab.");
         var result = await _engine.EvaluateModelAsync(model.FilePath, _workspace.FileOf(dataset), cancellationToken);
-        return new ModelTestResult { ModelId = modelId, DatasetId = testDatasetId, Metrics = result.Metrics, Rows = result.TestSampleCount };
+        return new ModelTestResult { ModelId = modelId, DatasetId = testDatasetId, Metrics = result.Metrics, Rows = result.TestSampleCount, Warning = WarningFor(model, dataset) };
+    }
+
+    /// <summary>A model looks better than it is on rows that it learned from.</summary>
+    private string? WarningFor(MlModel model, Dataset tested)
+    {
+        using var conn = _db.CreateConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT d.id, d.name FROM experiments e JOIN datasets d ON d.id = e.dataset_id WHERE e.id = $id;";
+        cmd.Parameters.AddWithValue("$id", model.ExperimentId.ToString());
+        using var learnedFrom = cmd.ExecuteReader();
+        if (!learnedFrom.Read() || learnedFrom.GetString(1) != tested.Name) return null;
+        return (learnedFrom.GetString(0) == tested.Id.ToString()
+            ? "The model learned from rows in this data, so its scores on it are too good."
+            : "This is another version of the data that the model learned from, so its scores on it may be too good.")
+            + " Go by the scores on unseen rows, which were kept back in training.";
     }
 
     public async Task<MlModel> SetStatusAsync(Guid id, ModelStatus status, CancellationToken cancellationToken = default)

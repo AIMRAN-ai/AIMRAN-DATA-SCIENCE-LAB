@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 - Approval cards for training, installs, code, deletions and other risky steps; undo and an activity log for the rest.
 - Pages ask before they delete something, and name what goes with it, such as a dataset's experiments and models.
 - The cleaning page lets you say whether 03/04/2025 is 3 April or 4 March.
+- A model test warns when the model has learned from the same data, because the scores are then too good.
 
 ### Changed
 - The Marketplace page no longer needs the platform service on port 8000, and no longer searches Conda, crates.io and NuGet, which the lab can't install from.
