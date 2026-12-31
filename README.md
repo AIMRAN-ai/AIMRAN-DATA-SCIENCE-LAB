@@ -52,7 +52,7 @@ In compact windows, select the **Daily orders** tab beside **orders.py** to see 
 
 ### Rebuild the offline ZIP
 
-From **Actions → Windows with bundled engines → Run workflow**, choose the release source. The [workflow](.github/workflows/windows-offline.yml) builds the client with `PortableEngines=true`, compiles Rust from the lockfile and assembles Python and R on a clean Windows runner. The [smoke test](scripts/portable/Test.ps1) extracts the ZIP and checks all three services before the **windows-offline** artifact becomes available. The normal desktop publish command below builds just the client.
+From **Actions → Windows with bundled engines → Run workflow**, choose the release source. The [workflow](.github/workflows/windows-offline.yml) builds the client with `PortableEngines=true`, compiles Rust from the lockfile and assembles Python and R on a clean Windows runner. The [smoke test](scripts/portable/Test.ps1) extracts the ZIP and checks all three services. Then an [ordinary Windows user](scripts/portable/Use.ps1) works in the app, from the first sign-in to a restart, before the **windows-offline** artifact becomes available. The **windows-pictures** artifact shows each step. The normal desktop publish command below builds just the client.
 
 
 ## Run from source

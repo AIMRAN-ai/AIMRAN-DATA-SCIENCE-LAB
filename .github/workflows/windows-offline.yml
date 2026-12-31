@@ -46,12 +46,7 @@ jobs:
       - name: Use the app as a person does
         run: |
           npm install --prefix "$env:RUNNER_TEMP/use" --ignore-scripts --no-fund --no-audit playwright-core@1.63.0
-          $env:PLAYWRIGHT = "$env:RUNNER_TEMP/use/node_modules/playwright-core"
-          # Everything here runs as an administrator, and then WebView2 reads its settings from this key only.
-          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
-          $null = New-Item $key -Force
-          Set-ItemProperty $key AIMRAN.exe '--remote-debugging-port=9222'
-          node scripts/portable/use-app.js "$env:RUNNER_TEMP/Lab test/AIMRAN/AIMRAN.exe" "$env:RUNNER_TEMP/pictures"
+          ./scripts/portable/Use.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

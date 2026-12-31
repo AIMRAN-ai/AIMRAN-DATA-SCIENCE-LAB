@@ -2,7 +2,7 @@
 //   node use-app.js <AIMRAN.exe or the web edition's address> <folder for pictures>
 // Ollama is a stand-in with a fixed script, so every run asks the lab for the same things.
 // For the web edition, LAB_DATA names the lab's folder and LAB_SETUP the file with the setup code. Its engine needs AIMRAN_MANAGED=1.
-// Windows ignores WEBVIEW2_ variables when it runs as an administrator. The workflow sets the port in the registry instead.
+// Don't run it as an administrator on Windows, because WebView2 ignores WEBVIEW2_ variables then. Use.ps1 takes care of that.
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs'), http = require('http'), net = require('net'), path = require('path');
 const { chromium } = require(process.env.PLAYWRIGHT ?? 'playwright-core');
