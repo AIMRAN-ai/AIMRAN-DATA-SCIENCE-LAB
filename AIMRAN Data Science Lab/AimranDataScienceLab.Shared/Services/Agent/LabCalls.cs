@@ -121,6 +121,17 @@ public sealed class LabCalls(TimeProvider clock, ActivityLog log)
         Changed?.Invoke(userId);
     }
 
+    /// <summary>For a chat the person stopped: its questions go away with it.</summary>
+    internal void CancelWaiting(Guid userId, string channel)
+    {
+        lock (_calls)
+        {
+            foreach (var call in _calls.Values.Where(c => c.Caller.UserId == userId && c.Caller.Channel == channel && c.State == LabCallState.Waiting))
+                End(call, LabCallState.Cancelled, LabToolResult.Error("The person stopped the chat before answering, so this didn't run."));
+        }
+        Changed?.Invoke(userId);
+    }
+
     private async Task RunAsync(LabCall call)
     {
         LabToolResult result;
@@ -133,7 +144,7 @@ public sealed class LabCalls(TimeProvider clock, ActivityLog log)
 
     private void End(LabCall call, LabCallState state, LabToolResult result)
     {
-        (call.State, call.Result, call.FinishedAt) = (state, result, clock.GetUtcNow());
+        (call.State, call.Result, call.FinishedAt) = (state, result with { CallId = call.Id }, clock.GetUtcNow());
         call.Finished.TrySetResult();
         try { log.Ended(call); }
         catch (Exception) { /* The call has ended whatever the log says. The next start closes the entry. */ }

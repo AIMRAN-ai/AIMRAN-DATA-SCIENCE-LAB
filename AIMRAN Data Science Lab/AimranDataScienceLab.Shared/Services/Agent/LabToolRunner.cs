@@ -70,7 +70,7 @@ public sealed class LabToolRunner(LabToolCatalog catalog, LabPresence presence, 
         }
         try
         {
-            return scope.Finish() ? result with { Text = result.Text + $"\n[Can be undone: undo with call_id {call.Id}.]" } : result;
+            return scope.Finish() ? result with { CanUndo = true, Text = result.Text + $"\n[Can be undone: undo with call_id {call.Id}.]" } : result;
         }
         catch (Exception error)
         {

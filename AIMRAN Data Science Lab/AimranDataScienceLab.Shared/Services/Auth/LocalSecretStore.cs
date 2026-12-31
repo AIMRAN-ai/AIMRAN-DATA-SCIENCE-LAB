@@ -15,11 +15,11 @@ internal sealed class LocalSecretStore : ISecretStore
     private readonly byte[] _encryptionKey;
     private readonly object _lock = new();
 
-    public LocalSecretStore()
+    public LocalSecretStore() : this(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AIMRAN-DataScience")) { }
+
+    internal LocalSecretStore(string dir)
     {
-        var dir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "AIMRAN-DataScience");
         Directory.CreateDirectory(dir);
 
         _secretsFilePath = Path.Combine(dir, ".secrets.enc");
@@ -90,7 +90,7 @@ internal sealed class LocalSecretStore : ISecretStore
     {
         var json = JsonSerializer.Serialize(store);
         var ciphertext = Encrypt(json);
-        File.WriteAllBytes(_secretsFilePath, ciphertext);
+        WriteForOwner(_secretsFilePath, ciphertext);
     }
 
     private byte[] Encrypt(string plaintext)
@@ -137,7 +137,18 @@ internal sealed class LocalSecretStore : ISecretStore
         }
 
         var key = RandomNumberGenerator.GetBytes(32); // AES-256
-        File.WriteAllBytes(keyFile, key);
+        WriteForOwner(keyFile, key);
         return key;
+    }
+
+    /// <summary>Replaces the file in one step, readable by this account only. On Windows the folder already belongs to it.</summary>
+    private static void WriteForOwner(string path, byte[] content)
+    {
+        var next = path + ".new";
+        File.Delete(next);
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        using (var file = new FileStream(next, options)) file.Write(content);
+        File.Move(next, path, overwrite: true);
     }
 }

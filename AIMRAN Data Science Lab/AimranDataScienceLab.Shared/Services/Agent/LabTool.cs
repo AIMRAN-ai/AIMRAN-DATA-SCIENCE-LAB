@@ -23,6 +23,10 @@ public sealed record LabCaller(Guid UserId, string Client, string Channel);
 
 public sealed record LabToolResult(string Text, bool IsError = false, byte[]? Image = null)
 {
+    /// <summary>The call this came from, once it has ended.</summary>
+    public string? CallId { get; init; }
+    public bool CanUndo { get; init; }
+
     public static LabToolResult Error(string text) => new(text, IsError: true);
 }
 

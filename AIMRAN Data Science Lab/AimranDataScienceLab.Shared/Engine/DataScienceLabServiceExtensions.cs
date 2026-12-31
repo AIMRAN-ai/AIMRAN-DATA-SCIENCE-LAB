@@ -1,5 +1,6 @@
 using AIMRAN_Data_Science_Lab.Services;
 using AIMRAN_Data_Science_Lab.Services.Agent;
+using AIMRAN_Data_Science_Lab.Services.Agent.Chat;
 using AIMRAN_Data_Science_Lab.Services.Agent.Mcp;
 using AIMRAN_Data_Science_Lab.Services.Auth;
 using AIMRAN_Data_Science_Lab.Services.Azure;
@@ -128,6 +129,13 @@ public static class DataScienceLabServiceExtensions
         services.AddSingleton<LabConnections>();
         services.AddSingleton<LabMcpServer>();
         services.AddScoped<LabWindow>();
+        services.AddSingleton<ChatKeys>();
+        var web = ChatHttp.Client(); // One for all: connections are shared, sign-ins go with each request.
+        services.AddSingleton<IChatProvider>(new OllamaChat(web, Environment.GetEnvironmentVariable("OLLAMA_HOST")));
+        services.AddSingleton<IChatProvider>(new ClaudeChat(web));
+        services.AddSingleton<IChatProvider>(new OpenAiChat(web));
+        services.AddSingleton<IChatProvider>(new GeminiChat(web));
+        services.AddScoped<LabChat>();
 
         // ── Administration ───────────────────────────────────────────────
         services.AddScoped<IAdminService, LocalAdminService>();
