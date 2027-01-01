@@ -25,6 +25,7 @@ All notable changes to this project will be documented in this file.
   and refuses actions set to "confirm", such as promoting a model or running most commands.
 
 ### Fixed
+- Code with harmless names such as `model.eval()`, `df.eval()` or `text_retrieval()` runs. It was mistaken for the blocked `eval(`.
 - Installations whose engines run no code say so, instead of failing with an unclear message.
 - The Plugins page opens on a computer without Python or Rust.
 - Random forests and decision trees predict whole-number columns, such as sales, as amounts. They were treated as categories and usually refused.

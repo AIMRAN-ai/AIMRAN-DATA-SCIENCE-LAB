@@ -348,6 +348,30 @@ public sealed class ToolsTests : IDisposable
         Assert.Single(_lab.Engine.Requests, r => r.Path == "/api/code/execute");
     }
 
+    [Theory]
+    [InlineData("model.eval()")]
+    [InlineData("df.eval('profit = sales - cost')")]
+    [InlineData("found = text_retrieval('visits')")]
+    [InlineData("plot_ecosystem(data)")]
+    [InlineData("session.exec(select(Visit))")]
+    public async Task Names_that_only_look_like_a_blocked_command_are_fine(string code)
+    {
+        _lab.Engine.On("/api/code/execute", _ => new { stdout = "ran\n", stderr = "", exit_code = 0, execution_time_seconds = 0.1, has_figure = false });
+        Assert.Contains("ran", await Ok("code_run", new { code }, approve: true));
+    }
+
+    [Theory]
+    [InlineData("eval('1 + 1')", "eval(")]
+    [InlineData("x=eval('1 + 1')", "eval(")]
+    [InlineData("model.eval()\nprint(eval('1 + 1'))", "eval(")]
+    [InlineData("import builtins\nbuiltins.eval('1 + 1')", "eval(")]
+    [InlineData("__builtins__.exec('x = 1')", "exec(")]
+    [InlineData("from os import system\nsystem('dir')", "system(")]
+    [InlineData("os.unlink('visits.csv')", "unlink(")]
+    [InlineData("import subprocess\nsubprocess.run('dir')", "subprocess.")]
+    public async Task Blocked_commands_are_refused_without_asking(string code, string named) =>
+        Assert.Contains(named, await Refused("code_run", new { code }));
+
     [Fact]
     public async Task An_edition_without_scripts_says_so_before_asking()
     {

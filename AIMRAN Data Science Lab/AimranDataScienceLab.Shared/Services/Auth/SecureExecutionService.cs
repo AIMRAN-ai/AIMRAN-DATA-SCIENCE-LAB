@@ -49,7 +49,7 @@ internal sealed class SecureExecutionService : IExecutionSandbox
 
         foreach (var pattern in policy.BlockedPatterns)
         {
-            if (code.Contains(pattern, StringComparison.OrdinalIgnoreCase))
+            if (Uses(code, pattern))
             {
                 violations.Add($"Blocked pattern detected: '{pattern}'");
             }
@@ -58,6 +58,22 @@ internal sealed class SecureExecutionService : IExecutionSandbox
         return violations.Count > 0
             ? CodeValidationResult.Denied(violations)
             : CodeValidationResult.Allowed;
+    }
+
+    /// <summary>
+    /// Whether the code uses a blocked command, and not a longer name that ends like it, such as text_retrieval( for eval(.
+    /// A method called eval or exec, such as PyTorch's model.eval(), isn't Python's own either.
+    /// </summary>
+    private static bool Uses(string code, string pattern)
+    {
+        for (var at = 0; (at = code.IndexOf(pattern, at, StringComparison.OrdinalIgnoreCase)) >= 0; at++)
+        {
+            var before = code.AsSpan(0, at);
+            if (before.Length > 0 && (char.IsLetterOrDigit(before[^1]) || before[^1] == '_')) continue;
+            if (pattern is "eval(" or "exec(" && before.EndsWith(".") && !before.EndsWith("builtins.") && !before.EndsWith("__builtins__.")) continue;
+            return true;
+        }
+        return false;
     }
 
     public async Task<string?> WhyNotAsync(string engine, CancellationToken ct = default) =>
