@@ -28,13 +28,38 @@ from sklearn.utils.multiclass import type_of_target
 from schemas import TrainRequest
 
 
-def read_table(name):
+def data_path(name):
+    """The path of a file in the data folder. Anything outside it is refused."""
     root = Path(os.getenv("AIMRAN_DATA_DIR", ".")).resolve()
     if "://" in name:
         raise ValueError("Supply a local dataset path.")
     path = (root / name).resolve()
     if not path.is_relative_to(root):
         raise HTTPException(403, "Dataset must be under AIMRAN_DATA_DIR.")
+    return path
+
+
+def as_text(frame):
+    """The table as a person would type it. Whole numbers don't gain a .0 because of a gap."""
+
+    def cell(value):
+        if pd.api.types.is_scalar(value) and pd.isna(value):
+            return ""
+        return value.isoformat() if hasattr(value, "isoformat") else str(value)
+
+    def column(values):
+        if pd.api.types.is_float_dtype(values):
+            present = values[np.isfinite(values.astype(float))]
+            if len(present) and (present % 1 == 0).all() and (abs(present) < 1e15).all():
+                return values.map(lambda v: "" if pd.isna(v) else f"{v:.0f}")
+        return values.map(cell)
+
+    return pd.DataFrame({name: column(frame[name]) for name in frame}, dtype=object)
+
+
+def read_table(name, text=False):
+    """Read a dataset. With text, every cell is kept exactly as it is written."""
+    path = data_path(name)
     if not path.is_file():
         raise HTTPException(404, "Dataset not found.")
     if path.stat().st_size > 64 * 1024**2:
@@ -50,7 +75,11 @@ def read_table(name):
             or len(set(header)) != len(header)
         ):
             raise ValueError("Use unique, nonempty column names.")
-        frame = pd.read_csv(path, sep=sep)
+        frame = (
+            pd.read_csv(path, sep=sep, dtype=str, keep_default_na=False).fillna("")
+            if text
+            else pd.read_csv(path, sep=sep)
+        )
     elif ext == ".json":
         frame = pd.read_json(path, convert_dates=False)
     elif ext == ".parquet":
@@ -65,11 +94,21 @@ def read_table(name):
         )
     if any(not isinstance(k, str) or not k.strip() for k in frame.columns):
         raise ValueError("Column names must be nonempty strings.")
-    return frame
+    return as_text(frame) if text and ext not in (".csv", ".tsv") else frame
 
 
 def normalize(value):
     return re.sub(r"[-_ ]", "", value.lower())
+
+
+def names_groups(y):
+    """Whether a column holds categories. Numbers only do when there are a few that repeat."""
+    kinds = y.nunique()
+    return (
+        not pd.api.types.is_numeric_dtype(y)
+        or kinds <= 2
+        or (kinds <= 10 and 2 * kinds <= len(y) and (y % 1 == 0).all())
+    )
 
 
 def estimator(request, y, options):
@@ -104,11 +143,7 @@ def estimator(request, y, options):
     task = (
         forced
         or request.task
-        or (
-            "classification"
-            if type_of_target(y) in {"binary", "multiclass"}
-            else "regression"
-        )
+        or ("classification" if names_groups(y) else "regression")
     )
     classification = task == "classification"
     seed = request.random_state
@@ -225,7 +260,8 @@ def fit(request: TrainRequest):
         counts = y.value_counts()
         if len(counts) < 2 or counts.min() < 2:
             raise ValueError(
-                "Use at least two classes and at least two rows per class."
+                f"To predict categories, '{target}' needs at least two different values, "
+                "each in at least two rows."
             )
         stratify = y
     train, test, y_train, y_test = train_test_split(

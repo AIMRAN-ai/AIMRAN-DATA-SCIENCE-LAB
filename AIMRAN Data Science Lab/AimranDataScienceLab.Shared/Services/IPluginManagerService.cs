@@ -34,6 +34,11 @@ public interface IPluginManagerService
     #region Rust Crates
 
     /// <summary>
+    /// False when this lab came without the Rust engine's source code, so its crates can't be changed.
+    /// </summary>
+    bool HasRustSource { get; }
+
+    /// <summary>
     /// List Rust crate dependencies from the engine's Cargo.toml.
     /// </summary>
     Task<IReadOnlyList<RustCrate>> ListRustCratesAsync(CancellationToken cancellationToken = default);

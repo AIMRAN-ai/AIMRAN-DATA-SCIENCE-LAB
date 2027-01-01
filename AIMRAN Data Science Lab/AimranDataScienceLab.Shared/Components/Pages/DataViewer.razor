@@ -14,7 +14,7 @@
                 <option value="">Select dataset...</option>
                 @foreach (var ds in _datasets)
                 {
-                    <option value="@ds.Id">@ds.Name (v@ds.Version — @FormatBytes(ds.SizeBytes))</option>
+                    <option value="@ds.Id">@ds.Name (v@(ds.Version) — @FormatBytes(ds.SizeBytes))</option>
                 }
             </select>
             @if (_selectedDataset is not null)
@@ -33,6 +33,13 @@
                 <div class="empty-icon">📊</div>
                 <h3>Select a Dataset</h3>
                 <p>Choose a dataset from the dropdown to view its contents.</p>
+            </div>
+        }
+        else if (_error is not null)
+        {
+            <div class="empty-state" role="alert">
+                <h3>This dataset can't be shown</h3>
+                <p>@_error</p>
             </div>
         }
         else if (_isLoadingPreview)
@@ -163,6 +170,7 @@
     private DataProfileView? _profile;
     private bool _isLoadingPreview;
     private bool _isProfiling;
+    private string? _error;
 
     // Filtering & sorting
     private string _filterText = "";
@@ -187,6 +195,8 @@
 
         _selectedDataset = _datasets.FirstOrDefault(d => d.Id == id);
         _profile = null;
+        _preview = null;
+        _error = null;
         _filterText = "";
         _sortColumn = "";
 
@@ -195,7 +205,14 @@
             _isLoadingPreview = true;
             StateHasChanged();
 
-            _preview = await DatasetService.GetPreviewAsync(_selectedDataset.Id, 200);
+            try
+            {
+                _preview = await DatasetService.GetPreviewAsync(_selectedDataset.Id, 200);
+            }
+            catch (Exception error)
+            {
+                _error = error.Message;
+            }
             _isLoadingPreview = false;
         }
     }
@@ -227,9 +244,9 @@
                 }).ToList()
             };
         }
-        catch
+        catch (Exception error)
         {
-            // Profiling may fail if Python engine is offline
+            _error = error.Message;
         }
         finally
         {

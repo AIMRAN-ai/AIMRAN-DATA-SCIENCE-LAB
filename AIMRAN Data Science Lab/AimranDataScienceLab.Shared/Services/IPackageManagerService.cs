@@ -5,6 +5,9 @@ namespace AIMRAN_Data_Science_Lab.Services;
 /// </summary>
 public interface IPackageManagerService
 {
+    /// <summary>Says why packages can't be added or removed in this lab, or returns null when they can.</summary>
+    Task<string?> WhyNotAsync(CancellationToken cancellationToken = default);
+
     /// <summary>
     /// List all installed pip packages.
     /// </summary>
@@ -35,6 +38,8 @@ public record PackageInfo
     public required string Version { get; init; }
     public string? Summary { get; init; }
     public string? LatestVersion { get; init; }
+    /// <summary>It comes with the lab and can't be removed.</summary>
+    public bool BuiltIn { get; init; }
 }
 
 /// <summary>

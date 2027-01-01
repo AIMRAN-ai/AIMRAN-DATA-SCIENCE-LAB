@@ -1,265 +1,361 @@
 @page "/marketplace"
-@using System.Net.Http.Json
-@using System.Text.Json.Serialization
-@inject HttpClient Api
+@using AIMRAN_Data_Science_Lab.Services.Agent
+@using AIMRAN_Data_Science_Lab.Services.Agent.Chat
+@using AIMRAN_Data_Science_Lab.Services.Marketplace
+@implements IDisposable
+@inject IAuthService Auth
+@inject IAuditService Audit
+@inject ToolServers Servers
+@inject ToolServerRegistry Registry
+@inject PythonPackageIndex PyPi
+@inject HuggingFaceModels Models
+@inject OpenVsx Extensions
+@inject OllamaChat Ollama
+@inject IPackageManagerService Packages
+@inject IAuthorizationService Rights
 
-<PageTitle>Marketplace - AIMRAN Data Science Lab</PageTitle>
+<PageTitle>Marketplace - DS-Workbench</PageTitle>
+<ConfirmDelete @ref="_confirm" Deleted="StateHasChanged" />
+<RefreshAfterAi Load="OnInitializedAsync" />
 
-<div class="marketplace-page">
-    <section class="marketplace-hero">
-        <div>
-            <div class="eyebrow">AIMRAN ECOSYSTEM</div>
-            <h1>Discover your next <span>lab capability</span></h1>
-            <p>Search trusted Aimran bundles and the scientific ecosystem from one offline-first catalog.</p>
-        </div>
-        <div class="hero-status">
-            <span class="status-dot @(_offline ? "offline" : "online")"></span>
-            <span>@(_offline ? "Cached catalog" : "Live catalog")</span>
-        </div>
-    </section>
+<div class="marketplace">
+    <h1>Marketplace</h1>
+    <p class="lead">Add tools for the AI chat, Python packages and models. Anyone can publish on these sites and the lab doesn't review what they publish, so add only what you trust.</p>
 
-    <section class="marketplace-toolbar">
-        <div class="search-box">
-            <span class="search-icon">⌕</span>
-            <input @bind="_query" @bind:event="oninput" @onkeydown="HandleSearchKeyDown"
-                   placeholder="Search extensions, models, Python, Rust, .NET, MCP..." aria-label="Marketplace search" />
-            @if (!string.IsNullOrWhiteSpace(_query))
-            {
-                <button class="clear-search" @onclick="ClearSearch" aria-label="Clear search">×</button>
-            }
-        </div>
-        <button class="marketplace-button primary" @onclick="() => SearchAsync(true)" disabled="@_isLoading">
-            @( _isLoading ? "Searching..." : "Search sources")
-        </button>
-        <button class="marketplace-button secondary" @onclick="() => SearchAsync(false)" disabled="@_isLoading">Cached results</button>
-    </section>
-
-    @if (!string.IsNullOrWhiteSpace(_message))
+    @if (_added.Count > 0)
     {
-        <div class="marketplace-message @(_messageError ? "error" : "success")">@_message</div>
+        <section aria-labelledby="yours">
+            <h2 id="yours">Your tool servers</h2>
+            <ul>
+                @foreach (var server in _added)
+                {
+                    <li @key="server.Id">
+                        <div>
+                            <strong>@Line(server.Listing.Title)</strong>
+                            <small>@Line(server.Setup.Source)</small>
+                            <small>@(!server.On ? "Off" : server.Tools is { } tools ? $"On, with {Count(tools.Count, "tool")}" : "On. It starts with your next chat.")</small>
+                            @if (server.Tools is { Count: > 0 } offered)
+                            {
+                                <details><summary>Tools</summary><p>@string.Join(", ", offered.Select(t => t.Title[(t.Title.IndexOf(": ") + 2)..]))</p></details>
+                            }
+                        </div>
+                        <button type="button" class="plain" disabled="@(_busy is not null)" @onclick="() => TurnAsync(server)">@(server.On ? "Turn off" : "Turn on")</button>
+                        <button type="button" class="plain" disabled="@(_busy is not null)" @onclick='() => _confirm.AskAsync(new($"Remove {Line(server.Listing.Title)}?", "The settings and keys you gave it are deleted too.", () => RemoveAsync(server), "Remove"))'>Remove</button>
+                    </li>
+                }
+            </ul>
+        </section>
     }
 
-    <div class="marketplace-layout">
-        <aside class="source-panel">
-            <div class="panel-heading">
-                <div>
-                    <h2>Sources</h2>
-                    <span>@_sources.Count(s => s.Enabled) enabled</span>
-                </div>
-                <button class="text-button" @onclick="ToggleAllSources">@(_sources.All(s => s.Enabled) ? "Clear" : "All")</button>
-            </div>
-            <p class="panel-caption">Choose where the catalog searches. Disable sources to stay fully local.</p>
-            @foreach (var source in _sources)
+    <section aria-labelledby="find">
+        <h2 id="find">Find</h2>
+        <div class="kinds" role="group" aria-label="What to look for">
+            @foreach (var kind in Kinds)
             {
-                <button class="source-row @(source.Enabled ? "selected" : "")" @onclick="() => ToggleSourceAsync(source.Id)">
-                    <span class="source-mark">@SourceIcon(source.Id)</span>
-                    <span class="source-copy">
-                        <strong>@source.Name</strong>
-                        <small>@source.Description</small>
-                    </span>
-                    <span class="source-check">@(source.Enabled ? "✓" : "")</span>
-                </button>
+                <button type="button" aria-pressed="@(kind == _kind ? "true" : "false")" @onclick="() => Show(kind)">@kind.Name</button>
             }
-            <div class="source-note">🔒 External sources provide metadata. Only verified Aimran artifacts can be installed here.</div>
-        </aside>
+        </div>
+        <p class="about">@_kind.About</p>
+        @if (NoPackages) { <p class="why">@_packagesWhyNot</p> }
+        <form @onsubmit="SearchAsync">
+            <label for="market-query">@_kind.Ask</label>
+            <input id="market-query" type="search" autocomplete="off" spellcheck="false" placeholder="@_kind.Example" @bind="_query" />
+            <button class="main" disabled="@_searching">@(_searching ? "Searching…" : "Search")</button>
+        </form>
 
-        <main class="results-panel">
-            <div class="results-heading">
-                <div>
-                    <h2>@(string.IsNullOrWhiteSpace(_query) ? "Explore the ecosystem" : $"Results for \"{_query}\"")</h2>
-                    <span>@_results.Count result@(_results.Count == 1 ? "" : "s") · cached results remain available offline</span>
-                </div>
-                <select @bind="_kindFilter" aria-label="Filter result type">
-                    <option value="all">All types</option>
-                    <option value="extension">Extensions</option>
-                    <option value="mcp-server">MCP / AI</option>
-                    <option value="python-package">Python</option>
-                    <option value="rust-package">Rust</option>
-                    <option value="dotnet-package">.NET</option>
-                    <option value="model">Models</option>
-                </select>
-            </div>
+        @if (_message is not null) { <p class="@(_failed ? "message error" : "message")" role="@(_failed ? "alert" : "status")">@_message</p> }
+        @if (_busy is not null)
+        {
+            <p class="message" role="status">@_busy @if (_done is { } done) { <progress max="1" value="@done.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)">@done.ToString("P0")</progress> }
+                @if (_stop is not null) { <button type="button" class="link" @onclick="() => _stop?.Cancel()">Stop</button> }</p>
+        }
 
-            @if (_isLoading && _results.Count == 0)
-            {
-                <div class="marketplace-skeletons">
-                    @for (var i = 0; i < 6; i++) { <div class="skeleton-card"></div> }
-                </div>
-            }
-            else if (!FilteredResults.Any())
-            {
-                <div class="empty-marketplace">
-                    <div class="empty-orbit">⌁</div>
-                    <h3>No catalog matches yet</h3>
-                    <p>Try a broader search or refresh the selected sources. Your cached results remain safe for offline work.</p>
-                    <button class="marketplace-button primary" @onclick="() => SearchAsync(true)">Refresh catalog</button>
-                </div>
-            }
-            else
-            {
-                <div class="marketplace-grid">
-                    @foreach (var item in FilteredResults)
-                    {
-                        <article class="marketplace-card">
-                            <div class="card-topline">
-                                <span class="item-icon">@ItemIcon(item.ItemKind)</span>
-                                <span class="source-pill">@SourceName(item.SourceId)</span>
-                                @if (item.Trust is "bundled" or "signed" or "approved")
+        @if (_found is not null)
+        {
+            @if (_found.Count == 0) { <p class="message">Nothing found for “@_asked”. @_kind.Nothing</p> }
+            <ul>
+                @foreach (var item in _found)
+                {
+                    <li @key="item" class="found">
+                        <div>
+                            <strong>@Title(item)</strong>
+                            <small>@About(item)</small>
+                            @if (Description(item) is { Length: > 0 } description) { <p>@description</p> }
+                            @if (WhyNot(item) is { } why) { <p class="why">@why</p> }
+                        </div>
+                        @if (Page(item) is { } site) { <a href="@site" target="_blank" rel="noopener noreferrer" aria-label="@($"Web page of {Title(item)}")">Web page</a> }
+                        @if (WhyNot(item) is null && item != _open)
+                        {
+                            <button type="button" class="plain" disabled="@(_busy is not null)" aria-label="@($"Review {Title(item)}")" @onclick="() => OpenAsync(item)">Review</button>
+                        }
+                        @if (item == _open)
+                        {
+                            <div class="review">
+                                @switch (item)
                                 {
-                                    <span class="trust-pill trusted">✓ Trusted</span>
+                                    case ToolServerListing listing when _setup is { } setup:
+                                        @if (listing.Setups.Count > 1)
+                                        {
+                                            <label>How to use it
+                                                <select @onchange="e => Pick(listing.Setups[int.Parse((string)e.Value!)])">
+                                                    @for (var i = 0; i < listing.Setups.Count; i++) { <option value="@i">@Line(listing.Setups[i].Source)</option> }
+                                                </select>
+                                            </label>
+                                        }
+                                        @foreach (var field in setup.Fields)
+                                        {
+                                            <label @key="field">
+                                                <span>@Line(field.Name)@(field.Required ? "" : " (optional)")</span>
+                                                @if (field.Choices.Count > 0)
+                                                {
+                                                    <select value="@Value(field)" @onchange="e => _values[field.Id] = (string)e.Value!">
+                                                        <option value="">Choose</option>
+                                                        @foreach (var choice in field.Choices) { <option value="@choice">@Line(choice)</option> }
+                                                    </select>
+                                                }
+                                                else
+                                                {
+                                                    <input type="@(field.Secret ? "password" : "text")" autocomplete="off" spellcheck="false" value="@Value(field)" @oninput="e => _values[field.Id] = (string)e.Value!" />
+                                                }
+                                                @if (field.Description.Length > 0) { <small>@Line(field.Description)</small> }
+                                            </label>
+                                        }
+                                        <dl>
+                                            <dt>Comes from</dt><dd>@Line(setup.Source)</dd>
+                                            <dt>@(setup.Url is null ? "The lab will run" : "The lab will connect to")</dt><dd class="command">@string.Join('\n', setup.Shown(_values).Split('\n').Select(Line))</dd>
+                                            <dt>What it can do</dt>
+                                            <dd>@(setup.Url is null
+                                                ? "It runs with your account's rights, so it can read and change your files and use the internet. The AI can use one of its tools only after you approve that use."
+                                                : "It gets what the AI sends to its tools, and you approve each time. It can't reach files on this computer by itself.")</dd>
+                                            @if (setup.Fields.Any(f => f.Secret)) { <dt>Your keys</dt><dd>Kept encrypted on this computer and given only to this server.</dd> }
+                                        </dl>
+                                        <button type="button" class="main" disabled="@(_busy is not null)" @onclick="() => AddServerAsync(listing, setup)">Add this server</button>
+                                        break;
+                                    case PyPiPackage package:
+                                        <dl>
+                                            <dt>Comes from</dt><dd>PyPI, package @package.Name, version @package.Version@(package.Author.Length > 0 ? $", by {Line(package.Author)}" : "")</dd>
+                                            <dt>License</dt><dd>@(package.License.Length > 0 ? Line(package.License) : "Not named. See its web page.")</dd>
+                                            <dt>What it can do</dt><dd>The code that the lab runs can use it. It then has your account's rights.@(package.Needs > 0 ? $" It brings along up to {Count(package.Needs, "other package")}, and what those need." : "")</dd>
+                                        </dl>
+                                        <button type="button" class="main" disabled="@(_busy is not null || NoPackages)" @onclick="() => InstallAsync(package)">Install @package.Version</button>
+                                        break;
+                                    case ModelListing when _model is { } model:
+                                        <dl>
+                                            <dt>Comes from</dt><dd>Hugging Face, @model.Id, revision @model.Revision[..10]</dd>
+                                            <dt>License</dt><dd>@(model.License.Length > 0 ? Line(model.License) : "Not named. See its web page.")</dd>
+                                            @if (model.Files.Count > 0) { <dt>Files</dt><dd>@Count(model.Files.Count, "file"), @HuggingFaceModels.Bytes(model.Size)</dd> }
+                                            @if (model.LeftOut.Count > 0) { <dt>Left out</dt><dd>@Line(string.Join(", ", model.LeftOut.Take(8)))@(model.LeftOut.Count > 8 ? $" and {model.LeftOut.Count - 8} more" : ""). Files like these can run code when a program opens them.</dd> }
+                                        </dl>
+                                        @if (model.Gated) { <p class="why">Its owner asks people to sign in and agree first. Download it from its web page.</p> }
+                                        else
+                                        {
+                                            @if (model.Ggufs.Count > 0)
+                                            {
+                                                <label>File for Ollama
+                                                    <select @bind="_gguf">@foreach (var file in model.Ggufs) { <option value="@file.Name">@Line(file.Name), @HuggingFaceModels.Bytes(file.Size)</option> }</select>
+                                                    <small>A smaller file needs less memory and answers less well.</small>
+                                                </label>
+                                                <button type="button" class="main" disabled="@(_busy is not null)" @onclick="() => PullAsync(model)">Download into Ollama</button>
+                                            }
+                                            @if (model.Files.Count > 0)
+                                            {
+                                                <button type="button" class="@(model.Ggufs.Count > 0 ? "plain" : "main")" disabled="@(_busy is not null)" @onclick="() => DownloadAsync(model)">Download into the lab's folder</button>
+                                            }
+                                            else if (model.Ggufs.Count == 0) { <p class="why">It has no files the lab can download safely.</p> }
+                                        }
+                                        break;
+                                    default:
+                                        <p>Loading…</p>
+                                        break;
                                 }
-                                else
-                                {
-                                    <span class="trust-pill">External</span>
-                                }
+                                <button type="button" class="link" @onclick="() => _open = null">Close</button>
                             </div>
-                            <h3>@item.Name</h3>
-                            <div class="item-meta">@(string.IsNullOrWhiteSpace(item.Version) ? "Latest" : $"v{item.Version}") · @item.ItemKind</div>
-                            <p>@(string.IsNullOrWhiteSpace(item.Description) ? "No description provided by this source." : item.Description)</p>
-                            <div class="tag-row">
-                                @foreach (var tag in item.Tags.Take(3)) { <span>@tag</span> }
-                            </div>
-                            <div class="card-footer">
-                                <span class="publisher">@(string.IsNullOrWhiteSpace(item.Publisher) ? "Community source" : item.Publisher)</span>
-                                @if (item.Installable)
-                                {
-                                    <button class="install-button" @onclick="() => InstallAsync(item)" disabled="@_isInstalling">Install</button>
-                                }
-                                else if (!string.IsNullOrWhiteSpace(item.SourceUrl))
-                                {
-                                    <a class="view-button" href="@item.SourceUrl" target="_blank" rel="noopener">View source ↗</a>
-                                }
-                                else
-                                {
-                                    <span class="metadata-only">Metadata only</span>
-                                }
-                            </div>
-                        </article>
-                    }
-                </div>
-            }
-        </main>
-    </div>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    </section>
 </div>
 
 @code {
-    private List<MarketplaceSourceVm> _sources = [];
-    private List<MarketplaceItemVm> _results = [];
-    private string _query = "";
-    private string _kindFilter = "all";
-    private bool _isLoading;
-    private bool _isInstalling;
-    private bool _offline = true;
-    private string? _message;
-    private bool _messageError;
+    private ConfirmDelete _confirm = default!;
+    private sealed record Kind(string Name, string About, string Ask, string Example, string Nothing);
 
-    private IEnumerable<MarketplaceItemVm> FilteredResults =>
-        _kindFilter == "all" ? _results : _results.Where(item => item.ItemKind == _kindFilter);
+    private static readonly Kind[] Kinds =
+    [
+        new("AI tool servers", "Give the AI chat more tools, such as web search or a database. From the MCP registry.", "Search tool servers", "filesystem", "Try one plain word."),
+        new("Python packages", "Add a library to the lab's Python engine. From PyPI, which finds packages only by their exact name.", "Package name", "seaborn", "Check the spelling: it must be the exact name."),
+        new("Models", "Download a model to chat with in Ollama, or its files to use in your own code. From Hugging Face.", "Search models", "qwen3 gguf", "Try fewer words."),
+        new("VS Code extensions", "Listed so that you can look them up. They aren't compatible: the lab's own editor can't run them. Install them in VS Code instead. From Open VSX.", "Search extensions", "python", "Try one plain word.")
+    ];
+
+    private Kind _kind = Kinds[0];
+    private string _query = "", _asked = "";
+    private bool _searching, _failed;
+    private string? _message, _busy, _packagesWhyNot;
+    private bool NoPackages => _kind == Kinds[1] && _packagesWhyNot is not null;
+    private double? _done;
+    private IReadOnlyList<object>? _found;
+    private object? _open;
+    private ToolServerSetup? _setup;
+    private Dictionary<string, string> _values = [];
+    private ModelDetails? _model;
+    private string? _gguf;
+    private IReadOnlyList<ToolServer> _added = [];
+    private CancellationTokenSource? _search, _stop;
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadSourcesAsync();
-        await SearchAsync(false);
+        if (await Auth.GetCurrentUserAsync() is { } user) _added = Servers.List(user.UserId);
+        _packagesWhyNot = await Packages.WhyNotAsync();
     }
 
-    private async Task LoadSourcesAsync()
+    private void Show(Kind kind)
     {
+        if (kind == _kind) return;
+        _search?.Cancel();
+        (_kind, _found, _open, _message, _searching) = (kind, null, null, null, false);
+    }
+
+    private async Task SearchAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_query)) return;
+        _search?.Cancel();
+        using var search = _search = new CancellationTokenSource();
+        (_searching, _found, _open, _message, _asked) = (true, null, null, null, _query.Trim());
         try
         {
-            var response = await Api.GetFromJsonAsync<SourceResponse>("marketplace/sources");
-            _sources = response?.Sources ?? [];
+            var kind = Array.IndexOf(Kinds, _kind);
+            IReadOnlyList<object> found = kind switch
+            {
+                0 => await Registry.SearchAsync(_asked, search.Token),
+                1 => await PyPi.FindAsync(_asked, search.Token) is { } package ? [package] : [],
+                2 => await Models.SearchAsync(_asked, search.Token),
+                _ => await Extensions.SearchAsync(_asked, search.Token)
+            };
+            if (_search == search) _found = found;
         }
-        catch (Exception ex)
+        catch (OperationCanceledException) { }
+        catch (Exception error) { if (_search == search) Fail(error); }
+        finally { if (_search == search) (_searching, _search) = (false, null); }
+    }
+
+    private async Task OpenAsync(object item)
+    {
+        (_open, _model, _message) = (item, null, null);
+        if (item is ToolServerListing listing) Pick(listing.Setups[0]);
+        if (item is not ModelListing model) return;
+        try
         {
-            ShowMessage($"Marketplace API unavailable: {ex.Message}", true);
+            var details = await Models.DetailsAsync(model.Id, default);
+            if (_open == item) (_model, _gguf) = (details, details.Ggufs.FirstOrDefault(f => f.Name.Contains("Q4_K_M"))?.Name ?? details.Ggufs.FirstOrDefault()?.Name);
+        }
+        catch (Exception error)
+        {
+            if (_open == item) _open = null;
+            Fail(error);
         }
     }
 
-    private async Task SearchAsync(bool refresh)
+    private void Pick(ToolServerSetup setup) => (_setup, _values) = (setup, []);
+    private string Value(ServerField field) => _values.TryGetValue(field.Id, out var value) ? value : field.Default ?? "";
+
+    private Task AddServerAsync(ToolServerListing listing, ToolServerSetup setup) => DoAsync($"Starting {listing.Title}. The first start downloads it and can take a minute.", $"tool server {listing.Name} {listing.Version}", async (user, ct) =>
     {
-        _isLoading = true;
+        var server = await Servers.AddAsync(user, listing, setup, _values, ct);
+        return $"{listing.Title} is added, with {Count(server.Tools!.Count, "tool")}. The AI can use them from your next chat on.";
+    });
+
+    private Task InstallAsync(PyPiPackage package) => DoAsync($"Installing {package.Name} {package.Version}…", $"Python package {package.Name} {package.Version}", async (_, ct) =>
+    {
+        await Rights.RequirePermissionAsync(AimranPermission.InstallExtension);
+        var result = await Packages.InstallAsync(package.Name, package.Version, ct);
+        return result.Success ? $"{package.Name} {package.Version} is installed." : throw new ChatProblem(result.Message);
+    });
+
+    private Task PullAsync(ModelDetails model) => DoAsync($"Downloading {_gguf} into Ollama…", $"model {model.Id} {_gguf}", async (_, ct) =>
+    {
+        var name = model.OllamaName(model.Ggufs.First(f => f.Name == _gguf));
+        await Ollama.PullAsync(name, new Shown<double?>(this, done => _done = done), ct);
+        return $"Ollama has it as {name}. If it can use tools, you can choose it in the AI chat.";
+    });
+
+    private Task DownloadAsync(ModelDetails model) => DoAsync($"Downloading {model.Id}…", $"model {model.Id} {model.Revision}", async (_, ct) =>
+    {
+        var folder = await Models.DownloadAsync(model, new Shown<long>(this, done => _done = model.Size > 0 ? (double)done / model.Size : null), ct);
+        return $"{model.Id} is saved in the lab's folder, under {folder}.";
+    });
+
+    private Task TurnAsync(ToolServer server) => DoAsync(server.On ? $"Stopping {server.Listing.Title}…" : $"Starting {server.Listing.Title}…", null, async (user, _) =>
+    {
+        await Servers.TurnAsync(user, server.Id, !server.On);
+        return $"{server.Listing.Title} is {(server.On ? "off" : "on")}. This counts from your next chat on.";
+    });
+
+    private Task RemoveAsync(ToolServer server) => DoAsync($"Removing {server.Listing.Title}…", null, async (user, _) =>
+    {
+        await Servers.RemoveAsync(user, server.Id);
+        return $"{server.Listing.Title} and the settings you gave it are removed.";
+    });
+
+    private async Task DoAsync(string doing, string? adds, Func<Guid, CancellationToken, Task<string>> work)
+    {
+        if (_busy is not null) return;
+        using var stop = new CancellationTokenSource();
+        (_busy, _done, _message, _stop) = (doing, null, null, adds is null ? null : stop);
+        StateHasChanged();
         try
         {
-            var request = new SearchRequest(_query, _sources.Where(s => s.Enabled).Select(s => s.Id).ToList(), refresh, 60);
-            using var response = await Api.PostAsJsonAsync("marketplace/search", request);
-            response.EnsureSuccessStatusCode();
-            var result = await response.Content.ReadFromJsonAsync<SearchResponse>();
-            _results = result?.Results ?? [];
-            _offline = result?.Offline ?? true;
-            if (result?.Errors?.Count > 0)
-                ShowMessage($"Some sources were unavailable. Showing cached results ({string.Join(", ", result.Errors.Keys)}).", false);
+            var user = await Auth.GetCurrentUserAsync() ?? throw new UnauthorizedAccessException("Sign in first.");
+            if (adds is not null) await Audit.LogAsync(new AuditLogEntry { UserId = user.UserId, Action = "MarketplaceAdd", Detail = adds });
+            var said = await work(user.UserId, stop.Token);
+            (_message, _failed) = (said, false);
+            if (adds is not null) _open = null;
         }
-        catch (Exception ex)
-        {
-            ShowMessage($"Search failed: {ex.Message}", true);
-        }
+        catch (OperationCanceledException) { (_message, _failed) = ("Stopped.", false); }
+        catch (Exception error) { Fail(error); }
         finally
         {
-            _isLoading = false;
+            (_busy, _done, _stop) = (null, null, null);
+            await OnInitializedAsync();
         }
     }
 
-    private async Task ToggleSourceAsync(string id)
+    private void Fail(Exception error) => (_message, _failed) = (error is ChatProblem or WorkspaceException or UnauthorizedAccessException ? error.Message : $"Something went wrong: {error.Message}", true);
+
+    /// <summary>Draws the progress, but not for every piece that arrives.</summary>
+    private sealed class Shown<T>(Marketplace page, Action<T> show) : IProgress<T>
     {
-        var source = _sources.FirstOrDefault(s => s.Id == id);
-        if (source is null) return;
-        try
+        private long _last;
+        public void Report(T value)
         {
-            using var response = await Api.PutAsJsonAsync($"marketplace/sources/{id}", new { enabled = !source.Enabled });
-            response.EnsureSuccessStatusCode();
-            source.Enabled = !source.Enabled;
-            await SearchAsync(false);
-        }
-        catch (Exception ex) { ShowMessage($"Could not update source: {ex.Message}", true); }
-    }
-
-    private async Task ToggleAllSources()
-    {
-        var enable = !_sources.All(s => s.Enabled);
-        foreach (var source in _sources.ToList())
-        {
-            if (source.Enabled != enable) await ToggleSourceAsync(source.Id);
+            var now = Environment.TickCount64;
+            if (now - _last < 200) return;
+            _last = now;
+            _ = page.InvokeAsync(() => { if (page._busy is not null) { show(value); page.StateHasChanged(); } });
         }
     }
 
-    private async Task InstallAsync(MarketplaceItemVm item)
+    private static string Line(string text) => ApprovalText.Line(text);
+    private static string Count(int count, string thing) => $"{count} {thing}{(count == 1 ? "" : "s")}";
+
+    private static string Title(object item) => Line(item switch { ToolServerListing s => s.Title, PyPiPackage p => p.Name, ModelListing m => m.Id, EditorExtension e => e.Name, _ => "" });
+    private static string About(object item) => Line(item switch
     {
-        _isInstalling = true;
-        try
-        {
-            using var response = await Api.PostAsJsonAsync("marketplace/install", new { source_id = item.SourceId, item_id = item.ItemId, version = item.Version });
-            var body = await response.Content.ReadAsStringAsync();
-            if (!response.IsSuccessStatusCode) throw new InvalidOperationException(body);
-            ShowMessage($"Installed {item.Name}. Apply the extension from Extensions when ready.", false);
-        }
-        catch (Exception ex) { ShowMessage($"Install failed: {ex.Message}", true); }
-        finally { _isInstalling = false; }
-    }
+        ToolServerListing s => $"{s.Name}, version {s.Version}",
+        PyPiPackage p => $"Version {p.Version}",
+        ModelListing m => string.Join(", ", new[] { m.Task.Replace('-', ' '), $"{m.Downloads:N0} downloads last month", m.HasGguf ? "has files for Ollama" : "", m.Gated ? "asks you to agree first" : "" }.Where(t => t.Length > 0)),
+        EditorExtension e => $"{e.Publisher}, version {e.Version}",
+        _ => ""
+    });
+    private static string Description(object item) => Line(item switch { ToolServerListing s => s.Description, PyPiPackage p => p.Summary, EditorExtension e => e.Description, _ => "" });
+    private static string? WhyNot(object item) => item switch { ToolServerListing { WhyNot: { } why } => "Can't be added here. " + why, EditorExtension => "Not compatible with the lab.", _ => null };
+    private static string? Page(object item) => item switch { ToolServerListing s => s.Page, PyPiPackage p => p.Page, ModelListing m => $"https://huggingface.co/{m.Id}", EditorExtension e => e.Page, _ => null };
 
-    private async Task HandleSearchKeyDown(KeyboardEventArgs args)
+    public void Dispose()
     {
-        if (args.Key == "Enter") await SearchAsync(true);
+        _search?.Cancel();
+        _stop?.Cancel();
     }
-
-    private async Task ClearSearch()
-    {
-        _query = "";
-        await SearchAsync(false);
-    }
-
-    private void ShowMessage(string message, bool error)
-    {
-        _message = message;
-        _messageError = error;
-    }
-
-    private string SourceName(string id) => _sources.FirstOrDefault(s => s.Id == id)?.Name ?? id;
-    private static string SourceIcon(string id) => id switch { "aimran" => "✦", "mcp" => "⚡", "open-vsx" => "▣", "pypi" => "🐍", "conda" => "◈", "crates" => "🦀", "nuget" => "▦", "huggingface" => "◉", _ => "•" };
-    private static string ItemIcon(string kind) => kind switch { "python-package" => "🐍", "rust-package" => "🦀", "dotnet-package" => "▣", "mcp-server" => "⚡", "model" => "🤖", "editor-extension" => "🧩", _ => "✦" };
-
-    private sealed class SourceResponse { public List<MarketplaceSourceVm> Sources { get; set; } = []; }
-    private sealed class SearchResponse { public bool Offline { get; set; } public List<MarketplaceItemVm> Results { get; set; } = []; public Dictionary<string, string> Errors { get; set; } = []; }
-    private sealed class SearchRequest(string query, List<string> sources, bool refresh, int limit) { public string Query { get; } = query; public List<string> Sources { get; } = sources; public bool Refresh { get; } = refresh; public int Limit { get; } = limit; }
-    private sealed class MarketplaceSourceVm { public string Id { get; set; } = ""; public string Name { get; set; } = ""; public string Description { get; set; } = ""; public bool Enabled { get; set; } }
-    private sealed class MarketplaceItemVm { public string SourceId { get; set; } = ""; public string ItemId { get; set; } = ""; public string Version { get; set; } = ""; public string Name { get; set; } = ""; public string Description { get; set; } = ""; public string ItemKind { get; set; } = ""; public string Publisher { get; set; } = ""; public string? SourceUrl { get; set; } public string Trust { get; set; } = ""; public bool Installable { get; set; } public List<string> Tags { get; set; } = []; }
 }

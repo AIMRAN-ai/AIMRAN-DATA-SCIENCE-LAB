@@ -35,7 +35,8 @@ internal sealed class GatewayVisualizationService : IVisualizationService
         {
             ChartType = result.ChartType,
             FigureBase64 = result.FigureBase64,
-            PythonCode = result.PythonCode
+            PythonCode = result.PythonCode,
+            Summary = result.Summary
         };
     }
 }

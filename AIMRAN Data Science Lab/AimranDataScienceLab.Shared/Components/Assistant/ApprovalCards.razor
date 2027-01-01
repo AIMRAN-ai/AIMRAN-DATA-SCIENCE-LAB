@@ -1,0 +1,69 @@
+@using AIMRAN_Data_Science_Lab.Services.Agent
+@implements IDisposable
+@inject LabCalls Calls
+@inject IAuthService Auth
+
+<div class="@(Docked ? "approvals docked" : "approvals")" role="region" aria-label="AI requests" aria-live="assertive">
+    @foreach (var call in _waiting)
+    {
+        <section class="approval" @key="call.Id" aria-labelledby="@($"ask-{call.Id}")">
+            <header><strong>@ApprovalText.Line(call.Caller.Client)</strong> asks to:</header>
+            <h2 id="@($"ask-{call.Id}")">@ApprovalText.Line(call.Summary)</h2>
+            <dl>
+                @foreach (var (name, value) in ApprovalText.Parts(call.Arguments.Json))
+                {
+                    <dt>@name@(value.Count(c => c == '\n') is > 0 and var more ? $" ({more + 1} lines)" : "")</dt>
+                    <dd tabindex="@(value.Length > 200 ? 0 : -1)">@value</dd>
+                }
+            </dl>
+            <footer>
+                <button type="button" class="deny" @onclick="() => Decide(call, false)">Deny</button>
+                <button type="button" class="approve" @onclick="() => Decide(call, true)">Approve</button>
+            </footer>
+        </section>
+    }
+</div>
+
+@code {
+    /// <summary>Inside the chat panel instead of in the corner of the window.</summary>
+    [Parameter] public bool Docked { get; set; }
+    private IReadOnlyList<LabCall> _waiting = [];
+    private Guid? _user;
+    private Timer? _timer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Calls.Changed += OnChanged;
+        Auth.AuthStateChanged += OnSignedInOrOut;
+        _timer = new Timer(_ => { if (_waiting.Count > 0) OnSignedInOrOut(); }, null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15)); // Requests expire.
+        await RefreshAsync();
+    }
+
+    private void OnChanged(Guid user) { if (user == _user) OnSignedInOrOut(); }
+
+    private async void OnSignedInOrOut()
+    {
+        try { await InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); }); }
+        catch (ObjectDisposedException) { /* The window closed. */ }
+    }
+
+    private async Task RefreshAsync()
+    {
+        _user = (await Auth.GetCurrentUserAsync())?.UserId;
+        _waiting = _user is { } user ? Calls.WaitingFor(user) : [];
+    }
+
+    private async Task Decide(LabCall call, bool approve)
+    {
+        // Asked again here: the person may have signed out in the meantime.
+        if (await Auth.GetCurrentUserAsync() is { } user) Calls.Decide(user.UserId, call.Id, approve);
+        await RefreshAsync();
+    }
+
+    public void Dispose()
+    {
+        _timer?.Dispose();
+        Calls.Changed -= OnChanged;
+        Auth.AuthStateChanged -= OnSignedInOrOut;
+    }
+}

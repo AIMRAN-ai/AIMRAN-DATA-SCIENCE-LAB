@@ -10,7 +10,10 @@ public record OutlierDetectionResult
     public OutlierDetectionMethod Method { get; init; }
     public IReadOnlyList<ColumnOutlierResult> ColumnResults { get; init; } = [];
     public int TotalOutliersDetected { get; init; }
+    /// <summary>Share of all numeric values that are outliers.</summary>
     public double OutlierPercentage { get; init; }
+    public int RowsRead { get; init; }
+    public int TotalRows { get; init; }
     public OutlierImpactSimulation? ImpactSimulation { get; init; }
     public DateTime DetectedAt { get; init; } = DateTime.UtcNow;
     public TimeSpan DetectionDuration { get; init; }

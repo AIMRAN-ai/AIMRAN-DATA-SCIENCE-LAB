@@ -511,76 +511,71 @@ public sealed class LocalCleaningRuleService : ICleaningRuleService
 
     private void InitializeBuiltInTemplates()
     {
-        // Finance Template
         _pipelines.Add(new CleaningPipeline
         {
             Name = "Finance Data Cleaning",
-            Description = "Standard cleaning pipeline for financial datasets",
+            Description = "Turns amounts such as $1,200.50 into numbers, fills gaps and caps extreme values",
             Category = PipelineCategory.Finance,
             Industry = "Finance",
             IsTemplate = true,
             IsPublic = true,
             Steps =
             [
-                new PipelineStep { Order = 0, Name = "Remove duplicates", OperationType = CleaningOperationType.RemoveDuplicates },
-                new PipelineStep { Order = 1, Name = "Normalize currency", OperationType = CleaningOperationType.NormalizeCurrency },
-                new PipelineStep { Order = 2, Name = "Handle missing values", OperationType = CleaningOperationType.ImputeMedian },
-                new PipelineStep { Order = 3, Name = "Detect outliers", OperationType = CleaningOperationType.CapOutliers }
+                new PipelineStep { Order = 0, Name = "Turn amounts into numbers", OperationType = CleaningOperationType.ParseNumbers },
+                new PipelineStep { Order = 1, Name = "Remove duplicate rows", OperationType = CleaningOperationType.RemoveDuplicates },
+                new PipelineStep { Order = 2, Name = "Fill number gaps with the median", OperationType = CleaningOperationType.ImputeMedian },
+                new PipelineStep { Order = 3, Name = "Cap extreme values", OperationType = CleaningOperationType.CapOutliers }
             ]
         });
 
-        // Healthcare Template
         _pipelines.Add(new CleaningPipeline
         {
             Name = "Healthcare Data Cleaning",
-            Description = "HIPAA-compliant cleaning for healthcare data",
+            Description = "Writes dates one way, fills gaps and caps extreme values. Check the changes against clinical limits",
             Category = PipelineCategory.Healthcare,
             Industry = "Healthcare",
             IsTemplate = true,
             IsPublic = true,
             Steps =
             [
-                new PipelineStep { Order = 0, Name = "Remove duplicates", OperationType = CleaningOperationType.RemoveDuplicates },
-                new PipelineStep { Order = 1, Name = "Normalize dates", OperationType = CleaningOperationType.NormalizeDateTime },
-                new PipelineStep { Order = 2, Name = "Handle missing values", OperationType = CleaningOperationType.ImputeKnn },
-                new PipelineStep { Order = 3, Name = "Validate ranges", OperationType = CleaningOperationType.CapOutliers }
+                new PipelineStep { Order = 0, Name = "Write dates as year-month-day", OperationType = CleaningOperationType.NormalizeDateTime },
+                new PipelineStep { Order = 1, Name = "Remove duplicate rows", OperationType = CleaningOperationType.RemoveDuplicates },
+                new PipelineStep { Order = 2, Name = "Fill number gaps with the median", OperationType = CleaningOperationType.ImputeMedian },
+                new PipelineStep { Order = 3, Name = "Cap extreme values", OperationType = CleaningOperationType.CapOutliers }
             ]
         });
 
-        // E-commerce Template
         _pipelines.Add(new CleaningPipeline
         {
             Name = "E-commerce Data Cleaning",
-            Description = "Cleaning pipeline for e-commerce and retail data",
+            Description = "Tidies text, turns prices into numbers and fills gaps",
             Category = PipelineCategory.Ecommerce,
             Industry = "Ecommerce",
             IsTemplate = true,
             IsPublic = true,
             Steps =
             [
-                new PipelineStep { Order = 0, Name = "Remove duplicates", OperationType = CleaningOperationType.RemoveDuplicates },
-                new PipelineStep { Order = 1, Name = "Clean text", OperationType = CleaningOperationType.TrimWhitespace },
-                new PipelineStep { Order = 2, Name = "Normalize currency", OperationType = CleaningOperationType.NormalizeCurrency },
-                new PipelineStep { Order = 3, Name = "Handle missing values", OperationType = CleaningOperationType.ImputeMode }
+                new PipelineStep { Order = 0, Name = "Remove extra spaces", OperationType = CleaningOperationType.TrimWhitespace },
+                new PipelineStep { Order = 1, Name = "Turn prices into numbers", OperationType = CleaningOperationType.ParseNumbers },
+                new PipelineStep { Order = 2, Name = "Remove duplicate rows", OperationType = CleaningOperationType.RemoveDuplicates },
+                new PipelineStep { Order = 3, Name = "Fill other gaps with the commonest value", OperationType = CleaningOperationType.ImputeMode }
             ]
         });
 
-        // General Template
         _pipelines.Add(new CleaningPipeline
         {
             Name = "General Data Cleaning",
-            Description = "Universal cleaning pipeline for any dataset",
+            Description = "A careful start for any table",
             Category = PipelineCategory.General,
             IsTemplate = true,
             IsPublic = true,
-            Aggressiveness = CleaningAggressiveness.Balanced,
             Steps =
             [
-                new PipelineStep { Order = 0, Name = "Drop high-missing columns", OperationType = CleaningOperationType.DropMissingColumns, Parameters = new Dictionary<string, object> { ["threshold"] = 0.7 } },
-                new PipelineStep { Order = 1, Name = "Remove duplicates", OperationType = CleaningOperationType.RemoveDuplicates },
-                new PipelineStep { Order = 2, Name = "Trim whitespace", OperationType = CleaningOperationType.TrimWhitespace },
-                new PipelineStep { Order = 3, Name = "Handle missing values", OperationType = CleaningOperationType.ImputeMedian },
-                new PipelineStep { Order = 4, Name = "Cap outliers", OperationType = CleaningOperationType.CapOutliers }
+                new PipelineStep { Order = 0, Name = "Remove extra spaces", OperationType = CleaningOperationType.TrimWhitespace },
+                new PipelineStep { Order = 1, Name = "Remove duplicate rows", OperationType = CleaningOperationType.RemoveDuplicates },
+                new PipelineStep { Order = 2, Name = "Drop columns that are mostly empty", OperationType = CleaningOperationType.DropMissingColumns, Parameters = new Dictionary<string, object> { ["threshold"] = 0.7 } },
+                new PipelineStep { Order = 3, Name = "Fill number gaps with the median", OperationType = CleaningOperationType.ImputeMedian },
+                new PipelineStep { Order = 4, Name = "Cap extreme values", OperationType = CleaningOperationType.CapOutliers }
             ]
         });
     }

@@ -347,6 +347,9 @@
 }
 
 .modal {
+    /* Bootstrap hides .modal and pins it to the window. */
+    position: static;
+    height: auto;
     background: var(--panel, white);
     border-radius: 12px;
     width: 90%;
@@ -523,7 +526,7 @@
 
 .btn-primary {
     background: var(--primary-color, #1976d2);
-    color: white;
+    color: var(--bg, white);
 }
 
 .btn-primary:hover:not(:disabled) {

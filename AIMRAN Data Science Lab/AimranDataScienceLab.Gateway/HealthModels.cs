@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace AimranDataScienceLab.Gateway;
 
 /// <summary>
@@ -7,10 +9,30 @@ public sealed record EngineHealthStatus
 {
     public required string EngineName { get; init; }
     public bool IsHealthy { get; init; }
+    /// <summary>True when this engine refuses scripts and package changes, as in the packaged Windows edition.</summary>
+    public bool Managed { get; init; }
     public string? Version { get; init; }
     public TimeSpan? ResponseTime { get; init; }
     public string? ErrorMessage { get; init; }
     public DateTime CheckedAt { get; init; } = DateTime.UtcNow;
+}
+
+internal static class EngineHealth
+{
+    /// <summary>Reads "managed" from a health answer. R writes it as a list of one.</summary>
+    public static async Task<bool> IsManagedAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+            if (body.RootElement.ValueKind != JsonValueKind.Object || !body.RootElement.TryGetProperty("managed", out var managed)) return false;
+            return (managed.ValueKind == JsonValueKind.Array && managed.GetArrayLength() == 1 ? managed[0] : managed).ValueKind == JsonValueKind.True;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
 }
 
 /// <summary>

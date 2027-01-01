@@ -264,8 +264,39 @@
 }
 
 .modal-content h2 { margin: 0 0 1.25rem; }
+.modal-content h2 small { color: var(--text-muted, #888); font-weight: 400; }
+.modal-content.wide { max-width: min(1100px, 94vw); }
+
+.form-error {
+    margin: 0 0 1rem;
+    padding: 0.65rem 0.85rem;
+    border-left: 3px solid #d13438;
+    background: rgba(209, 52, 56, 0.1);
+    font-size: 0.88rem;
+}
+
+.preview-scroll {
+    max-height: 58vh;
+    overflow: auto;
+    border: 1px solid var(--line, #ddd);
+}
+
+.preview-scroll table { border-collapse: collapse; font-size: 0.85rem; }
+
+.preview-scroll :is(th, td) {
+    padding: 0.4rem 0.75rem;
+    border-bottom: 1px solid var(--line, #eee);
+    text-align: left;
+    white-space: nowrap;
+    max-width: 340px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.preview-scroll th { position: sticky; top: 0; background: var(--panel, white); }
 
 .form-group { margin-bottom: 1rem; }
+.form-group small { display: block; margin-top: 0.35rem; color: var(--text-muted, #888); overflow-wrap: anywhere; }
 
 .form-group label {
     display: block;

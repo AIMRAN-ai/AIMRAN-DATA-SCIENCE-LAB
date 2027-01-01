@@ -311,7 +311,7 @@
     transition: background 0.15s;
 }
 
-.btn-icon-sm:hover { background: #f0f0f0; }
+.btn-icon-sm:hover { background: var(--raised, #f0f0f0); }
 .btn-icon-sm.active { background: #e3f2fd; border-color: #90caf9; }
 
 /* Validation */
@@ -492,7 +492,7 @@
 
 .meta-row code {
     font-size: 0.72rem;
-    background: #f0f0f0;
+    background: var(--raised, #f0f0f0);
     padding: 0.1rem 0.35rem;
     border-radius: 4px;
     overflow: hidden;
@@ -518,3 +518,5 @@
     border-radius: 4px;
     font-size: 0.72rem;
 }
+
+.workspace-panel p a { color: var(--accent, #0066cc); text-decoration: underline; }

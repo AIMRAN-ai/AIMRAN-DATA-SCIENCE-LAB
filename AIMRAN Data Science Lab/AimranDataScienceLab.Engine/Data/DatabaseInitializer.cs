@@ -7,7 +7,7 @@ namespace AimranDataScienceLab.Engine.Data;
 /// </summary>
 public static class DatabaseInitializer
 {
-    private const int CurrentSchemaVersion = 5;
+    private const int CurrentSchemaVersion = 6;
 
     /// <summary>
     /// Ensure the database schema exists and is up to date.
@@ -72,6 +72,11 @@ public static class DatabaseInitializer
             if (fromVersion < 5)
             {
                 ApplyV5(connection);
+            }
+
+            if (fromVersion < 6)
+            {
+                ApplyV6(connection);
             }
 
             SetSchemaVersion(connection, CurrentSchemaVersion);
@@ -440,6 +445,57 @@ public static class DatabaseInitializer
 
             -- Indexes for V5 tables
             CREATE INDEX IF NOT EXISTS idx_settings_key ON system_settings(key);
+            """;
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>What AI did in the lab, how to undo it, and the outside tools that may connect.</summary>
+    private static void ApplyV6(SqliteConnection connection)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            CREATE TABLE IF NOT EXISTS agent_activity (
+                id          TEXT PRIMARY KEY,
+                user_id     TEXT NOT NULL,
+                client      TEXT NOT NULL,
+                tool        TEXT NOT NULL,
+                title       TEXT NOT NULL,
+                summary     TEXT NOT NULL,
+                arguments   TEXT NOT NULL,
+                state       TEXT NOT NULL,
+                message     TEXT,
+                started_at  TEXT NOT NULL,
+                finished_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_agent_activity_user ON agent_activity(user_id, started_at);
+
+            CREATE TABLE IF NOT EXISTS agent_undo (
+                id          TEXT PRIMARY KEY,
+                user_id     TEXT NOT NULL,
+                created_at  TEXT NOT NULL,
+                steps       TEXT NOT NULL,
+                undone_at   TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS agent_connections (
+                id           TEXT PRIMARY KEY,
+                user_id      TEXT NOT NULL,
+                app          TEXT NOT NULL,
+                token_hash   TEXT NOT NULL UNIQUE,
+                created_at   TEXT NOT NULL,
+                last_used_at TEXT,
+                revoked_at   TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS agent_tool_servers (
+                id       TEXT PRIMARY KEY,
+                user_id  TEXT NOT NULL,
+                key      TEXT NOT NULL,
+                listing  TEXT NOT NULL,
+                setup    TEXT NOT NULL,
+                enabled  INTEGER NOT NULL,
+                added_at TEXT NOT NULL
+            );
             """;
         cmd.ExecuteNonQuery();
     }

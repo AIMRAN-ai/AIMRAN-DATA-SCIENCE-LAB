@@ -1,4 +1,5 @@
 using AIMRAN_Data_Science_Lab.Models.DataCleaning;
+using AIMRAN_Data_Science_Lab.Services.Data;
 
 namespace AIMRAN_Data_Science_Lab.Services.Local;
 
@@ -34,12 +35,10 @@ public sealed class LocalDataProfilingService : IDataProfilingService
         var dataset = await _datasetService.GetByIdAsync(datasetId, cancellationToken)
             ?? throw new InvalidOperationException($"Dataset {datasetId} not found.");
 
-        options ??= new ProfilingOptions();
         var startTime = DateTime.UtcNow;
         var columnProfiles = new List<ColumnProfile>();
 
-        // Simulate profiling columns
-        var preview = await _datasetService.GetPreviewAsync(datasetId, 1000, cancellationToken);
+        var preview = await _datasetService.GetPreviewAsync(datasetId, Cells.StatisticsRows, cancellationToken);
         var totalColumns = preview.Columns.Count;
 
         for (int i = 0; i < totalColumns; i++)
@@ -56,21 +55,23 @@ public sealed class LocalDataProfilingService : IDataProfilingService
                 PercentComplete = (double)(i + 1) / totalColumns * 100
             });
 
-            var columnProfile = ProfileColumn(preview, columnName, i, options);
-            columnProfiles.Add(columnProfile);
+            columnProfiles.Add(ProfileColumn(preview, columnName, i));
         }
 
-        var qualityScore = CalculateQualityScore(columnProfiles, preview.TotalRows);
+        var duplicates = preview.Rows.Count - preview.Rows.Select(r => string.Join('\u001f', r)).Distinct().Count();
 
         var profile = new DataProfile
         {
             DatasetId = datasetId,
             DatasetName = dataset.Name,
             TotalRows = preview.TotalRows,
+            RowsRead = preview.Rows.Count,
+            DuplicateRows = duplicates,
             TotalColumns = totalColumns,
             SizeBytes = dataset.SizeBytes,
-            QualityScore = qualityScore,
+            QualityScore = CalculateQualityScore(columnProfiles, preview.Rows.Count, duplicates),
             Columns = columnProfiles,
+            Recommendations = [.. columnProfiles.SelectMany(c => c.Recommendations), .. RemoveDuplicates(duplicates)],
             ProfiledAt = DateTime.UtcNow,
             ProfilingDuration = DateTime.UtcNow - startTime
         };
@@ -97,7 +98,7 @@ public sealed class LocalDataProfilingService : IDataProfilingService
             var index = FindColumnIndex(preview.Columns, columnName);
             if (index >= 0)
             {
-                profiles.Add(ProfileColumn(preview, columnName, index, new ProfilingOptions()));
+                profiles.Add(ProfileColumn(preview, columnName, index));
             }
         }
 
@@ -295,7 +296,7 @@ public sealed class LocalDataProfilingService : IDataProfilingService
         CancellationToken cancellationToken = default)
     {
         var profile = await ProfileDatasetAsync(datasetId, cancellationToken: cancellationToken);
-        return profile.Columns.SelectMany(c => c.Recommendations).ToList();
+        return profile.Recommendations;
     }
 
     public Task<CorrelationMatrix> CalculateCorrelationMatrixAsync(
@@ -367,157 +368,201 @@ public sealed class LocalDataProfilingService : IDataProfilingService
 
     #region Private Helpers
 
-    private static ColumnProfile ProfileColumn(DatasetPreview preview, string columnName, int index, ProfilingOptions options)
+    private static ColumnProfile ProfileColumn(DatasetPreview preview, string columnName, int index)
     {
-        var values = preview.Rows.Select(r => index < r.Count ? r[index] : string.Empty).ToList();
-        var nonNullValues = values.Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
-        var missingCount = values.Count - nonNullValues.Count;
-
-        var dataType = InferDataType(nonNullValues);
+        var values = preview.Rows.Select(r => r[index]).ToList();
+        var present = values.Where(v => !Cells.IsMissing(v)).ToList();
+        var missing = values.Count - present.Count;
+        var (type, misfits) = InferType(present);
+        var numeric = type is ColumnDataType.Integer or ColumnDataType.Float;
         var issues = new List<DataQualityIssue>();
-        var recommendations = new List<CleaningRecommendation>();
+        var fixes = new List<CleaningRecommendation>();
 
-        // Detect missing value issues
-        var missingPct = (double)missingCount / values.Count * 100;
-        if (missingPct > 5)
+        void Report(DataQualityIssueType issue, int count, int of, string description, double errorAbove = 30, double warnAbove = 5)
         {
+            var share = 100.0 * count / of;
             issues.Add(new DataQualityIssue
             {
-                Type = DataQualityIssueType.MissingValues,
-                Severity = missingPct > 30 ? DataQualitySeverity.Error : DataQualitySeverity.Warning,
-                Description = $"{missingPct:F1}% missing values",
-                AffectedCount = missingCount,
-                AffectedPercentage = missingPct,
-                SuggestedFix = "Consider imputation or removal"
-            });
-
-            recommendations.Add(new CleaningRecommendation
-            {
-                OperationType = dataType == ColumnDataType.Float || dataType == ColumnDataType.Integer
-                    ? CleaningOperationType.ImputeMedian
-                    : CleaningOperationType.ImputeMode,
-                Description = $"Impute {missingCount} missing values",
-                ConfidenceScore = 0.8,
-                Rationale = "Recommended based on data type and missing percentage"
+                Type = issue,
+                Severity = share > errorAbove ? DataQualitySeverity.Error : share > warnAbove ? DataQualitySeverity.Warning : DataQualitySeverity.Info,
+                Description = description,
+                AffectedCount = count,
+                AffectedPercentage = share
             });
         }
 
-        double? mean = null, median = null, stdDev = null, min = null, max = null;
-        List<double>? percentiles = null;
+        void Suggest(CleaningOperationType operation, string description, string rationale) =>
+            fixes.Add(new CleaningRecommendation
+            {
+                OperationType = operation,
+                Description = description,
+                Rationale = rationale,
+                SuggestedParameters = new Dictionary<string, object> { ["column"] = columnName }
+            });
 
-        if (dataType is ColumnDataType.Integer or ColumnDataType.Float)
+        if (missing > 0)
         {
-            var numericValues = nonNullValues
-                .Where(v => double.TryParse(v, out _))
-                .Select(v => double.Parse(v))
-                .OrderBy(v => v)
-                .ToList();
-
-            if (numericValues.Count > 0)
-            {
-                mean = numericValues.Average();
-                min = numericValues.Min();
-                max = numericValues.Max();
-                median = numericValues[numericValues.Count / 2];
-                var variance = numericValues.Sum(v => Math.Pow(v - mean.Value, 2)) / numericValues.Count;
-                stdDev = Math.Sqrt(variance);
-
-                percentiles =
-                [
-                    numericValues[(int)(numericValues.Count * 0.25)],
-                    numericValues[(int)(numericValues.Count * 0.5)],
-                    numericValues[(int)(numericValues.Count * 0.75)]
-                ];
-
-                // Detect outliers using IQR
-                var q1 = percentiles[0];
-                var q3 = percentiles[2];
-                var iqr = q3 - q1;
-                var outlierCount = numericValues.Count(v => v < q1 - 1.5 * iqr || v > q3 + 1.5 * iqr);
-
-                if (outlierCount > 0)
-                {
-                    issues.Add(new DataQualityIssue
-                    {
-                        Type = DataQualityIssueType.Outliers,
-                        Severity = outlierCount > numericValues.Count * 0.1 ? DataQualitySeverity.Warning : DataQualitySeverity.Info,
-                        Description = $"{outlierCount} potential outliers detected",
-                        AffectedCount = outlierCount,
-                        AffectedPercentage = (double)outlierCount / numericValues.Count * 100
-                    });
-                }
-            }
+            Report(DataQualityIssueType.MissingValues, missing, values.Count, $"{missing:N0} of {values.Count:N0} values are missing");
+            if (missing > values.Count * 0.6)
+                Suggest(CleaningOperationType.DropColumns, $"Remove the column {columnName}", "Most of its values are missing.");
+            else if (numeric)
+                Suggest(CleaningOperationType.ImputeMedian, $"Fill the gaps in {columnName} with its median", "The median isn't pulled around by extreme values.");
+            else if (type != ColumnDataType.DateTime && present.Distinct().Count() <= present.Count / 2)
+                Suggest(CleaningOperationType.ImputeMode, $"Fill the gaps in {columnName} with its most common value", "The column holds text, so there is no average.");
         }
 
-        var uniqueCount = nonNullValues.Distinct().Count();
-        var columnQualityScore = 100.0 - missingPct - (issues.Count * 5);
+        if (misfits.Count > 0)
+        {
+            Report(DataQualityIssueType.InvalidValues, misfits.Count, present.Count,
+                $"{misfits.Count:N0} values don't fit a column of type {type}, such as '{Shorten(misfits[0])}'");
+            if (numeric)
+                Suggest(CleaningOperationType.ParseNumbers, $"Turn {columnName} into numbers", "Values that aren't numbers become missing.");
+        }
+
+        double? mean = null, median = null, deviation = null;
+        List<double>? quartiles = null;
+        List<double> numbers = [];
+        var outliers = 0;
+        if (numeric)
+        {
+            foreach (var value in present)
+                if (Cells.TryNumber(value, out var number)) numbers.Add(number);
+            numbers.Sort();
+            var average = numbers.Average();
+            mean = average;
+            deviation = Math.Sqrt(numbers.Average(v => (v - average) * (v - average)));
+            quartiles = [Cells.Quantile(numbers, 0.25), Cells.Quantile(numbers, 0.5), Cells.Quantile(numbers, 0.75)];
+            median = quartiles[1];
+            var reach = 1.5 * (quartiles[2] - quartiles[0]);
+            // With no spread between the quartiles the rule would flag every value that isn't the usual one.
+            outliers = reach == 0 ? 0 : numbers.Count(v => v < quartiles[0] - reach || v > quartiles[2] + reach);
+            if (outliers > 0)
+                Report(DataQualityIssueType.Outliers, outliers, numbers.Count,
+                    $"{outliers:N0} values are far from the rest. They may be mistakes or real extremes", errorAbove: 100, warnAbove: 10);
+        }
+
+        var inconsistent = 0;
+        if (type == ColumnDataType.String)
+        {
+            var padded = present.Count(v => v != v.Trim());
+            if (padded > 0)
+            {
+                Report(DataQualityIssueType.WhitespaceIssues, padded, present.Count, $"{padded:N0} values start or end with a space");
+                Suggest(CleaningOperationType.TrimWhitespace, $"Remove extra spaces in {columnName}", "'Pune ' and 'Pune' count as different values.");
+            }
+            var odd = OddSpellings(present.Select(v => v.Trim()));
+            if (odd.Count > 0)
+            {
+                Report(DataQualityIssueType.InconsistentFormat, odd.Count, present.Count,
+                    $"{odd.Count:N0} values are written in more than one way, such as '{Shorten(odd.Example)}' and '{Shorten(odd.Usual)}'");
+                Suggest(CleaningOperationType.NormalizeCase, $"Write each value in {columnName} one way", "Uses the most common spelling of each value.");
+            }
+            inconsistent = OddSpellings(present).Count;
+        }
 
         return new ColumnProfile
         {
             Name = columnName,
             Index = index,
-            DataType = dataType,
-            InferredType = dataType,
+            DataType = type,
+            InferredType = type,
             TotalCount = values.Count,
-            MissingCount = missingCount,
-            UniqueCount = uniqueCount,
+            MissingCount = missing,
+            InvalidCount = misfits.Count,
+            InconsistentCount = inconsistent,
+            UniqueCount = present.Distinct().Count(),
             Mean = mean,
             Median = median,
-            StandardDeviation = stdDev,
-            Min = min,
-            Max = max,
-            Percentiles = percentiles,
-            ColumnQualityScore = Math.Max(0, columnQualityScore),
+            StandardDeviation = deviation,
+            Min = numbers.Count > 0 ? numbers[0] : null,
+            Max = numbers.Count > 0 ? numbers[^1] : null,
+            Percentiles = quartiles,
+            OutlierCount = outliers,
+            ColumnQualityScore = values.Count == 0 ? 0 : 100.0 * (present.Count - misfits.Count - inconsistent) / values.Count,
             Issues = issues,
-            Recommendations = recommendations,
-            TopValues = nonNullValues
+            Recommendations = fixes,
+            TopValues = present
                 .GroupBy(v => v)
                 .OrderByDescending(g => g.Count())
                 .Take(5)
-                .Select(g => new ValueFrequency { Value = g.Key, Count = g.Count(), Percentage = (double)g.Count() / nonNullValues.Count * 100 })
+                .Select(g => new ValueFrequency { Value = g.Key, Count = g.Count(), Percentage = 100.0 * g.Count() / present.Count })
                 .ToList()
         };
     }
 
-    private static ColumnDataType InferDataType(List<string> values)
+    /// <summary>Values that differ from a more common one only in capitals or surrounding spaces.</summary>
+    private static (int Count, string Example, string Usual) OddSpellings(IEnumerable<string> values)
     {
-        if (values.Count == 0) return ColumnDataType.Unknown;
-
-        var sample = values.Take(100).ToList();
-        if (sample.All(v => int.TryParse(v, out _))) return ColumnDataType.Integer;
-        if (sample.All(v => double.TryParse(v, out _))) return ColumnDataType.Float;
-        if (sample.All(v => bool.TryParse(v, out _) || v == "0" || v == "1")) return ColumnDataType.Boolean;
-        if (sample.All(v => DateTime.TryParse(v, out _))) return ColumnDataType.DateTime;
-        if (sample.All(v => Guid.TryParse(v, out _))) return ColumnDataType.Guid;
-
-        return ColumnDataType.String;
+        var (count, example, usual) = (0, "", "");
+        foreach (var word in values.GroupBy(v => v.Trim().ToLowerInvariant()))
+        {
+            var spellings = word.GroupBy(v => v).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).ToList();
+            if (spellings.Count == 1) continue;
+            if (count == 0) (example, usual) = (spellings[1].Key, spellings[0].Key);
+            count += spellings.Skip(1).Sum(g => g.Count());
+        }
+        return (count, example, usual);
     }
 
-    private static DataQualityScore CalculateQualityScore(List<ColumnProfile> columns, int totalRows)
+    /// <summary>The type that fits all values, or at least 95% of them, and the values it doesn't fit.</summary>
+    private static (ColumnDataType Type, List<string> Misfits) InferType(List<string> values)
     {
-        if (columns.Count == 0)
-            return new DataQualityScore { OverallScore = 0, Summary = "No columns to analyze" };
+        if (values.Count == 0) return (ColumnDataType.Unknown, []);
 
-        var totalMissing = columns.Sum(c => c.MissingCount);
-        var totalCells = columns.Count * totalRows;
-        var completeness = totalCells > 0 ? (1 - (double)totalMissing / totalCells) * 100 : 100;
+        (ColumnDataType Type, Func<string, bool> Fits)[] types =
+        [
+            (ColumnDataType.Float, Cells.IsNumber),
+            (ColumnDataType.Boolean, v => bool.TryParse(v, out _)),
+            (ColumnDataType.DateTime, Cells.IsDate),
+            (ColumnDataType.Guid, v => Guid.TryParse(v, out _))
+        ];
+        foreach (var (type, fits) in types)
+        {
+            var misfits = values.Where(v => !fits(v)).ToList();
+            if (misfits.Count > values.Count * 0.05) continue;
+            var whole = type == ColumnDataType.Float && values.Where(fits).All(Cells.IsWholeNumber);
+            return (whole ? ColumnDataType.Integer : type, misfits);
+        }
+        return (ColumnDataType.String, []);
+    }
 
-        var avgColumnQuality = columns.Average(c => c.ColumnQualityScore);
-        var issueCount = columns.Sum(c => c.Issues.Count);
+    private static DataQualityScore CalculateQualityScore(List<ColumnProfile> columns, int rows, int duplicates)
+    {
+        if (rows == 0) return new DataQualityScore { Summary = "This table has no rows, so there is nothing to measure." };
 
-        var overallScore = (completeness * 0.4 + avgColumnQuality * 0.4 + Math.Max(0, 100 - issueCount * 2) * 0.2);
+        double cells = columns.Sum(c => c.TotalCount);
+        var present = Math.Max(1, cells - columns.Sum(c => c.MissingCount));
+        var complete = 1 - columns.Sum(c => c.MissingCount) / cells;
+        var valid = 1 - columns.Sum(c => c.InvalidCount) / present;
+        var consistent = 1 - columns.Sum(c => c.InconsistentCount) / present;
+        var unique = 1 - (double)duplicates / rows;
+        var overall = Percent(complete * valid * consistent * unique);
+        var issues = columns.Sum(c => c.Issues.Count) + (duplicates > 0 ? 1 : 0);
 
         return new DataQualityScore
         {
-            OverallScore = Math.Round(overallScore, 1),
-            CompletenessScore = Math.Round(completeness, 1),
-            AccuracyScore = Math.Round(avgColumnQuality, 1),
-            ConsistencyScore = 85,
-            UniquenessScore = 90,
-            ValidityScore = 88,
-            Summary = $"Dataset quality: {(overallScore >= 80 ? "Good" : overallScore >= 60 ? "Fair" : "Needs Improvement")}. {issueCount} issues detected."
+            OverallScore = overall,
+            CompletenessScore = Percent(complete),
+            ValidityScore = Percent(valid),
+            ConsistencyScore = Percent(consistent),
+            UniquenessScore = Percent(unique),
+            Summary = $"{(overall >= 80 ? "Good" : overall >= 60 ? "Fair" : "Needs work")}. {(issues == 1 ? "1 thing" : $"{issues} things")} to look at."
         };
     }
+
+    private static double Percent(double share) => Math.Round(share * 100, 1);
+
+    private static IEnumerable<CleaningRecommendation> RemoveDuplicates(int count) => count == 0 ? [] :
+    [
+        new CleaningRecommendation
+        {
+            OperationType = CleaningOperationType.RemoveDuplicates,
+            Description = count == 1 ? "Remove 1 repeated row" : $"Remove {count:N0} repeated rows",
+            Rationale = "Every value is the same as in an earlier row."
+        }
+    ];
+
+    private static string Shorten(string text) => text.Length <= 40 ? text : text[..40] + "…";
 
     #endregion
 }

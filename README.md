@@ -10,7 +10,7 @@
 
 **Explore a dataset, inspect its trends and train a reusable model from a local workspace.**
 
-[First launch](#first-launch) · [Run from source](#run-from-source) · [Architecture](ARCHITECTURE.md) · [Model API](AIMRAN%20Data%20Science%20Lab/ai-engine/MODEL_API.md) · [Version guide](docs/versions/README.md)
+[First launch](#first-launch) · [Let AI work in the lab](#let-ai-work-in-the-lab) · [Run from source](#run-from-source) · [Architecture](ARCHITECTURE.md) · [Model API](AIMRAN%20Data%20Science%20Lab/ai-engine/MODEL_API.md) · [Version guide](docs/versions/README.md)
 
 </div>
 
@@ -52,7 +52,16 @@ In compact windows, select the **Daily orders** tab beside **orders.py** to see 
 
 ### Rebuild the offline ZIP
 
-From **Actions → Windows with bundled engines → Run workflow**, choose the release source. The [workflow](.github/workflows/windows-offline.yml) builds the client with `PortableEngines=true`, compiles Rust from the lockfile and assembles Python and R on a clean Windows runner. The [smoke test](scripts/portable/Test.ps1) extracts the ZIP and checks all three services before the **windows-offline** artifact becomes available. The normal desktop publish command below builds just the client.
+From **Actions → Windows with bundled engines → Run workflow**, choose the release source. The [workflow](.github/workflows/windows-offline.yml) builds the client with `PortableEngines=true`, compiles Rust from the lockfile and assembles Python and R on a clean Windows runner. The [smoke test](scripts/portable/Test.ps1) extracts the ZIP and checks all three services. Then an [ordinary Windows user](scripts/portable/Use.ps1) works in the app, from the first sign-in to a restart, before the **windows-offline** artifact becomes available. The **windows-pictures** artifact shows each step. The normal desktop publish command below builds just the client.
+
+
+## Let AI work in the lab
+
+Select **AI chat** at the top of the workbench and ask for what you want, with Ollama on your own computer or with your Claude, OpenAI or Gemini key. Or connect Codex, OpenCode, Claude Code, Cursor or VS Code on the **AI control** page and give them the task in their own window. **Marketplace** adds AI tool servers, Python packages and models.
+
+AI can load, clean and chart data, train and test models, and manage experiments and files. It waits for your approval before it trains, installs, runs code or deletes. [See how to set it up and what it may do](docs/ai-control.md).
+
+The 2.0.1 download doesn't have this yet. Run the lab from source, as below, until the next release.
 
 
 ## Run from source

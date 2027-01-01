@@ -16,7 +16,7 @@ source("R/packages.R")
 #* @get /health
 function(res) {
   res$setHeader("X-Engine-Version", "0.1.0")
-  list(status = "healthy", engine = "R Plumber Engine", version = "0.1.0")
+  list(status = "healthy", engine = "R Plumber Engine", version = "0.1.0", managed = Sys.getenv("AIMRAN_MANAGED") == "1")
 }
 
 # ── Code Execution ───────────────────────────────────────────────────────────

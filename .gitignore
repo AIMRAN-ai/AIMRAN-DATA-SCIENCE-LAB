@@ -195,6 +195,7 @@ env[0-9]*/
 **/EBWebView/
 /data/auth/
 /data/private/
+/data/mcp.token
 /.claude/
 /.opencode/
 /opencode.jsonc

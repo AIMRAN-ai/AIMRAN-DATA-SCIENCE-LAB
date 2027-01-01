@@ -5,5 +5,6 @@
   <Project Path="AimranDataScienceLab.Engine.Tests/AimranDataScienceLab.Engine.Tests.csproj" />
   <Project Path="AimranDataScienceLab.Gateway/AimranDataScienceLab.Gateway.csproj" />
   <Project Path="AimranDataScienceLab.Shared/AimranDataScienceLab.Shared.csproj" />
+  <Project Path="AimranDataScienceLab.Shared.Tests/AimranDataScienceLab.Shared.Tests.csproj" />
   <Project Path="AimranDataScienceLab.Web/AimranDataScienceLab.Web.csproj" />
 </Solution>

@@ -520,5 +520,10 @@ select:focus-visible {
     outline: none;
 }
 
+/* Bootstrap writes a button without a colour of its own in near-black, which can't be read on dark pages. Use the text around it. */
+.btn {
+    --bs-body-color: currentcolor;
+}
+
 /* Blazor focuses page titles on navigation. Reserve the ring for controls. */
 #app .lab article h1:focus { outline: none; }

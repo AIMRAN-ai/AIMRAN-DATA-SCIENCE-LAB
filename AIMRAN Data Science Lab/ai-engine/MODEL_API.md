@@ -69,7 +69,7 @@ Set `framework` to `scikit-learn` or `sklearn`. Algorithm names ignore case, spa
 | decision_tree | Either | max_depth, min_samples_leaf, min_samples_split |
 | random_forest | Either | Same as decision_tree, plus n_estimators (1–500) |
 
-For tree models, specify `task` as `classification` or `regression`, or append `Classifier` or `Regressor` to the algorithm. Without a task, discrete labels imply classification and continuous targets imply regression. Explicitly select regression for integer-valued quantities. Hyperparameters must use JSON numeric or boolean values. Unknown settings are rejected.
+For tree models, specify `task` as `classification` or `regression`, or append `Classifier` or `Regressor` to the algorithm. Without a task, text, true/false values, and at most 10 different whole numbers that repeat count as categories. Other numbers are predicted as amounts. Hyperparameters must use JSON numeric or boolean values. Unknown settings are rejected.
 
 ## Read the responses
 

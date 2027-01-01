@@ -1,8 +1,11 @@
 @page "/plugins"
 @inject IPluginManagerService PluginService
-@inject IModelService ModelService
+@inject IPackageManagerService Packages
+@inject AIMRAN_Data_Science_Lab.Services.Local.ScriptRunner Scripts
+@inject Deletions Deletions
 
 <PageTitle>Plugin Manager - DS-Workbench</PageTitle>
+<ConfirmDelete @ref="_confirm" Deleted="LoadModelVersionsAsync" />
 
 <div class="page-container">
     <header class="page-header">
@@ -26,7 +29,11 @@
     </div>
 
     <!-- ═══════════ PYTHON TAB ═══════════ -->
-    @if (_activeTab == Tab.Python)
+    @if (_activeTab == Tab.Python && _whyNoPython is not null)
+    {
+        <p class="limit">@_whyNoPython <a href="packages">Open Packages</a></p>
+    }
+    else if (_activeTab == Tab.Python)
     {
         <div class="tab-content">
             <!-- Install Bar -->
@@ -134,7 +141,7 @@
                                 }
                                 <div class="pkg-actions">
                                     <button class="btn-icon-sm" title="Upgrade" @onclick="() => UpgradePipPackageAsync(pkg.Name)" disabled="@_isInstalling">⬆️</button>
-                                    <button class="btn-icon-sm danger" title="Uninstall" @onclick="() => UninstallPipPackageAsync(pkg.Name)" disabled="@_isInstalling">🗑️</button>
+                                    <button class="btn-icon-sm danger" title="Uninstall" @onclick='() => _confirm.AskAsync(new($"Uninstall {pkg.Name}?", Stops, () => UninstallPipPackageAsync(pkg.Name), "Uninstall"))' disabled="@_isInstalling">🗑️</button>
                                 </div>
                             </div>
                         }
@@ -145,7 +152,11 @@
     }
 
     <!-- ═══════════ RUST TAB ═══════════ -->
-    @if (_activeTab == Tab.Rust)
+    @if (_activeTab == Tab.Rust && !PluginService.HasRustSource)
+    {
+        <p class="limit">This lab came without the Rust engine's source code, so its modules can't be changed here.</p>
+    }
+    else if (_activeTab == Tab.Rust)
     {
         <div class="tab-content">
             <!-- Install Bar -->
@@ -221,7 +232,7 @@
                                     <span class="pkg-features">[@string.Join(", ", crate.Features)]</span>
                                 }
                                 <div class="pkg-actions">
-                                    <button class="btn-icon-sm danger" title="Remove" @onclick="() => RemoveRustCrateAsync(crate.Name)" disabled="@_isInstalling">🗑️</button>
+                                    <button class="btn-icon-sm danger" title="Remove" @onclick='() => _confirm.AskAsync(new($"Remove {crate.Name}?", Stops, () => RemoveRustCrateAsync(crate.Name), "Remove"))' disabled="@_isInstalling">🗑️</button>
                                 </div>
                             </div>
                         }
@@ -269,7 +280,7 @@
                             {
                                 <div class="model-version-row">
                                     <div class="mv-main">
-                                        <span class="mv-badge">v@version.Version</span>
+                                        <span class="mv-badge">v@(version.Version)</span>
                                         <span class="mv-algo">@version.Algorithm</span>
                                         <span class="mv-sep">·</span>
                                         <span class="mv-framework">@version.Framework</span>
@@ -292,7 +303,7 @@
                                         <span class="mv-date">@version.CreatedAt.ToString("MMM dd, yyyy")</span>
                                         <div class="mv-actions">
                                             <button class="btn-icon-sm" title="New Version" @onclick="() => ShowNewVersionDialog(version)">📝</button>
-                                            <button class="btn-icon-sm danger" title="Delete" @onclick="() => DeleteModelVersionAsync(version.ModelId)">🗑️</button>
+                                            <button class="btn-icon-sm danger" title="Delete" @onclick="() => _confirm.AskAsync(Deletions.OfModel(version.ModelId, version.Name, version.Version))">🗑️</button>
                                         </div>
                                     </div>
                                 </div>
@@ -331,7 +342,7 @@
         <div class="modal-overlay" @onclick="HideNewVersionDialog">
             <div class="modal-content" @onclick:stopPropagation="true">
                 <h2>New Version — @_versioningModel.Name</h2>
-                <p>Current: v@_versioningModel.Version</p>
+                <p>Current: v@(_versioningModel.Version)</p>
                 <div class="form-group">
                     <label>New Model File Path</label>
                     <input type="text" @bind="_newVersionFilePath" placeholder="C:\models\model-v2.pkl" />
@@ -349,9 +360,12 @@
 </div>
 
 @code {
+    private const string Stops = "Whatever needs it stops working until you install it again.";
+    private ConfirmDelete _confirm = default!;
     private Tab _activeTab = Tab.Python;
 
     // Python state
+    private string? _whyNoPython;
     private List<PythonPackage> _pythonPackages = [];
     private List<PythonPackage> _outdatedPythonPackages = [];
     private bool _isLoadingPython = true;
@@ -452,10 +466,10 @@
         await LoadPythonPackagesAsync();
     }
 
-    private void SwitchTab(Tab tab)
+    private Task SwitchTab(Tab tab)
     {
         _activeTab = tab;
-        _ = tab switch
+        return tab switch
         {
             Tab.Python => LoadPythonPackagesAsync(),
             Tab.Rust => LoadRustCratesAsync(),
@@ -469,6 +483,9 @@
     private async Task LoadPythonPackagesAsync()
     {
         _isLoadingPython = true;
+        // This page uses the computer's own pip, which would put packages where this app never looks.
+        _whyNoPython = Scripts.Has("python") ? "This app has its own Python. Add and remove its packages on the Packages page." : await Packages.WhyNotAsync();
+        if (_whyNoPython is not null) return;
         _pythonPackages = (await PluginService.ListPythonPackagesAsync()).ToList();
         _isLoadingPython = false;
     }
@@ -673,13 +690,6 @@
         AddLog("OK", $"Version created.");
 
         HideNewVersionDialog();
-        await LoadModelVersionsAsync();
-    }
-
-    private async Task DeleteModelVersionAsync(Guid modelId)
-    {
-        await PluginService.DeleteModelVersionAsync(modelId);
-        AddLog("INFO", "Model version deleted.");
         await LoadModelVersionsAsync();
     }
 

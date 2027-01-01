@@ -35,4 +35,7 @@ public record VisualizationResult
     public required string ChartType { get; init; }
     public required string FigureBase64 { get; init; }
     public required string PythonCode { get; init; }
+
+    /// <summary>What the chart shows, in numbers.</summary>
+    public string? Summary { get; init; }
 }

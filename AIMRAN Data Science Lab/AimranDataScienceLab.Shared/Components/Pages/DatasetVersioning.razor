@@ -3,6 +3,7 @@
 @inject IDatasetService DatasetService
 
 <PageTitle>Dataset Versioning - DS-Workbench</PageTitle>
+<RefreshAfterAi Load="LoadDatasets" />
 
 <div class="page-container">
     <header class="page-header">
@@ -28,7 +29,7 @@
                 <option value="">-- Select a dataset --</option>
                 @foreach (var dataset in _datasets)
                 {
-                    <option value="@dataset.Id">@dataset.Name (@dataset.Format)</option>
+                    <option @key="dataset.Id" value="@dataset.Id">@dataset.Name (@dataset.Format)</option>
                 }
             </select>
         </div>
@@ -82,7 +83,7 @@
                             </div>
                             <div class="timeline-content">
                                 <div class="version-header">
-                                    <span class="version-number">v@version.VersionNumber</span>
+                                    <span class="version-number">v@(version.VersionNumber)</span>
                                     <span class="version-name">@version.Name</span>
                                     @if (version.Id == _versionHistory.CurrentVersion?.Id)
                                     {
@@ -118,7 +119,7 @@
                     <div class="detail-grid">
                         <div class="detail-item">
                             <label>Version</label>
-                            <span>v@_selectedVersion.VersionNumber</span>
+                            <span>v@(_selectedVersion.VersionNumber)</span>
                         </div>
                         <div class="detail-item">
                             <label>Name</label>
@@ -363,7 +364,7 @@
                         <select @bind="_diffFromVersion">
                             @foreach (var v in _versionHistory?.Versions ?? [])
                             {
-                                <option value="@v.Id">v@v.VersionNumber - @v.Name</option>
+                                <option value="@v.Id">v@(v.VersionNumber) - @v.Name</option>
                             }
                         </select>
                     </div>
@@ -373,7 +374,7 @@
                         <select @bind="_diffToVersion">
                             @foreach (var v in _versionHistory?.Versions ?? [])
                             {
-                                <option value="@v.Id">v@v.VersionNumber - @v.Name</option>
+                                <option value="@v.Id">v@(v.VersionNumber) - @v.Name</option>
                             }
                         </select>
                     </div>

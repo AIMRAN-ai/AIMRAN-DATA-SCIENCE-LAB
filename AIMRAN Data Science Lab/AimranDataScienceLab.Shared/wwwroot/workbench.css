@@ -6,7 +6,7 @@
  position:fixed;inset:0;overflow:hidden;color-scheme:dark;z-index:1;background:var(--bg);color:var(--text);
  font:var(--font)/1.45 'Segoe UI Variable Text','Segoe UI',sans-serif;letter-spacing:normal;scrollbar-color:var(--line) transparent;scrollbar-width:thin;
  --bg-shell:var(--bg);--bg-card:var(--raised);--bg-surface:var(--panel);--bg-elevated:var(--raised);
- --surface-color:var(--panel);--border:var(--line);--border-color:var(--line);--card-bg:var(--raised);--text-primary:var(--text);--text-color:var(--text);--text-secondary:var(--muted);--text-muted:var(--muted);--primary-color:var(--accent);--accent-blue:var(--blue)
+ --surface-color:var(--panel);--border:var(--line);--border-color:var(--line);--card-bg:var(--raised);--bg-light:var(--bg);--primary-light:var(--selection);--text-primary:var(--text);--text-color:var(--text);--text-secondary:var(--muted);--text-muted:var(--muted);--primary-color:var(--accent);--accent-blue:var(--blue)
 }
 .aim-ide[data-theme="1"]{--bg:#0c1626;--panel:#111f33;--raised:#1a2c44;--line:#2b405b;--text:#e1ebff;--muted:#a3b6d0;--accent:#74b6ff;--selection:#1c3f63;--blue:#7cd4e9;--violet:#c6b4ff;--gold:#ffc481;--comment:#8ba8b9}
 .aim-ide[data-theme="2"]{color-scheme:light;--bg:#fcfdff;--panel:#f1f4f8;--raised:#e4eaf3;--line:#cbd3de;--text:#1a283a;--muted:#4e6076;--accent:#1855c2;--selection:#d7e7ff;--gold:#a75500;--blue:#185ba6;--violet:#7848a3;--comment:#43725a}
@@ -35,6 +35,7 @@
 .ide-toolbar i{background:var(--line);height:20px;width:1px;margin:0 6px;flex:none}
 .ide-toolbar [data-cmd=run]{color:var(--accent);font-weight:600}
 .ide-toolbar [data-cmd=run] svg{fill:currentColor;width:16px}
+.ide-toolbar,.ide-stage{margin-right:var(--dock,0px)}
 .ide-stage{align-items:stretch;min-height:0}
 .activity,.project-tree,.ide-inspect,.ide-bottom,.ide-tabs,.bottom-tabs,.ide-status{background:var(--panel)}
 .activity{display:flex;flex-direction:column;align-items:stretch;flex:0 0 47px;padding:6px 0;border-right:1px solid var(--line);gap:4px}
@@ -128,15 +129,18 @@
 .plot-stats{border-top:1px solid var(--line);padding:15px 0;justify-content:space-between}
 .plot-stats strong{display:block;font:600 22px/1.6 'Segoe UI',sans-serif;color:var(--text);font-variant-numeric:tabular-nums}
 .plot-body button{color:var(--accent);padding-left:0}
-.tool-route{position:absolute;inset:var(--bar) 0 25px 0;z-index:5;background:var(--bg)}
+.tool-route{position:absolute;inset:var(--bar) var(--dock,0px) 25px 0;z-index:5;background:var(--bg)}
 .tool-bar{height:40px;padding:0 12px;gap:20px;background:var(--panel)}
 .tool-route article{overflow:auto;flex:1;background:var(--bg);color:var(--text)}
+.tool-route article :is(h1,h2,h3,h4,h5,h6){color:var(--text)}
 .tool-route article :is(.card,.panel,.card-body,.modal-content,.form-control,.form-select,.table,.table th,.table td,.mud-paper,.mud-input,.mud-table-cell){background:var(--panel);color:var(--text);border-color:var(--line)}
+/* A dialog that is taller than the window scrolls. Its title and buttons were out of reach. */
+.tool-route :is(.modal-overlay,.admin-modal-overlay)>*{max-height:calc(100vh - 24px);overflow-y:auto}
 .tool-route article :is([style*="background: white"],[style*="background-color: white"],[style*="background: #fff"]){background-color:var(--panel)!important;color:var(--text)!important}
-.child-window :is(.activity,.ide-menu .menu-items,.ide-search,.ide-brand,.ide-toolbar button:not([data-cmd=back],[data-cmd=save],[data-cmd=run],[data-cmd=stop],[data-cmd=console],[data-cmd=inspector]),.ide-tabs>button[data-cmd=new]){display:none}
+.child-window :is(.activity,.ide-menu [data-cmd=assistant],.ide-menu .menu-items,.ide-search,.ide-brand,.ide-toolbar button:not([data-cmd=back],[data-cmd=save],[data-cmd=run],[data-cmd=stop],[data-cmd=console],[data-cmd=inspector]),.ide-tabs>button[data-cmd=new]){display:none}
 @media(min-width:2450px){.aim-ide{--font:16px;--code:17px;--bar:44px}.ide-host .edit-plane :is(.paint,.numbers,textarea){line-height:27px}}
 @media(max-width:1280px){.ide-menu .ide-search{position:static;transform:none;margin-left:auto}.ide-menu>.spacer{flex:0}.ide-menu .ide-brand{margin-right:2px}.ide-menu button{padding:3px 6px}}
-@media(max-width:980px){.ide-menu .ide-search{font-size:0;width:auto;min-width:0}.ide-search kbd,.runtime,.ide-status .caret-pos{display:none}}
+@media(max-width:980px){.ide-menu [data-cmd=assistant]{font-size:0;gap:0}.ide-menu .ide-search{font-size:0;width:auto;min-width:0}.ide-search kbd,.runtime,.ide-status .caret-pos{display:none}}
 @media(max-width:720px){.menu-items button:nth-child(n+4),.ide-status .language,.activity{display:none}.ide-menu .ide-brand{font-size:0;gap:0}.ide-status{gap:5px}.ide-menu{padding:0 3px}.ide-toolbar button{padding:4px}.ide-toolbar .spacer{display:none}}
 @media(prefers-reduced-motion:reduce){.ide-host *{transition:none!important}}
 /* Neutralize legacy global section, button and form rules on both hosts. */

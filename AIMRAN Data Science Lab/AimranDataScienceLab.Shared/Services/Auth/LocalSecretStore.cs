@@ -15,11 +15,11 @@ internal sealed class LocalSecretStore : ISecretStore
     private readonly byte[] _encryptionKey;
     private readonly object _lock = new();
 
-    public LocalSecretStore()
+    public LocalSecretStore() : this(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AIMRAN-DataScience")) { }
+
+    internal LocalSecretStore(string dir)
     {
-        var dir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "AIMRAN-DataScience");
         Directory.CreateDirectory(dir);
 
         _secretsFilePath = Path.Combine(dir, ".secrets.enc");
@@ -90,7 +90,7 @@ internal sealed class LocalSecretStore : ISecretStore
     {
         var json = JsonSerializer.Serialize(store);
         var ciphertext = Encrypt(json);
-        File.WriteAllBytes(_secretsFilePath, ciphertext);
+        WriteForOwner(_secretsFilePath, ciphertext);
     }
 
     private byte[] Encrypt(string plaintext)
@@ -126,18 +126,43 @@ internal sealed class LocalSecretStore : ISecretStore
         return Encoding.UTF8.GetString(decrypted);
     }
 
+    /// <summary>Two labs that start together must end up with the same key, or one couldn't read what the other saved.</summary>
     private static byte[] GetOrCreateEncryptionKey(string dir)
     {
-        var keyFile = Path.Combine(dir, ".secret-key");
-        if (File.Exists(keyFile))
+        using var file = OpenAlone(Path.Combine(dir, ".secret-key"));
+        var key = new byte[32]; // AES-256
+        if (file.Length == key.Length)
         {
-            var existing = File.ReadAllBytes(keyFile);
-            if (existing.Length == 32)
-                return existing;
+            file.ReadExactly(key);
+            return key;
         }
 
-        var key = RandomNumberGenerator.GetBytes(32); // AES-256
-        File.WriteAllBytes(keyFile, key);
+        RandomNumberGenerator.Fill(key);
+        file.SetLength(0);
+        file.Write(key);
         return key;
+    }
+
+    /// <summary>Opens the file, or creates it for this account only. Waits up to two seconds while another lab has it open.</summary>
+    private static FileStream OpenAlone(string path)
+    {
+        var options = new FileStreamOptions { Mode = FileMode.OpenOrCreate, Access = FileAccess.ReadWrite, Share = FileShare.None };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        for (var tries = 0; ; tries++)
+        {
+            try { return new FileStream(path, options); }
+            catch (IOException) when (tries < 100) { Thread.Sleep(20); }
+        }
+    }
+
+    /// <summary>Replaces the file in one step, readable by this account only. On Windows the folder already belongs to it.</summary>
+    private static void WriteForOwner(string path, byte[] content)
+    {
+        var next = path + ".new";
+        File.Delete(next);
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        using (var file = new FileStream(next, options)) file.Write(content);
+        File.Move(next, path, overwrite: true);
     }
 }

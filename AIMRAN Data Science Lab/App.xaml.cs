@@ -42,7 +42,7 @@
             {
                 if (_exiting) return;
                 _exiting = true;
-                _ = AppLifecycleManager.ShutdownAsync();
+                AppLifecycleManager.Shutdown();
             };
 
             return window;

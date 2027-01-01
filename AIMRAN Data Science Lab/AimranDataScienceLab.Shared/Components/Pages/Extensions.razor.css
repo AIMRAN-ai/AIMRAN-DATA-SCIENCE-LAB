@@ -1,5 +1,7 @@
 /* ── Extensions Page ────────────────────────────────────────── */
 
+.btn-secondary { background: var(--raised, #6c757d); color: var(--text, white); }
+
 .page-container {
     padding: 1.5rem 2rem;
     max-width: 1200px;

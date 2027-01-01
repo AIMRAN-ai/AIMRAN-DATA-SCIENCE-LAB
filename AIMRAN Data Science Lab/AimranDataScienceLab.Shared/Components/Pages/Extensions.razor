@@ -2,6 +2,7 @@
 @inject IExtensionManagerService ExtensionManager
 
 <PageTitle>Extensions - AIMRAN Data Science Lab</PageTitle>
+<ConfirmDelete @ref="_confirm" Deleted="StateHasChanged" />
 
 <div class="page-container">
     <header class="page-header">
@@ -113,7 +114,7 @@
                                 Enable
                             </button>
                         }
-                        <button class="btn btn-sm btn-danger" @onclick="() => UninstallExtension(ext.Manifest.Id)" disabled="@_isActioning">
+                        <button class="btn btn-sm btn-danger" @onclick='() => _confirm.AskAsync(new($"Uninstall {ext.Manifest.Name}?", "Its commands disappear until you install it again.", () => UninstallExtension(ext.Manifest.Id), "Uninstall"))' disabled="@_isActioning">
                             Uninstall
                         </button>
                     </div>
@@ -148,6 +149,7 @@
 </div>
 
 @code {
+    private ConfirmDelete _confirm = default!;
     private IReadOnlyList<AIMRAN_Data_Science_Lab.Models.Extensions.ExtensionInfo> _extensions = [];
     private IReadOnlyList<AIMRAN_Data_Science_Lab.Extensions.ExtensionCommand> _commands = [];
     private bool _isLoading = true;

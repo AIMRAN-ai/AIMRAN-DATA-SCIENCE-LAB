@@ -5,11 +5,14 @@ FastAPI application implementing the MCP (Model Context Protocol) HTTP transport
 from __future__ import annotations
 
 import logging
+import os
+import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from typing import Any, AsyncGenerator
+from typing import Any, AsyncGenerator, Awaitable, Callable
+from urllib.parse import urlsplit
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -25,6 +28,43 @@ from src.repositories.factory import get_repositories
 logger = logging.getLogger(__name__)
 
 _registry = ToolRegistry()
+
+
+_LOCAL_HOSTS = frozenset(["127.0.0.1", "localhost", "::1"])
+
+
+def access_token() -> str:
+    """Return the secret callers must send: AIMRAN_MCP_TOKEN, or one kept next to the database."""
+    if token := os.environ.get("AIMRAN_MCP_TOKEN"):
+        return token
+    path = get_config().sqlite_path.parent / "mcp.token"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with open(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as file:
+            file.write(secrets.token_hex(32))
+    except FileExistsError:
+        pass
+    if token := path.read_text().strip():
+        return token
+    raise RuntimeError(f"{path} is empty. Delete it and start the server again.")
+
+
+def _refusal(request: Request) -> int | None:
+    """Return the status to refuse a request with, or None to let it through."""
+    # A web page can reach this computer's ports, but can't hide its origin or the name it used.
+    if urlsplit(f"//{request.headers.get('host', '')}").hostname not in _LOCAL_HOSTS:
+        return 403
+    origin = request.headers.get("origin")
+    if origin is not None and urlsplit(origin).hostname not in _LOCAL_HOSTS:
+        return 403
+    if request.url.path == "/health":
+        return None
+    scheme, _, sent = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not secrets.compare_digest(
+        sent.strip().encode(), access_token().encode()
+    ):
+        return 401
+    return None
 
 
 class MCPRequest(BaseModel):
@@ -52,6 +92,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     config = get_config()
     get_repositories(config)
     _populate_registry(_registry)
+    access_token()  # So that whoever sets up a tool can read it.
     logger.info("MCP Tool Server ready with %d tools on :8900", len(_registry))
     yield
 
@@ -64,6 +105,20 @@ def create_mcp_app() -> FastAPI:
         version="3.0.0",
         lifespan=_lifespan,
     )
+
+    @mcp_app.middleware("http")
+    async def guard(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        """Turn away requests without the secret, and those that come from web pages."""
+        try:
+            status = _refusal(request)
+        except ValueError:
+            status = 400
+        if status is None:
+            return await call_next(request)
+        headers = {"WWW-Authenticate": "Bearer"} if status == 401 else None
+        return JSONResponse({"error": "Request refused"}, status_code=status, headers=headers)
 
     @mcp_app.get("/")
     async def server_info() -> dict[str, Any]:

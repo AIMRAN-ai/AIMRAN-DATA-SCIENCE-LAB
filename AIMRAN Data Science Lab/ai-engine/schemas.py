@@ -58,6 +58,7 @@ class TrainResult(BaseModel):
     feature_columns: list[str]
     train_sample_count: int
     test_sample_count: int
+    size_bytes: int
 
 
 class EvalRequest(ModelRequest):
@@ -123,6 +124,37 @@ class OutlierResult(BaseModel):
 class CleaningRecommendRequest(BaseModel):
     dataset_path: str
     existing_profile: Optional[dict] = None
+
+
+class CleaningStep(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    operation: str = Field(min_length=1, max_length=80)
+    columns: Optional[list[str]] = None
+    options: dict = Field(default_factory=dict)
+
+
+class CleaningApplyRequest(BaseModel):
+    dataset_path: str = Field(min_length=1)
+    output_path: str = Field(min_length=1)
+    steps: list[CleaningStep] = Field(min_length=1, max_length=50)
+
+
+class CleaningStepOutcome(BaseModel):
+    operation: str
+    rows_removed: int
+    columns_removed: list[str]
+    cells_changed: int
+    details: list[str]
+
+
+class CleaningApplyResult(BaseModel):
+    changed: bool
+    rows_before: int
+    rows_after: int
+    columns_before: int
+    columns_after: int
+    steps: list[CleaningStepOutcome]
 
 
 class RecommendedOperation(BaseModel):
@@ -195,3 +227,4 @@ class VisualizationResult(BaseModel):
     chart_type: str
     figure_base64: str
     python_code: str
+    summary: str  # What the chart shows, in numbers.

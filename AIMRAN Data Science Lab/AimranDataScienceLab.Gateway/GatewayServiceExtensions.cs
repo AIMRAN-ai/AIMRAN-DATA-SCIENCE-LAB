@@ -38,7 +38,8 @@ public static class GatewayServiceExtensions
         {
             var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<GatewayOptions>>().Value;
             client.BaseAddress = new Uri(options.PythonEngine.BaseUrl);
-            client.Timeout = options.PythonEngine.Timeout;
+            // The client sets its own limit per call, because training outlasts a preview.
+            client.Timeout = Timeout.InfiniteTimeSpan;
         })
         .AddHttpMessageHandler<AuthTokenDelegatingHandler>()
         .AddHttpMessageHandler<RetryDelegatingHandler>();

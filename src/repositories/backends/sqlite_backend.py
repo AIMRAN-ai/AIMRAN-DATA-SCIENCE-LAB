@@ -720,7 +720,7 @@ class SQLiteBackend:
             conn = self._connect()
             rows = conn.execute(
                 "SELECT id, file_path, content_hash, agent_session_id, operation, created_at "
-                "FROM file_snapshots " + where + " ORDER BY created_at DESC LIMIT ?",
+                "FROM file_snapshots " + where + " ORDER BY id DESC LIMIT ?",
                 params,
             ).fetchall()
             conn.close()

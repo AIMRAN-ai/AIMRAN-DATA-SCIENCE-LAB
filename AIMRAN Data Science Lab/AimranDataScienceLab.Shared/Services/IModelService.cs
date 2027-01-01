@@ -10,6 +10,9 @@ public interface IModelService
     Task<IReadOnlyList<MlModel>> GetAllAsync(CancellationToken cancellationToken = default);
     Task<MlModel?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<MlModel> RegisterAsync(string name, Guid experimentId, string algorithm, string framework, string filePath, IDictionary<string, double>? metrics = null, CancellationToken cancellationToken = default);
+    /// <summary>Saves the model as the next version of its name.</summary>
+    Task<MlModel> RegisterAsync(MlModel model, CancellationToken cancellationToken = default);
+    Task<MlModel> SetStatusAsync(Guid id, ModelStatus status, CancellationToken cancellationToken = default);
     Task<MlModel> CreateVersionAsync(Guid modelId, string newFilePath, CancellationToken cancellationToken = default);
     Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
     Task<ModelTestResult> TestAsync(Guid modelId, Guid testDatasetId, CancellationToken cancellationToken = default);
@@ -25,5 +28,8 @@ public record ModelTestResult
     public Guid DatasetId { get; init; }
     public DateTime TestedAt { get; init; } = DateTime.UtcNow;
     public IReadOnlyDictionary<string, double> Metrics { get; init; } = new Dictionary<string, double>();
-    public string? Summary { get; init; }
+    /// <summary>How many rows the scores come from.</summary>
+    public int Rows { get; init; }
+    /// <summary>Why the scores can't be trusted, if the model has seen the data before.</summary>
+    public string? Warning { get; init; }
 }

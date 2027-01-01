@@ -271,6 +271,7 @@
 
 .data-table {
     width: 100%;
+    background: none;
     border-collapse: collapse;
 }
 
@@ -396,6 +397,9 @@
     flex-wrap: wrap;
     gap: 0.75rem;
 }
+
+.date-order { display: block; margin-top: 0.75rem; font-size: 0.85rem; color: var(--text-secondary, #666); }
+.date-order select { margin-left: 0.4rem; padding: 0.3rem 0.5rem; background: var(--card-bg, white); color: var(--text, inherit); border: 1px solid var(--border, #ddd); border-radius: 6px; }
 
 .btn-operation {
     padding: 0.75rem 1.25rem;
@@ -559,6 +563,23 @@
 .severity-distribution .severe { color: #fd7e14; }
 .severity-distribution .extreme { color: #dc3545; }
 
+.clean-message {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0 0 1rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--line, #d0d7de);
+    border-left: 3px solid var(--accent, #0066cc);
+    border-radius: 6px;
+    background: var(--panel, white);
+    color: var(--text, #333);
+}
+
+.clean-message.error { border-left-color: #dc3545; }
+
+.pipeline-steps ol { margin: 0.5rem 0 0; padding-left: 1.25rem; }
+.pipeline-steps summary { cursor: pointer; }
+
 /* Processing Overlay */
 .processing-overlay {
     position: fixed;
@@ -617,6 +638,10 @@
 }
 
 .modal {
+    /* Bootstrap hides .modal and pins it to the window. */
+    position: static;
+    height: auto;
+    display: block;
     background: var(--panel, white);
     border-radius: 12px;
     padding: 2rem;
@@ -705,7 +730,7 @@
 
 .btn-primary {
     background: var(--primary-color, #0066cc);
-    color: white;
+    color: var(--bg, white);
 }
 
 .btn-primary:hover {
@@ -742,3 +767,6 @@
     opacity: 0.5;
     cursor: not-allowed;
 }
+
+.btn-apply, .btn-fix { background: var(--panel, white); color: var(--text, #333); border: 1px solid var(--line, #ddd); }
+.btn-apply:hover, .btn-fix:hover { background: var(--selection, #e7f3ff); }

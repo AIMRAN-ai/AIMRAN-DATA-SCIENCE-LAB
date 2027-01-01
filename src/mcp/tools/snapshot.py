@@ -5,8 +5,10 @@ Snapshot MCP tools: list snapshots, restore files, view diffs, and rollback sess
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from src.aimran_config import get_config
+from src.mcp.project import resolve
 from src.mcp.registry import ToolDefinition, ToolRegistry, ToolResult
 from src.repositories.backends.sqlite_backend import SQLiteBackend
 
@@ -40,16 +42,27 @@ def snapshot_list(
         return ToolResult.error(str(exc))
 
 
+def _in_project(snapshot: dict[str, Any] | None) -> bool:
+    try:
+        return snapshot is not None and bool(resolve(str(snapshot["file_path"])))
+    except ValueError:
+        return False
+
+
 def snapshot_restore(snapshot_id: int) -> ToolResult:
     """Restore a file from a snapshot by ID."""
     try:
         from src.agent.snapshot_engine import SnapshotEngine
 
-        cfg = get_config()
-        ok = SnapshotEngine(cfg.sqlite_path).restore(snapshot_id)
-        if not ok:
+        path = get_config().sqlite_path
+        snapshot = SQLiteBackend(path).snapshot_get(snapshot_id)
+        if snapshot is None or not _in_project(snapshot):
+            return ToolResult.error(f"There is no snapshot {snapshot_id} of a file in this project")
+        engine = SnapshotEngine(path)
+        redo_id = engine.snapshot(snapshot["file_path"])
+        if redo_id <= 0 or not engine.restore(snapshot_id):
             return ToolResult.error(f"Failed to restore snapshot {snapshot_id}")
-        return ToolResult.ok(f"Restored snapshot {snapshot_id}")
+        return ToolResult.ok(f"Restored snapshot {snapshot_id} (snapshot_id={redo_id})")
     except Exception as exc:
         logger.warning("snapshot_restore failed for %s: %s", snapshot_id, exc)
         return ToolResult.error(str(exc))
@@ -60,8 +73,10 @@ def snapshot_diff(snapshot_id: int) -> ToolResult:
     try:
         from src.agent.snapshot_engine import SnapshotEngine
 
-        cfg = get_config()
-        diff_str = SnapshotEngine(cfg.sqlite_path).diff(snapshot_id)
+        path = get_config().sqlite_path
+        if not _in_project(SQLiteBackend(path).snapshot_get(snapshot_id)):
+            return ToolResult.error(f"There is no snapshot {snapshot_id} of a file in this project")
+        diff_str = SnapshotEngine(path).diff(snapshot_id)
         if not diff_str:
             return ToolResult.ok("No diff available")
         return ToolResult.ok(diff_str)
@@ -71,13 +86,23 @@ def snapshot_diff(snapshot_id: int) -> ToolResult:
 
 
 def session_rollback(session_id: str) -> ToolResult:
-    """Roll back all file modifications recorded in *session_id*."""
+    """Return every file changed in *session_id* to how it was before that session."""
     try:
         from src.agent.snapshot_engine import SnapshotEngine
 
-        cfg = get_config()
-        count = SnapshotEngine(cfg.sqlite_path).undo_session(session_id)
-        return ToolResult.ok(f"Rolled back {count} file(s) from session {session_id}")
+        if not session_id:
+            return ToolResult.error("Give the session_id that was used for the changes.")
+        path = get_config().sqlite_path
+        engine = SnapshotEngine(path)
+        rows = SQLiteBackend(path).snapshot_list(session_id=session_id, limit=10_000)
+        first = {row["file_path"]: int(row["id"]) for row in rows if _in_project(row)}
+        restored = [
+            file
+            for file, saved in first.items()
+            if engine.snapshot(file) > 0 and engine.restore(saved)
+        ]
+        text = f"Rolled back {len(restored)} of {len(first)} file(s) from session {session_id}"
+        return ToolResult.ok(text) if len(restored) == len(first) else ToolResult.error(text)
     except Exception as exc:
         logger.warning("session_rollback failed for %s: %s", session_id, exc)
         return ToolResult.error(str(exc))
@@ -100,6 +125,8 @@ def register_snapshot_tools(registry: ToolRegistry) -> None:
             },
             handler=snapshot_list,
             category="snapshot",
+            operation="file_read",
+            paths=("file_path",),
         )
     )
     registry.register(
@@ -115,6 +142,7 @@ def register_snapshot_tools(registry: ToolRegistry) -> None:
             },
             handler=snapshot_restore,
             category="snapshot",
+            operation="file_write",
         )
     )
     registry.register(
@@ -130,6 +158,7 @@ def register_snapshot_tools(registry: ToolRegistry) -> None:
             },
             handler=snapshot_diff,
             category="snapshot",
+            operation="file_read",
         )
     )
     registry.register(
@@ -145,5 +174,6 @@ def register_snapshot_tools(registry: ToolRegistry) -> None:
             },
             handler=session_rollback,
             category="snapshot",
+            operation="file_write",
         )
     )

@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import enum
 import logging
+import re
+import shlex
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -43,34 +45,26 @@ class PermissionBoundary:
       "deny"     → RED
 
     Shell commands are classified by content:
-      - read-only (git status, ls, cat, echo, python --version …) → GREEN
-      - write commands (pip install, npm, cargo build …) → ORANGE
+      - read-only (git status, git log --oneline, pip list …) → GREEN
       - dangerous (rm -rf, DROP, format, del /f …) → RED
+      - everything else → ORANGE
     """
 
-    # Read-only shell command prefixes/patterns (GREEN zone)
-    _READ_ONLY_COMMANDS = frozenset(
-        [
-            "git status",
-            "git log",
-            "git diff",
-            "git show",
-            "git branch",
-            "ls",
-            "dir",
-            "cat",
-            "type",
-            "echo",
-            "pwd",
-            "which",
-            "where",
-            "python --version",
-            "python -c",
-            "pip list",
-            "pip show",
-            "pytest",
-            "python -m pytest",
-        ]
+    # Commands that only read, and only things in the project (GREEN zone). Options outside
+    # _HARMLESS_OPTION, such as --output or a path, make them ask like any other command.
+    # So does a plain git diff, which shows protected files. The git_diff tool leaves them out.
+    _READ_ONLY_COMMANDS = (
+        "git status",
+        "git log",
+        "git diff --stat",
+        "git diff --name-only",
+        "git diff --name-status",
+        "pwd",
+        "python --version",
+        "pip list",
+    )
+    _HARMLESS_OPTION = re.compile(
+        r"-s|--short|--oneline|--stat|--name-only|--name-status|--staged|--cached|--graph|-\d+"
     )
 
     # Dangerous shell fragments (RED zone — checked as substrings)
@@ -134,7 +128,7 @@ class PermissionBoundary:
         Classify an arbitrary shell command string into a permission zone.
 
         1. Check for DANGEROUS_FRAGMENTS → RED
-        2. Check if starts with a READ_ONLY_COMMANDS prefix → GREEN (shell_read_only zone)
+        2. Check for a READ_ONLY_COMMANDS entry with harmless options → GREEN (shell_read_only zone)
         3. Default → ORANGE (shell_write zone)
         """
         try:
@@ -142,20 +136,47 @@ class PermissionBoundary:
             if not cmd_stripped:
                 return self.zone_for("shell_read_only")
 
-            cmd_lower = cmd_stripped.lower()
+            cmd_lower = " ".join(cmd_stripped.lower().split())
             for fragment in self._DANGEROUS_FRAGMENTS:
                 if fragment.lower() in cmd_lower:
                     return PermissionZone.RED
 
-            for prefix in self._READ_ONLY_COMMANDS:
-                prefix_lower = prefix.lower()
-                if cmd_lower == prefix_lower or cmd_lower.startswith(prefix_lower + " "):
+            try:
+                words = shlex.split(cmd_stripped)
+            except ValueError:
+                return self.zone_for("shell_write")
+            if self._destroys(words):
+                return PermissionZone.RED
+
+            for command_words in map(str.split, self._READ_ONLY_COMMANDS):
+                rest = words[len(command_words) :]
+                if words[: len(command_words)] == command_words and all(
+                    self._HARMLESS_OPTION.fullmatch(word) for word in rest
+                ):
                     return self.zone_for("shell_read_only")
 
             return self.zone_for("shell_write")
         except Exception as exc:
             logger.warning("classify_shell_command failed: %s", exc)
             return PermissionZone.ORANGE
+
+    @staticmethod
+    def _destroys(words: list[str]) -> bool:
+        """True for deleting folders and for Git commands that lose work, in any spelling."""
+        program = re.split(r"[/\\\\]", words[0].lower())[-1].removesuffix(".exe") if words else ""
+        options = {word for word in words[1:] if word.startswith("-")}
+        letters = {
+            letter for word in options if not word.startswith("--") for letter in word[1:].lower()
+        }
+        if program == "rm":
+            return "r" in letters or "--recursive" in options
+        if program == "git" and "push" in words:
+            return (
+                "f" in letters
+                or any(word.startswith("--force") for word in options)
+                or any(word.startswith("+") for word in words)
+            )
+        return program == "git" and "reset" in words and "--hard" in options
 
     def check(self, operation: str, context: dict[str, Any] | None = None) -> PermissionZone:
         """Return the zone for an operation, using context for shell commands."""

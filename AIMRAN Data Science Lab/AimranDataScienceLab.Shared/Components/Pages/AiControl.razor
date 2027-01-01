@@ -1,0 +1,207 @@
+@page "/ai-control"
+@using AIMRAN_Data_Science_Lab.Services.Agent
+@using AIMRAN_Data_Science_Lab.Services.Agent.Mcp
+@implements IDisposable
+@inject IAuthService Auth
+@inject LabConnections Connections
+@inject LabMcpServer Server
+@inject LabConnectionTest Test
+@inject LabToolCatalog Catalog
+@inject ActivityLog Log
+@inject UndoStore Undo
+@inject LabCalls Calls
+@inject IJSRuntime JS
+
+<PageTitle>AI control - DS-Workbench</PageTitle>
+
+<div class="ai-control">
+    <h1>AI control</h1>
+    <p class="lead">Let tools on this computer, such as Codex or OpenCode, work in the lab for you. They act with your permissions, and only while you are signed in here.</p>
+
+    @if (_error is not null) { <p class="page-message error" role="alert">@_error</p> }
+    else if (_notice is not null) { <p class="page-message" role="status">@_notice</p> }
+
+    <section>
+        <h2>Connected tools</h2>
+        <p>
+            @if (Server.Url is { } url) { <span>On. Tools connect to <code>@url</code>, from this computer only.</span> }
+            else if (_connections.Count == 0) { <span>Off. Nothing can connect until you add a tool.</span> }
+            else { <span>Not running, so these tools can't connect. <button type="button" class="link" @onclick="StartAsync">Try again</button></span> }
+        </p>
+        @if (_connections.Count > 0)
+        {
+            <ul class="connections">
+                @foreach (var connection in _connections)
+                {
+                    <li @key="connection.Id">
+                        <span><strong>@connection.App</strong><small>Added @When(connection.CreatedAt) · @(connection.LastUsedAt is { } used ? $"last used {When(used)}" : "hasn't connected yet")</small></span>
+                        <button type="button" class="plain" @onclick="() => DisconnectAsync(connection)">Disconnect</button>
+                    </li>
+                }
+            </ul>
+        }
+        <form @onsubmit="ConnectAsync">
+            <label>Tool
+                <select @bind="_app">@foreach (var app in ConnectGuide.Apps) { <option>@app</option> }</select>
+            </label>
+            <button class="@(_token is null ? "main" : "plain")">Connect a tool</button>
+            @if (Server.Url is not null) { <button type="button" class="plain" disabled="@_busy" @onclick="TestAsync">Test the lab's side</button> }
+        </form>
+        @if (_token is not null && Server.Url is { } address)
+        {
+            var setup = ConnectGuide.For(_new!.App, address, _token);
+            <div class="secret">
+                <h3>Set up @(_new!.App == "Another tool" ? "your tool" : _new.App)</h3>
+                <ol class="steps">
+                    <li>
+                        <p>@setup.Where</p>
+                        <pre tabindex="0">@setup.Copy</pre>
+                        <button type="button" class="main" @onclick='() => CopyAsync(setup.Copy, "Setup")'>Copy setup</button>
+                        @if (setup.Existing is not null) { <p>@setup.Existing</p> }
+                    </li>
+                    <li><p>@setup.Then</p></li>
+                    <li><p>Ask it: “What is in my lab?”
+                        @if (_connections.FirstOrDefault(c => c.Id == _new.Id)?.LastUsedAt is null) { <span role="status">Waiting for it to connect…</span> }
+                        else { <strong role="status">It has connected.</strong> }</p></li>
+                </ol>
+                <p>This contains a secret that lets a program use your lab. It is shown only now. If you lose it, disconnect the tool and connect it again.</p>
+                <button type="button" class="link" @onclick="() => _token = null">Done</button>
+            </div>
+        }
+    </section>
+
+    <section>
+        <h2>What AI may do</h2>
+        <dl class="risks">
+            <dt>Without asking</dt><dd>@Names(ToolRisk.Free)</dd>
+            <dt>Without asking, and you can undo it</dt><dd>@Names(ToolRisk.Undoable)</dd>
+            <dt>Only after you approve</dt><dd>@Names(ToolRisk.Ask), import a file from outside the lab's folder</dd>
+            <dt>Never</dt><dd>Delete a model, or open keys, passwords and files outside the lab's folder with its file tools</dd>
+        </dl>
+        <p class="note">Approved code can do anything your account can do on this computer, so read it before you approve. What a tool reads from your data may be sent to its AI service.</p>
+    </section>
+
+    <section>
+        <h2>Activity</h2>
+        @if (_activity.Count == 0) { <p>AI hasn't done anything here yet.</p> }
+        else
+        {
+            <ol class="activity-list">
+                @foreach (var entry in _activity)
+                {
+                    <li @key="entry.Id">
+                        <div>
+                            <strong>@ApprovalText.Line(entry.Summary)</strong>
+                            <small>@ApprovalText.Line(entry.Client) · @When(entry.StartedAt.UtcDateTime) · <span class="state @entry.State.ToString().ToLowerInvariant()">@(entry.Undone ? "Undone" : State(entry.State))</span></small>
+                            <details>
+                                <summary>Details</summary>
+                                <dl>@foreach (var (name, value) in Parts(entry.Arguments)) { <dt>@name</dt><dd>@value</dd> }
+                                @if (entry.Message is { Length: > 0 } message) { <dt>Result</dt><dd>@message</dd> }</dl>
+                            </details>
+                        </div>
+                        @if (entry.CanUndo) { <button type="button" class="plain" disabled="@_busy" @onclick="() => UndoAsync(entry)">Undo</button> }
+                    </li>
+                }
+            </ol>
+        }
+    </section>
+</div>
+
+@code {
+    private string _app = ConnectGuide.Apps[0];
+    private string? _token, _error, _notice;
+    private LabConnection? _new;
+    private Timer? _timer;
+    private bool _busy;
+    private Guid _user;
+    private IReadOnlyList<LabConnection> _connections = [];
+    private IReadOnlyList<ActivityEntry> _activity = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (await Auth.GetCurrentUserAsync() is not { } user) return;
+        _user = user.UserId;
+        Calls.Changed += OnChanged;
+        Load();
+        // A tool that only connects does nothing else that this page would hear about.
+        _timer = new Timer(_ => { if (_token is not null) OnChanged(_user); }, null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3));
+    }
+
+    private void Load() => (_connections, _activity) = (Connections.List(_user), Log.Recent(_user, 50));
+
+    private async void OnChanged(Guid user)
+    {
+        if (user != _user) return;
+        try { await InvokeAsync(() => { Load(); StateHasChanged(); }); }
+        catch (ObjectDisposedException) { /* The window closed. */ }
+    }
+
+    private Task ConnectAsync() => TryAsync(async () =>
+    {
+        var (connection, token) = Connections.Create(_user, _app);
+        try { await Server.MatchConnectionsAsync(); }
+        catch { Connections.Revoke(_user, connection.Id); throw; }
+        (_token, _new) = (token, connection);
+    });
+
+    private Task StartAsync() => TryAsync(Server.MatchConnectionsAsync);
+
+    private Task TestAsync() => TryAsync(async () =>
+    {
+        var result = await Test.RunAsync(_user);
+        if (result.Works) _notice = result.Text; else _error = result.Text;
+    });
+
+    private Task DisconnectAsync(LabConnection connection) => TryAsync(async () =>
+    {
+        Connections.Revoke(_user, connection.Id);
+        if (connection.Id == _new?.Id) _token = null;
+        _notice = $"{connection.App} is disconnected. Its secret no longer works.";
+        await Server.MatchConnectionsAsync();
+    });
+
+    private Task UndoAsync(ActivityEntry entry) => TryAsync(async () =>
+    {
+        await Undo.UndoAsync(_user, entry.Id);
+        _notice = $"Undone: {entry.Summary}";
+    });
+
+    private Task CopyAsync(string text, string what) => TryAsync(async () =>
+    {
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
+        _notice = $"{what} copied.";
+    });
+
+    private async Task TryAsync(Func<Task> work)
+    {
+        if (_busy) return;
+        (_busy, _error, _notice) = (true, null, null);
+        try { await work(); }
+        catch (JSException) { _error = "It couldn't be copied. Select the text and copy it yourself."; }
+        catch (InvalidOperationException error) { _error = error.Message; }
+        finally { _busy = false; Load(); }
+    }
+
+    private string Names(ToolRisk risk) => string.Join(", ", Catalog.Offered.Where(t => t.Risk == risk && t.Name is not ("undo" or "call_status")).Select((t, i) => i == 0 ? t.Title : char.ToLowerInvariant(t.Title[0]) + t.Title[1..]));
+
+    /// <summary>Long arguments are cut in the log, so they may no longer be JSON.</summary>
+    private static IEnumerable<(string, string)> Parts(string arguments)
+    {
+        try { return [.. ApprovalText.Parts(arguments)]; }
+        catch (System.Text.Json.JsonException) { return [("arguments", arguments)]; }
+    }
+
+    private static string When(DateTime utc) => utc.ToLocalTime() is var local && local.Date == DateTime.Today ? $"today {local:t}" : $"{local:d MMM, t}";
+
+    private static string State(LabCallState state) => state switch
+    {
+        LabCallState.Waiting => "Waiting for you", LabCallState.Running => "Running", LabCallState.Done => "Done",
+        LabCallState.Failed => "Failed", LabCallState.Denied => "Denied", LabCallState.Expired => "Not answered in time", _ => "Cancelled"
+    };
+
+    public void Dispose()
+    {
+        _timer?.Dispose();
+        Calls.Changed -= OnChanged;
+    }
+}

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -130,8 +131,11 @@ public class EngineManager : IEngineManager, IDisposable
     private readonly Dictionary<ExternalEngine, EngineManifestEntry> _manifestEntries;
     private readonly EngineManifest _manifest;
     private readonly string _engineRoot;
-    private readonly CancellationTokenSource _internalCts;
+    private readonly string? _dataDirectory;
+    internal string EngineRoot => _engineRoot;
     private readonly object _statusLock = new();
+    private bool _closed;
+    private WindowsJob? _job;
 
     // Channel for status change events
     private System.Collections.Concurrent.ConcurrentQueue<EngineStatusChange> _statusChangeQueue;
@@ -141,22 +145,23 @@ public class EngineManager : IEngineManager, IDisposable
     /// engines.json — an external override if present, otherwise the embedded default) with
     /// executables and working directories rooted at <paramref name="engineRoot"/> (defaults to
     /// %APPDATA%\AIMRAN Lab\Engines). Each host passes its own root so both launch identically
-    /// from one source of truth (design spec §4, W4).
+    /// from one source of truth (design spec §4, W4). <paramref name="dataDirectory"/> is the one
+    /// folder that engines may read tables from.
     /// </summary>
-    public EngineManager(HttpClient httpClient, EngineManifest? manifest = null, string? engineRoot = null)
+    public EngineManager(HttpClient httpClient, EngineManifest? manifest = null, string? engineRoot = null, string? dataDirectory = null)
     {
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
         _httpClient.Timeout = TimeSpan.FromSeconds(5);
 
         _engineRoot = string.IsNullOrWhiteSpace(engineRoot) ? DefaultEngineRoot() : engineRoot!;
         _manifest = manifest ?? EngineManifest.Resolve(_engineRoot);
+        _dataDirectory = dataDirectory;
 
         _engineStatus = new();
         _runningProcesses = new();
         _engineConfigs = new();
         _engineLogs = new();
         _manifestEntries = new();
-        _internalCts = new CancellationTokenSource();
         _statusChangeQueue = new();
 
         InitializeFromManifest();
@@ -285,15 +290,18 @@ public class EngineManager : IEngineManager, IDisposable
                     try { File.AppendAllText(Path.Combine(_engineRoot, "..", "work", "r", "startup.log"), e.Data + Environment.NewLine); } catch (IOException) { }
             };
 
-            process.Start();
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
-
             lock (_statusLock)
             {
+                if (_closed) return false;
+                process.Start();
                 _runningProcesses[engine] = process;
+                if (OperatingSystem.IsWindows())
+                    try { (_job ??= new WindowsJob()).Add(process); }
+                    catch (Win32Exception error) { AppendLog(engine, $"This engine would stay if the lab crashed: {error.Message}"); }
                 UpdateStatus(engine, EngineStatus.Starting, "Waiting for health check", process.Id);
             }
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
 
             // Poll readiness instead of sleeping a fixed second: Python imports torch and can take
              // much longer, while Rust usually binds in well under a second. A fixed delay is both
@@ -498,7 +506,7 @@ public class EngineManager : IEngineManager, IDisposable
     /// the executable, working directory, and arguments all come from <c>engines.json</c>, and the
     /// port is injected as <c>{port}</c>, so no engine's launch details are special-cased in code.
     /// </summary>
-    private Process? CreateEngineProcess(ExternalEngine engine, EngineConfiguration config)
+    internal Process? CreateEngineProcess(ExternalEngine engine, EngineConfiguration config)
     {
         var entry = _manifestEntries[engine];
 
@@ -540,7 +548,6 @@ public class EngineManager : IEngineManager, IDisposable
             if (File.Exists(Path.Combine(_engineRoot, ".portable")))
             {
                 psi.Environment["AIMRAN_PORTABLE"] = "1";
-                psi.Environment["AIMRAN_DATA_DIR"] = Path.Combine(runtime, "Data");
                 psi.Environment["MPLBACKEND"] = "Agg";
                 if (entry.Id == "r")
                 {
@@ -562,6 +569,10 @@ public class EngineManager : IEngineManager, IDisposable
             psi.Environment["PYTHONDONTWRITEBYTECODE"] = "1";
             psi.Environment["R_LIBS_USER"] = Path.Combine(runtime, "R", "library");
         }
+
+        // Isolated workers can't open the person's files at all, so they aren't pointed at any.
+        if (_dataDirectory is not null && !File.Exists(Path.Combine(_engineRoot, ".isolated")))
+            psi.Environment["AIMRAN_DATA_DIR"] = _dataDirectory;
 
         foreach (var arg in entry.Args)
         {
@@ -734,13 +745,13 @@ public class EngineManager : IEngineManager, IDisposable
         catch { return false; }
     }
 
+    /// <summary>Ends the engines before it returns, because the program may end right after it.</summary>
     public void Dispose()
     {
-        _internalCts?.Cancel();
-        _internalCts?.Dispose();
-
         lock (_statusLock)
         {
+            if (_closed) return;
+            _closed = true;
             foreach (var process in _runningProcesses.Values.OfType<Process>())
             {
                 if (!process.HasExited)
@@ -749,6 +760,7 @@ public class EngineManager : IEngineManager, IDisposable
                 }
                 process.Dispose();
             }
+            if (OperatingSystem.IsWindows()) _job?.Dispose();
         }
     }
 }

@@ -1,4 +1,5 @@
 using AIMRAN_Data_Science_Lab.Models.DataCleaning;
+using AIMRAN_Data_Science_Lab.Services.Data;
 
 namespace AIMRAN_Data_Science_Lab.Services.Local;
 
@@ -59,7 +60,7 @@ public sealed class LocalOutlierDetectionService : IOutlierDetectionService
         CancellationToken cancellationToken = default)
     {
         var startTime = DateTime.UtcNow;
-        var preview = await _datasetService.GetPreviewAsync(datasetId, 10000, cancellationToken);
+        var preview = await _datasetService.GetPreviewAsync(datasetId, Cells.StatisticsRows, cancellationToken);
         var columnResults = new List<ColumnOutlierResult>();
 
         for (int colIndex = 0; colIndex < preview.Columns.Count; colIndex++)
@@ -74,38 +75,20 @@ public sealed class LocalOutlierDetectionService : IOutlierDetectionService
 
             if (stdDev == 0) continue;
 
-            var outliers = new List<OutlierRecord>();
-            double? median = null;
-            double? mad = null;
-
+            // The modified score measures from the median, so the outliers themselves don't stretch the scale.
+            var (center, spread) = (mean, stdDev);
             if (useModifiedZScore)
             {
-                var sortedValues = values.OrderBy(v => v.Value).ToList();
-                median = sortedValues[sortedValues.Count / 2].Value;
-                var absDeviations = sortedValues.Select(v => Math.Abs(v.Value - median.Value)).OrderBy(d => d).ToList();
-                mad = absDeviations[absDeviations.Count / 2] * 1.4826;
-
-                if (mad == 0) continue;
-
-                foreach (var (rowIndex, value) in values)
-                {
-                    var modifiedZScore = 0.6745 * (value - median.Value) / mad.Value;
-                    if (Math.Abs(modifiedZScore) > threshold)
-                    {
-                        outliers.Add(CreateOutlierRecord(rowIndex, columnName, value, Math.Abs(modifiedZScore), mean, stdDev));
-                    }
-                }
+                center = Cells.Quantile(values.Select(v => v.Value).Order().ToList(), 0.5);
+                spread = Cells.Quantile(values.Select(v => Math.Abs(v.Value - center)).Order().ToList(), 0.5) / 0.6745;
+                if (spread == 0) continue;
             }
-            else
+
+            var outliers = new List<OutlierRecord>();
+            foreach (var (rowIndex, value) in values)
             {
-                foreach (var (rowIndex, value) in values)
-                {
-                    var zScore = (value - mean) / stdDev;
-                    if (Math.Abs(zScore) > threshold)
-                    {
-                        outliers.Add(CreateOutlierRecord(rowIndex, columnName, value, Math.Abs(zScore), mean, stdDev));
-                    }
-                }
+                var score = Math.Abs(value - center) / spread;
+                if (score > threshold) outliers.Add(CreateOutlierRecord(rowIndex, columnName, value, score, mean, stdDev));
             }
 
             if (outliers.Count > 0)
@@ -118,8 +101,8 @@ public sealed class LocalOutlierDetectionService : IOutlierDetectionService
                     Outliers = outliers,
                     Bounds = new OutlierBounds
                     {
-                        LowerBound = mean - threshold * stdDev,
-                        UpperBound = mean + threshold * stdDev,
+                        LowerBound = center - threshold * spread,
+                        UpperBound = center + threshold * spread,
                         Mean = mean,
                         StandardDeviation = stdDev
                     },
@@ -128,7 +111,8 @@ public sealed class LocalOutlierDetectionService : IOutlierDetectionService
             }
         }
 
-        var result = CreateDetectionResult(datasetId, OutlierDetectionMethod.ZScore, columnResults, startTime,
+        var method = useModifiedZScore ? OutlierDetectionMethod.ModifiedZScore : OutlierDetectionMethod.ZScore;
+        var result = CreateDetectionResult(datasetId, method, columnResults, preview, startTime,
             new Dictionary<string, object> { ["threshold"] = threshold, ["useModifiedZScore"] = useModifiedZScore });
 
         SaveResult(result);
@@ -141,7 +125,7 @@ public sealed class LocalOutlierDetectionService : IOutlierDetectionService
         CancellationToken cancellationToken = default)
     {
         var startTime = DateTime.UtcNow;
-        var preview = await _datasetService.GetPreviewAsync(datasetId, 10000, cancellationToken);
+        var preview = await _datasetService.GetPreviewAsync(datasetId, Cells.StatisticsRows, cancellationToken);
         var columnResults = new List<ColumnOutlierResult>();
 
         for (int colIndex = 0; colIndex < preview.Columns.Count; colIndex++)
@@ -151,9 +135,9 @@ public sealed class LocalOutlierDetectionService : IOutlierDetectionService
 
             if (values.Count < 4) continue;
 
-            var sorted = values.OrderBy(v => v.Value).ToList();
-            var q1 = sorted[(int)(sorted.Count * 0.25)].Value;
-            var q3 = sorted[(int)(sorted.Count * 0.75)].Value;
+            var sorted = values.Select(v => v.Value).Order().ToList();
+            var q1 = Cells.Quantile(sorted, 0.25);
+            var q3 = Cells.Quantile(sorted, 0.75);
             var iqr = q3 - q1;
 
             if (iqr == 0) continue;
@@ -192,7 +176,7 @@ public sealed class LocalOutlierDetectionService : IOutlierDetectionService
             }
         }
 
-        var result = CreateDetectionResult(datasetId, OutlierDetectionMethod.IQR, columnResults, startTime,
+        var result = CreateDetectionResult(datasetId, OutlierDetectionMethod.IQR, columnResults, preview, startTime,
             new Dictionary<string, object> { ["multiplier"] = multiplier });
 
         SaveResult(result);
@@ -207,7 +191,7 @@ public sealed class LocalOutlierDetectionService : IOutlierDetectionService
     {
         // Simplified implementation - in production, integrate with ML.NET or Python service
         var startTime = DateTime.UtcNow;
-        var preview = await _datasetService.GetPreviewAsync(datasetId, 10000, cancellationToken);
+        var preview = await _datasetService.GetPreviewAsync(datasetId, Cells.StatisticsRows, cancellationToken);
         var columnResults = new List<ColumnOutlierResult>();
 
         for (int colIndex = 0; colIndex < preview.Columns.Count; colIndex++)
@@ -252,7 +236,7 @@ public sealed class LocalOutlierDetectionService : IOutlierDetectionService
             }
         }
 
-        var result = CreateDetectionResult(datasetId, OutlierDetectionMethod.IsolationForest, columnResults, startTime,
+        var result = CreateDetectionResult(datasetId, OutlierDetectionMethod.IsolationForest, columnResults, preview, startTime,
             new Dictionary<string, object> { ["contamination"] = contamination, ["numberOfTrees"] = numberOfTrees });
 
         SaveResult(result);
@@ -351,13 +335,15 @@ public sealed class LocalOutlierDetectionService : IOutlierDetectionService
             .Where(cr => cr.OutlierCount > 0)
             .ToList();
 
+        var preview = await _datasetService.GetPreviewAsync(datasetId, Cells.StatisticsRows, cancellationToken);
         for (int i = 0; i < columnResults.Count; i++)
         {
             var cr = columnResults[i];
-            columnResults[i] = cr with { OutlierPercentage = cr.Outliers.Count > 0 ? (double)cr.OutlierCount / cr.Outliers.Count * 100 : 0 };
+            var values = ExtractNumericValues(preview, FindColumn(preview, cr.ColumnName)).Count;
+            columnResults[i] = cr with { OutlierPercentage = 100.0 * cr.OutlierCount / values };
         }
 
-        var ensembleResult = CreateDetectionResult(datasetId, OutlierDetectionMethod.Ensemble, columnResults, startTime,
+        var ensembleResult = CreateDetectionResult(datasetId, OutlierDetectionMethod.Ensemble, columnResults, preview, startTime,
             new Dictionary<string, object> { ["methods"] = methods.Select(m => m.ToString()).ToList(), ["consensusThreshold"] = consensusThreshold });
 
         SaveResult(ensembleResult);
@@ -496,7 +482,7 @@ public sealed class LocalOutlierDetectionService : IOutlierDetectionService
         var values = new List<(int RowIndex, double Value)>();
         for (int i = 0; i < preview.Rows.Count; i++)
         {
-            if (colIndex < preview.Rows[i].Count && double.TryParse(preview.Rows[i][colIndex], out var value))
+            if (colIndex < preview.Rows[i].Count && Cells.TryNumber(preview.Rows[i][colIndex], out var value))
             {
                 values.Add((i, value));
             }
@@ -540,21 +526,27 @@ public sealed class LocalOutlierDetectionService : IOutlierDetectionService
         };
     }
 
-    private static OutlierDetectionResult CreateDetectionResult(
+    private static int FindColumn(DatasetPreview preview, string name) => preview.Columns.ToList().IndexOf(name);
+
+    private OutlierDetectionResult CreateDetectionResult(
         Guid datasetId,
         OutlierDetectionMethod method,
         List<ColumnOutlierResult> columnResults,
+        DatasetPreview preview,
         DateTime startTime,
         Dictionary<string, object> parameters)
     {
         var totalOutliers = columnResults.Sum(c => c.OutlierCount);
+        var values = Enumerable.Range(0, preview.Columns.Count).Sum(i => ExtractNumericValues(preview, i).Count);
         return new OutlierDetectionResult
         {
             DatasetId = datasetId,
             Method = method,
             ColumnResults = columnResults,
             TotalOutliersDetected = totalOutliers,
-            OutlierPercentage = columnResults.Count > 0 ? columnResults.Average(c => c.OutlierPercentage) : 0,
+            OutlierPercentage = values > 0 ? 100.0 * totalOutliers / values : 0,
+            RowsRead = preview.Rows.Count,
+            TotalRows = preview.TotalRows,
             DetectionDuration = DateTime.UtcNow - startTime,
             Parameters = parameters
         };

@@ -216,6 +216,7 @@ def register_platform_tools(registry: ToolRegistry) -> None:
             },
             handler=model_list,
             category="platform",
+            operation="read_status",
         )
     )
     registry.register(
@@ -229,6 +230,7 @@ def register_platform_tools(registry: ToolRegistry) -> None:
             },
             handler=model_champion,
             category="platform",
+            operation="read_status",
         )
     )
     registry.register(
@@ -244,6 +246,7 @@ def register_platform_tools(registry: ToolRegistry) -> None:
             },
             handler=model_promote,
             category="platform",
+            operation="model_promote",
         )
     )
     registry.register(
@@ -259,6 +262,7 @@ def register_platform_tools(registry: ToolRegistry) -> None:
             },
             handler=experiment_list,
             category="platform",
+            operation="read_status",
         )
     )
     registry.register(
@@ -276,6 +280,7 @@ def register_platform_tools(registry: ToolRegistry) -> None:
             },
             handler=experiment_best_run,
             category="platform",
+            operation="read_status",
         )
     )
     registry.register(
@@ -289,6 +294,7 @@ def register_platform_tools(registry: ToolRegistry) -> None:
             },
             handler=system_status,
             category="platform",
+            operation="read_status",
         )
     )
     registry.register(
@@ -302,6 +308,7 @@ def register_platform_tools(registry: ToolRegistry) -> None:
             },
             handler=engine_health,
             category="platform",
+            operation="read_status",
         )
     )
     registry.register(
@@ -315,5 +322,6 @@ def register_platform_tools(registry: ToolRegistry) -> None:
             },
             handler=sync_status,
             category="platform",
+            operation="read_status",
         )
     )

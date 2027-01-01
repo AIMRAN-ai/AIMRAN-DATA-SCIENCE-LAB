@@ -9,10 +9,14 @@ public record DataProfile
     public Guid DatasetId { get; init; }
     public string DatasetName { get; init; } = string.Empty;
     public int TotalRows { get; init; }
+    /// <summary>How many rows, counted from the top, the numbers below come from.</summary>
+    public int RowsRead { get; init; }
+    public int DuplicateRows { get; init; }
     public int TotalColumns { get; init; }
     public long SizeBytes { get; init; }
     public DataQualityScore QualityScore { get; init; } = new();
     public IReadOnlyList<ColumnProfile> Columns { get; init; } = [];
+    public IReadOnlyList<CleaningRecommendation> Recommendations { get; init; } = [];
     public IReadOnlyDictionary<string, double> CorrelationMatrix { get; init; } = new Dictionary<string, double>();
     public DataDriftInfo? DriftInfo { get; init; }
     public DateTime ProfiledAt { get; init; } = DateTime.UtcNow;
@@ -33,6 +37,10 @@ public record ColumnProfile
     public int TotalCount { get; init; }
     public int MissingCount { get; init; }
     public double MissingPercentage => TotalCount > 0 ? (double)MissingCount / TotalCount * 100 : 0;
+    /// <summary>Values that don't fit the column's type.</summary>
+    public int InvalidCount { get; init; }
+    /// <summary>Values that differ from a more common one only in capitals or surrounding spaces.</summary>
+    public int InconsistentCount { get; init; }
     public int UniqueCount { get; init; }
     public double UniquePercentage => TotalCount > 0 ? (double)UniqueCount / TotalCount * 100 : 0;
     public int DuplicateCount => TotalCount - UniqueCount;
@@ -82,13 +90,12 @@ public record ColumnProfile
 }
 
 /// <summary>
-/// Data quality score with breakdown.
+/// How much of the data is usable, from 0 to 100. The overall score is the product of the four parts.
 /// </summary>
 public record DataQualityScore
 {
     public double OverallScore { get; init; }
     public double CompletenessScore { get; init; }
-    public double AccuracyScore { get; init; }
     public double ConsistencyScore { get; init; }
     public double UniquenessScore { get; init; }
     public double ValidityScore { get; init; }
@@ -113,20 +120,17 @@ public record DataQualityIssue
     public string Description { get; init; } = string.Empty;
     public int AffectedCount { get; init; }
     public double AffectedPercentage { get; init; }
-    public string? SuggestedFix { get; init; }
 }
 
 /// <summary>
-/// AI-generated cleaning recommendation.
+/// A cleaning step that would fix something found in the data.
 /// </summary>
 public record CleaningRecommendation
 {
     public CleaningOperationType OperationType { get; init; }
     public string Description { get; init; } = string.Empty;
-    public double ConfidenceScore { get; init; }
     public string Rationale { get; init; } = string.Empty;
     public IReadOnlyDictionary<string, object> SuggestedParameters { get; init; } = new Dictionary<string, object>();
-    public double? EstimatedImpact { get; init; }
 }
 
 /// <summary>

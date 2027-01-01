@@ -7,7 +7,10 @@ import os
 
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
-from routers import experiments, models, profiling, cleaning, code_execution, visualization
+from routers import experiments, models, profiling, cleaning, code_execution, tables, visualization
+
+# Managed services must not evaluate arbitrary code or mutate the running environment.
+MANAGED = os.environ.get("AIMRAN_MANAGED") == "1" or os.environ.get("AIMRAN_PIPE") == "1"
 
 
 @asynccontextmanager
@@ -27,7 +30,7 @@ app = FastAPI(
 # ── Health ────────────────────────────────────────────────────────────────────
 @app.get("/health")
 async def health():
-    return {"status": "healthy", "engine": "python-ai", "version": "0.1.0"}
+    return {"status": "healthy", "engine": "python-ai", "version": "0.1.0", "managed": MANAGED}
 
 
 # ── Routers ───────────────────────────────────────────────────────────────────
@@ -43,10 +46,10 @@ async def runtime_probe():
 
 app.include_router(experiments.router, prefix="/api/experiments", tags=["experiments"])
 app.include_router(models.router, prefix="/api/models", tags=["models"])
+app.include_router(tables.router, prefix="/api/tables", tags=["tables"])
 app.include_router(profiling.router, prefix="/api/profiling", tags=["profiling"])
 app.include_router(cleaning.router, prefix="/api/cleaning", tags=["cleaning"])
-# Managed services must not evaluate arbitrary code or mutate the running environment.
-if os.environ.get("AIMRAN_MANAGED") == "1" or os.environ.get("AIMRAN_PIPE") == "1":
+if MANAGED:
     app.get("/api/code/packages")(code_execution.list_packages)
 else:
     app.include_router(code_execution.router, prefix="/api/code", tags=["code-execution"])

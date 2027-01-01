@@ -1,4 +1,8 @@
 using AIMRAN_Data_Science_Lab.Services;
+using AIMRAN_Data_Science_Lab.Services.Agent;
+using AIMRAN_Data_Science_Lab.Services.Marketplace;
+using AIMRAN_Data_Science_Lab.Services.Agent.Chat;
+using AIMRAN_Data_Science_Lab.Services.Agent.Mcp;
 using AIMRAN_Data_Science_Lab.Services.Auth;
 using AIMRAN_Data_Science_Lab.Services.Azure;
 using AIMRAN_Data_Science_Lab.Services.Local;
@@ -11,6 +15,7 @@ using AimranDataScienceLab.Gateway.Clients;
 using AimranDataScienceLab.Core;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AimranDataScienceLab.Engine;
 
@@ -51,11 +56,15 @@ public static class DataScienceLabServiceExtensions
             }
         });
 
+        // The folder that holds the lab's files. AI and the engines can't open anything outside it.
+        services.AddSingleton(_ => new LabWorkspace());
+
         // Core services — SQLite-backed (persistent)
         services.AddSingleton<IProjectService, SqliteProjectService>();
         services.AddSingleton<IDatasetService, SqliteDatasetService>();
         services.AddSingleton<IExperimentService, SqliteExperimentService>();
         services.AddSingleton<IModelService, SqliteModelService>();
+        services.AddSingleton<Deletions>();
 
         // ── Resource Monitoring (real-time system metrics) ───────────────
         services.AddSingleton<IResourceMonitorService, LocalResourceMonitorService>();
@@ -63,6 +72,7 @@ public static class DataScienceLabServiceExtensions
         // ── Data Cleaning Services ───────────────────────────────────────
         services.AddSingleton<IDataProfilingService, LocalDataProfilingService>();
         services.AddSingleton<IOutlierDetectionService, LocalOutlierDetectionService>();
+        services.AddSingleton<AIMRAN_Data_Science_Lab.Services.MachineLearning.IModelTraining, AIMRAN_Data_Science_Lab.Services.MachineLearning.ModelTraining>();
         services.AddSingleton<IDataCleaningService, LocalDataCleaningService>();
         services.AddSingleton<ICleaningRuleService, LocalCleaningRuleService>();
 
@@ -98,6 +108,7 @@ public static class DataScienceLabServiceExtensions
         services.AddAimranGateway(configureGateway);
 
         // ── Gateway-Backed Services (code execution, packages, visualization) ─
+        services.AddSingleton(lab => new ScriptRunner((lab.GetService<IEngineManager>() as EngineManager)?.EngineRoot, lab.GetRequiredService<LabWorkspace>().Root));
         services.AddSingleton<IPythonExecutionService, GatewayPythonExecutionService>();
         services.AddSingleton<IRExecutionService, GatewayRExecutionService>();
         services.AddSingleton<IPackageManagerService, GatewayPackageManagerService>();
@@ -108,6 +119,36 @@ public static class DataScienceLabServiceExtensions
 
         // ── Extension System ─────────────────────────────────────────────
         services.AddSingleton<IExtensionManagerService, LocalExtensionManagerService>();
+
+        // ── AI control ───────────────────────────────────────────────────
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<ActivityLog>();
+        services.AddSingleton<LabChanges>();
+        services.AddSingleton<UndoStore>();
+        services.AddSingleton<LabCalls>();
+        services.AddSingleton<LabPresence>();
+        foreach (var tool in LabTools.All) services.AddSingleton(tool);
+        services.AddSingleton<LabToolCatalog>();
+        services.AddSingleton<ToolServers>();
+        var market = MarketplaceHttp.Client();
+        services.AddSingleton(new ToolServerRegistry(market));
+        services.AddSingleton(new PythonPackageIndex(market));
+        services.AddSingleton(new OpenVsx(market));
+        services.AddSingleton(lab => new HuggingFaceModels(market, lab.GetRequiredService<LabWorkspace>()));
+        services.AddSingleton<LabToolRunner>();
+        services.AddSingleton<LabConnections>();
+        services.AddSingleton<LabMcpServer>();
+        services.AddSingleton<LabConnectionTest>();
+        services.AddScoped<LabWindow>();
+        services.AddSingleton<ChatKeys>();
+        var web = ChatHttp.Client(); // One for all: connections are shared, sign-ins go with each request.
+        var ollama = new OllamaChat(web, Environment.GetEnvironmentVariable("OLLAMA_HOST"));
+        services.AddSingleton(ollama);
+        services.AddSingleton<IChatProvider>(ollama);
+        services.AddSingleton<IChatProvider>(new ClaudeChat(web));
+        services.AddSingleton<IChatProvider>(new OpenAiChat(web));
+        services.AddSingleton<IChatProvider>(new GeminiChat(web));
+        services.AddScoped<LabChat>();
 
         // ── Administration ───────────────────────────────────────────────
         services.AddScoped<IAdminService, LocalAdminService>();
